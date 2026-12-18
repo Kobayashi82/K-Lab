@@ -211,9 +211,9 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
   color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
 }
 .avatar.grande { width: 52px; height: 52px; border-radius: 13px; }
-.avatar.con-imagen { background: var(--superficie-2); border-color: var(--borde-fuerte); overflow: hidden; }
-.avatar img { width: 100%; height: 100%; object-fit: contain; padding: 3px; border-radius: 7px; }
-.avatar.grande img { padding: 5px; border-radius: 10px; }
+/* Con imagen: la imagen llena todo el recuadro y toma sus esquinas redondeadas (las de cualquier forma, igual). */
+.avatar.con-imagen { background: var(--superficie-2); border: none; overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar-boton { position: relative; padding: 0; border: none; background: none; cursor: pointer; border-radius: 13px; }
 .avatar-editar {
   position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
@@ -620,4 +620,3 @@ button.pestana-arriba { padding-right: 12px; }
 .historia-eje-x { display: flex; justify-content: space-between; padding-left: 60px; font-size: 11px; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .mini-linea { display: block; width: 100%; height: 24px; margin-top: 6px; }
 .mini-linea polyline { stroke: var(--acento); stroke-width: 1.5; stroke-linejoin: round; }
-.nav-avatar .avatar img { padding: 2px; border-radius: 5px; }

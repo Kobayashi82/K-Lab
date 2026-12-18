@@ -63,7 +63,7 @@ pub async fn por_host(State(app): State<AppHandle>, req: Request, next: Next) ->
     }
 }
 
-async fn pasar(mut req: Request, host: &str, puerto: u16) -> Response {
+pub async fn pasar(mut req: Request, host: &str, puerto: u16) -> Response {
     let suyo = format!("127.0.0.1:{puerto}");
     let conexion = match tokio::net::TcpStream::connect(("127.0.0.1", puerto)).await {
         Ok(c) => c,

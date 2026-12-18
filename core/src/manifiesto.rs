@@ -80,6 +80,9 @@ pub struct Programa {
     /// Los ajustes importantes, para cambiarlos con un formulario.
     #[serde(default)]
     pub ajustes: Vec<Ajuste>,
+    /// Si es el motor de los modelos de lenguaje: los programas le hablan a través de K-Lab.
+    #[serde(default)]
+    pub pasarela: Option<Pasarela>,
     /// Sus recursos en GPU Swap.
     #[serde(default)]
     pub gpu: Vec<String>,
@@ -95,6 +98,40 @@ pub struct Programa {
     /// Notas para quien lo lea (no se usan).
     #[serde(default)]
     pub notas: Vec<String>,
+}
+
+/// K-Lab escucha en `puerto` con la API de OpenAI y se lo pasa al motor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pasarela {
+    /// Donde llaman los programas.
+    pub puerto: u16,
+    /// Donde escucha el motor, en este PC.
+    pub motor: u16,
+    /// Qué recurso de la gráfica usa cada modelo: el primero que coincida. Sin ninguno, no se pide turno.
+    #[serde(default)]
+    pub turnos: Vec<TurnoDe>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnoDe {
+    /// Lo que lleva el nombre del modelo; vacío, cualquiera.
+    #[serde(default)]
+    pub modelo: String,
+    /// Sin él, ese modelo va sin turno.
+    #[serde(default)]
+    pub recurso: Option<String>,
+}
+
+impl Pasarela {
+    pub fn recurso(&self, modelo: &str) -> Option<&str> {
+        let m = modelo.to_lowercase();
+        if m.is_empty() {
+            return None;
+        }
+        self.turnos.iter().find(|t| m.contains(&t.modelo.to_lowercase()))?.recurso.as_deref()
+    }
 }
 
 /// De dónde salen las versiones nuevas. `calma`: los días que puede llevar esperando una antes de avisar (para los que

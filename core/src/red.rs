@@ -25,6 +25,19 @@ pub fn direcciones() -> Vec<(String, Ipv4Addr)> {
         .collect()
 }
 
+/// El proceso de este PC que tiene abierta una conexión a un puerto de este mismo PC, por el puerto del que sale.
+pub fn pid_de_conexion(desde: u16, hacia: u16) -> Option<u32> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, TCP_TABLE_OWNER_PID_CONNECTIONS};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    let puerto = |x: u32| u16::from_be(x as u16);
+    // SAFETY: `tabla` da un búfer alineado y con su tamaño.
+    let leer = |familia: u16| tabla(|b, n| unsafe { GetExtendedTcpTable(b.cast(), n, 0, familia.into(), TCP_TABLE_OWNER_PID_CONNECTIONS, 0) });
+    // IPv4: filas de 6 u32: estado, ip y puerto de aquí, ip y puerto de allí, proceso.
+    let cuatro = leer(AF_INET).and_then(|t| t[1..].chunks_exact(6).take(t[0] as usize).find(|f| puerto(f[2]) == desde && puerto(f[4]) == hacia).map(|f| f[5]));
+    // IPv6: filas de 14 u32: ip (4), ámbito y puerto de aquí; ip (4), ámbito y puerto de allí; estado y proceso.
+    cuatro.or_else(|| leer(AF_INET6)?.split_first().and_then(|(n, t)| t.chunks_exact(14).take(*n as usize).find(|f| puerto(f[5]) == desde && puerto(f[11]) == hacia).map(|f| f[13])))
+}
+
 fn nombre(indice: u32) -> Option<String> {
     // SAFETY: NET_LUID_LH es un entero de 64 bits; el cero es un valor válido que la llamada rellena.
     let mut luid: NET_LUID_LH = unsafe { std::mem::zeroed() };
@@ -43,6 +56,17 @@ fn nombre(indice: u32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sabe_de_quien_es_una_conexion() {
+        for ip in ["127.0.0.1", "::1"] {
+            let l = std::net::TcpListener::bind((ip, 0)).unwrap();
+            let c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+            let (desde, hacia) = (c.local_addr().unwrap().port(), l.local_addr().unwrap().port());
+            assert_eq!(super::pid_de_conexion(desde, hacia), Some(std::process::id()), "{ip}");
+            assert_eq!(super::pid_de_conexion(hacia, 1), None);
+        }
+    }
+
     #[test]
     fn lista_las_direcciones_con_nombre() {
         for (nombre, ip) in super::direcciones() {

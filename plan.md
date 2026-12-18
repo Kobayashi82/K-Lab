@@ -247,6 +247,10 @@ GPU Swap y los junctions que ellos usan.
 
 ### Fase 4: pasarela de LLM
 
+**4.1 a 4.4 y 4.6, hechos (2026-12-19)**, en `app/src/llm.rs` y `[pasarela]` del manifiesto de Llama-Swap. Falta 4.5.
+El turno lo pide K-Lab solo si nadie tiene ya ese recurso: los programas que piden el suyo siguen igual, y no se
+bloquean entre ellos. Con un juego o en pausa se sigue sin turno. `code64k` (Continue) va sin turno.
+
 - 4.1 K-Lab escucha en el 8082 con la API de OpenAI; Llama-Swap pasa a un puerto interno.
 - 4.2 `/v1/models` con todos los modelos; cada petición al motor que la sirve, con streaming (SSE).
 - 4.3 Turno de gráfica antes de cargar (con el cliente de GPU Swap en Rust de K-Fitness, hasta la fase 5).

@@ -18,7 +18,7 @@ tauri-plugin-autostart = "2.7.0"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
-tokio = { version = "1.54.2", features = ["net", "rt", "macros", "time", "io-util"] }
+tokio = { version = "1.54.2", features = ["net", "rt", "macros", "time", "io-util", "sync"] }
 base64 = "0.22.1"
 webview2-com = "0.39.1"
 windows = { version = "0.62.2", features = ["Win32_System_SystemInformation"] }

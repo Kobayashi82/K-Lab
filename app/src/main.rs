@@ -8,6 +8,7 @@ mod datos;
 mod detalle;
 mod gpu;
 mod historia;
+mod llm;
 mod novedades;
 mod ordenes;
 mod pasarela;
@@ -50,6 +51,8 @@ pub struct App {
     pub novedades: novedades::Novedades,
     /// Las actualizaciones en marcha y cómo acabaron.
     pub trabajos: actualizar::Trabajos,
+    /// Los modelos de lenguaje, que pasan por K-Lab.
+    pub llm: llm::Llm,
     direcciones: Vec<Direccion>,
 }
 
@@ -217,6 +220,18 @@ impl App {
         s.estados(std::slice::from_ref(p), &self.raiz).pop().unwrap_or_default()
     }
 
+    /// De quién es un proceso: el programa (si es de uno) y cómo se llama.
+    pub fn de_quien(&self, pid: u32) -> (Option<String>, String) {
+        let lista = self.manifiestos();
+        let mut s = self.sondeo.lock().unwrap();
+        s.refrescar();
+        let suyo = s.estados(&lista, &self.raiz).iter().position(|e| e.procesos.iter().any(|x| x.pid == pid)).map(|i| &lista[i]);
+        match suyo {
+            Some(p) => (Some(p.id.clone()), p.nombre.clone()),
+            None => (None, s.nombre_de(pid).unwrap_or_else(|| "este PC".into())),
+        }
+    }
+
     /// La consola (la de esta vez y la anterior, si las hay) y los registros del manifiesto, en ese orden.
     pub fn registros(&self, p: &Programa) -> Vec<Registro> {
         let mut v = Vec::new();
@@ -334,6 +349,7 @@ fn main() {
                 detalles: Default::default(),
                 novedades: Default::default(),
                 trabajos: Default::default(),
+                llm: Default::default(),
                 direcciones: direcciones(),
             };
             st.cargar();
@@ -350,6 +366,7 @@ fn main() {
                     eprintln!("entorno: {:?} {} {}", c.resultado, c.que, c.detalle);
                 }
             });
+            llm::vigilar(app.handle().clone());
             if let Some(l) = web::escuchar() {
                 WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);
                 tauri::async_runtime::spawn(web::servir(app.handle().clone(), l));

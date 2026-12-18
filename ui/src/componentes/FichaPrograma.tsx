@@ -7,6 +7,7 @@ import { useKLab } from "../estado";
 import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Avatar, Boton, BotonMarcha, EstadoPill, FormasArranque, Menu, OpcionMenu, Procesos } from "./comunes";
+import Llm from "./Llm";
 import Actualizaciones from "./Actualizaciones";
 import CajaTexto from "./CajaTexto";
 import DetallePrograma from "./Detalle";
@@ -225,6 +226,8 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
               <Dato titulo="Procesos">{a.procesos.length || "—"}</Dato>
             </div>
           </section>
+
+          {p.pasarela && <Llm p={p} />}
 
           {p.registros.length > 0 && (
             <section>

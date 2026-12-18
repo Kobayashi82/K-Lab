@@ -94,6 +94,19 @@ procesos = [
 ]
 ```
 
+## Pasarela de los modelos de lenguaje
+
+Solo en el motor (Llama-Swap). K-Lab escucha en `puerto`, donde llaman los programas, y lo pasa a `motor`. Si el motor
+está cerrado, lo arranca al llegar una petición a `/v1/...`.
+
+```toml
+[pasarela]
+puerto = 8082
+motor = 8083
+# El recurso de la gráfica de cada modelo: el primero cuyo nombre lleve `modelo`. Sin `recurso`, sin turno.
+turnos = [{ modelo = "code64k" }, { modelo = "qwen4", recurso = "qwen4" }, { recurso = "bonsai" }]
+```
+
 ## Lanzadores
 
 K-Lab no depende de los `.vbs`: son para abrir un programa a mano, sin K-Lab. Arranca con `consola` y cierra y actualiza

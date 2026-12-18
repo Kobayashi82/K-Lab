@@ -10,8 +10,14 @@ novedades = { tipo = "github", repo = "mostlygeek/llama-swap", archivos = ['wind
 modelos_en = ["config.yaml"]
 configuracion = [{ nombre = "Modelos (config.yaml)", ruta = "config.yaml" }]
 
+# Los programas llaman al 8082, que es de K-Lab. Code64k (Continue en VS Code) va sin turno: decisión del usuario.
+[pasarela]
+puerto = 8082
+motor = 8083
+turnos = [{ modelo = "code64k" }, { modelo = "qwen4", recurso = "qwen4" }, { recurso = "bonsai" }]
+
 [[arrancar]]
-consola = { ejecutar = "llama-swap.exe", argumentos = ["--config", '.\config.yaml', "--listen", ":8082"] }
+consola = { ejecutar = "llama-swap.exe", argumentos = ["--config", '.\config.yaml', "--listen", "127.0.0.1:8083"] }
 
 [cerrar]
 lanzador = "Llama-Swap - Close.ps1"
@@ -23,7 +29,7 @@ copia = ["llama-swap.exe"]
 aviso = "Para los modelos que tenga cargados y lo vuelve a arrancar."
 
 [estado]
-puertos = [8082]
+puertos = [8083]
 procesos = [{ exe = "llama-swap.exe" }]
 
 [[ajustes]]

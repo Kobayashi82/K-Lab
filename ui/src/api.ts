@@ -10,6 +10,8 @@ const enTauri = "__TAURI_INTERNALS__" in window && location.hostname === "tauri.
  */
 export const enVentana = enTauri || new URLSearchParams(location.search).has("ventana");
 
+export interface PeticionLlm { id: number; cuando: number; programa: string | null; quien: string; modelo: string; estado: "turno" | "motor" | "responde" | "bien" | "mal" | "cortada"; codigo: number | null; turno_s: number | null; primera_s: number | null; total_s: number | null; tokens: number | null }
+export interface EstadoLlm { puerto: number; motor: number; escucha: boolean; encendido: boolean; cargados: { modelo: string; estado: string; quien: string | null; cuando: number | null }[]; peticiones: PeticionLlm[] }
 export interface Accion { nombre?: string; lanzador: string; consola?: { ejecutar: string } | null; argumentos: string[]; en_marcha: boolean; copia: string[]; aviso: string }
 export interface Proceso { exe?: string; contiene?: string }
 export interface Carpeta { nombre: string; ruta: string }
@@ -69,6 +71,8 @@ export interface Ficha {
   ajustes: Ajuste[];
   python: string[];
   paquetes_sueltos: boolean;
+  /** Si es el motor de los modelos de lenguaje. */
+  pasarela: { puerto: number; motor: number } | null;
   nuevo: { cuando: number; ultima: string; hay: boolean; avisar: boolean; bytes: number | null; nodos: number; paquetes: number } | null;
   /** Se está mirando ahora si hay versiones nuevas. */
   mirando: boolean;
@@ -162,6 +166,8 @@ export const novedadesMirar = (id?: string) => orden("novedades_mirar", id ? { i
 export const actualizar = (id: string, p: Pedido) => orden("actualizar", { id, cerrar: true, ...p });
 export const actualizarParar = (id: string) => orden("actualizar_parar", { id });
 export const actualizarVisto = (id: string) => orden("actualizar_visto", { id });
+export const llm = () => orden<EstadoLlm | null>("llm");
+export const llmDescargar = (modelo: string) => orden("llm_descargar", { modelo });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });

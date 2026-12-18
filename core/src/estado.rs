@@ -92,6 +92,12 @@ impl Sondeo {
         self.uso_gpu = self.gpu.as_mut().map(Contadores::medir).unwrap_or_default();
     }
 
+    /// Cómo se llama un proceso, sin el `.exe`.
+    pub fn nombre_de(&self, pid: u32) -> Option<String> {
+        let n = self.sys.process(sysinfo::Pid::from_u32(pid))?.name().to_string_lossy().into_owned();
+        Some(n.strip_suffix(".exe").unwrap_or(&n).to_string())
+    }
+
     pub fn sistema(&self) -> Sistema {
         const MB: u64 = 1024 * 1024;
         let s = &self.sys;

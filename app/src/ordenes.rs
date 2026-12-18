@@ -343,6 +343,12 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             }
             Ok(json!(handle.autolaunch().is_enabled().unwrap_or(false)))
         }
+        // Los modelos de lenguaje: lo cargado y quién pide qué (llm.rs).
+        "llm" => serde_json::to_value(crate::llm::estado(&app)).map_err(|e| e.to_string()),
+        "llm_descargar" => {
+            crate::llm::descargar(&app, a.get("modelo").and_then(Value::as_str).ok_or("falta el modelo")?)?;
+            Ok(Value::Null)
+        }
         "gpu_pausa" => {
             let poner = a.get("poner").and_then(Value::as_bool).unwrap_or(true);
             let minutos = a.get("minutos").and_then(Value::as_u64).map(|m| m as u32);

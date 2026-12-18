@@ -31,7 +31,7 @@ function VistaWeb({ clave, visible }: { clave: string; visible: boolean }) {
   // Lista cuando el puerto de su web escucha, no solo con el proceso en marcha: ComfyUI, por ejemplo, tarda unos
   // segundos en abrirlo, y cargarla antes deja la pestaña en «conexión rechazada».
   const puertoWeb = p?.web ? Number(new URL(p.web).port || 80) : 0;
-  const encendido = !!p?.ahora.encendido && (!puertoWeb || p.ahora.puertos.includes(puertoWeb));
+  const encendido = !!p?.ahora.encendido && (!puertoWeb || p.pasarela?.puerto === puertoWeb || p.ahora.puertos.includes(puertoWeb));
   const [vuelta, setVuelta] = useState(0);
   const antes = useRef(encendido);
 

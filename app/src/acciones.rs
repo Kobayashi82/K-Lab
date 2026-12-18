@@ -83,8 +83,12 @@ pub fn lanzar_con_consola(carpeta: &Path, o: &Orden, datos: &Path, id: &str, for
     c.args(&o.argumentos)
         .current_dir(o.carpeta.as_ref().map_or_else(|| carpeta.to_path_buf(), |x| carpeta.join(x)))
         .env("PYTHONUNBUFFERED", "1")
-        .env("PYTHONUTF8", "1")
-        .envs(&o.entorno)
+        .env("PYTHONUTF8", "1");
+    // Las de otro Python que K-Lab pueda haber heredado: con ellas, Strata busca sus paquetes donde no es.
+    for v in ["PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__", "VIRTUAL_ENV", "UV_INTERNAL__PYTHONHOME", "UV_RUN_RECURSION_DEPTH"] {
+        c.env_remove(v);
+    }
+    c.envs(&o.entorno)
         .stdin(std::process::Stdio::null())
         .stdout(f.try_clone()?)
         .stderr(f)

@@ -776,3 +776,17 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .nov-abrir svg.rojo { color: var(--rojo); }
 .nov-abrir .tenue { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .nov-fila > .btn { flex: none; }
+
+/* Los modelos de lenguaje en uso (ficha de Llama-Swap) */
+.llm-cargados { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }
+.llm-cargados li { display: flex; align-items: center; gap: 8px; padding: 8px 6px 8px 12px; border: 1px solid var(--borde-fuerte); border-radius: var(--radio); background: var(--superficie); }
+.llm-cargados span { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.llm-cargados small { color: var(--tenue); font-size: 12.5px; }
+.llm-tabla { overflow-x: auto; }
+.llm-tabla table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.llm-tabla th { padding: 4px 8px 6px 0; color: var(--tenue); font-weight: 500; text-align: left; }
+.llm-tabla td { padding: 6px 8px 6px 0; border-top: 1px solid var(--borde); white-space: nowrap; }
+.llm-tabla td:last-child { width: 18px; padding-right: 0; }
+.llm-tabla svg { display: block; }
+.llm-tabla svg.verde { color: var(--verde); }
+.llm-tabla svg.rojo { color: var(--rojo); }

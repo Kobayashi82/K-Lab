@@ -25,6 +25,10 @@
 | GPU Swap | (se absorbe) | git + uv | < 0,1 GB | `GPU Swap.vbs` (arranca con Windows), `Close`, `Pausa` | 8095 | — | git | 3.12.11 |
 | Pruebas | Zona de pruebas | carpeta | 19,7 GB | — | — | — | — | varios |
 
+**Caché de Hugging Face** (1,5 GB): `all-MiniLM-L6-v2` (Open WebUI), `Paradee-8M` (Echo), `MioCodec-25Hz-24kHz`,
+`granite-embedding-small-english-r2`, y dos restos vacíos (`parakeet-tdt-0.6b-v3-onnx`, `Ternary-Bonsai-2.5-27B-GGUF`).
+Radio Slop tiene además su propio entorno de Libra (`Radio Slop\data\tts\env-libra`).
+
 **STT y TTS** no son programas aparte: son los modelos de Echo (`Echo\models`: TTS **Libra**, STT **Parakeet v3**,
 **embeddinggemma**), con rutas relativas a Echo. Las pruebas de otros TTS (VelvetVoice, ZONOS3) están en `Pruebas`.
 
@@ -59,7 +63,7 @@ cerrado. Borrado el 2026-12-18 con el visto bueno del usuario; en K-Lab irá a `
 | Venvs de uv (ACE Step, Echo, Radio Slop, Anyone, GPU Swap, Unlimited SVG, Bonsai) | sus `Scripts\*.exe` llevan la ruta del venv | `uv sync` (Unlimited SVG y Bonsai: rehacer con uv/pip) |
 | `LLM\Strata\terminal\current` (junction) | `E:\ProjectAI\LLM\Strata\terminal\0.1.78` | rehacer el junction |
 | `LLM\Strata\qwen4-shared.json`, `qwen4-code64k.json` | packs, modelos, `cwd`, tokenizer, logs | editar (copia antes) |
-| Motor de Strata | está fuera, en `%LOCALAPPDATA%\Strata` (1,4 GB); los perfiles lo piden como `component:strata-q4-lite` | se queda donde está (no depende de la ruta de `ProjectAI`) |
+| Motor de Strata | está fuera, en `%LOCALAPPDATA%\Strata` (1,4 GB: `components`, y `install`, `launch`, `procs`, `runtime`, que cuelgan de la misma carpeta); los perfiles lo piden como `component:strata-q4-lite`. Ajustes y perfiles del usuario en `%APPDATA%\Strata` (9 KB) | a `Texto\Strata` con `STRATA_COMPONENTS_DIR` |
 | Volcado de conversaciones de Strata | por defecto, junto a la carpeta `packs` (`LLM\conversation-spill`) | `--conversation-spill-dir` a `Cache\Strata` |
 | `LLM\packs\…\compat-bf16.json` | `trunk40.gguf` | editar |
 | `LLM\Llama-Swap\config.yaml` (fuera de git) | `llama-server.exe` de Llama-CPP y Bonsai, `Models`, modelos de Bonsai, Strata | editar (copia antes) |

@@ -39,7 +39,7 @@ E:\K-Lab\
   K-Lab\              el programa (este repo): código, manifiestos, plan
   Audio\              ACE Music, ACE Step
   Imagen\             ComfyUI, Unlimited SVG
-  Texto\              Open WebUI, Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata
+  Texto\              Open WebUI, Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata (con su motor)
   Voz\                los motores de TTS y STT del servicio de voz
   Mis Proyectos\      Echo, Radio Slop, Anyone
   Modelos\            todos los modelos, por categoría (ver abajo)
@@ -55,6 +55,9 @@ Reglas:
 - **Nombres con mayúscula inicial** para las carpetas de K-Lab. Las de cada programa conservan su nombre de siempre.
 - **La salida de cada programa sigue dentro de su carpeta** (`Output`).
 - En el catálogo, además de la categoría, cada programa lleva la marca **propio** o **de terceros**.
+- **Nada desperdigado por otras unidades ni por `AppData`**: si un programa guarda motor, modelos o datos grandes
+  fuera, se le lleva a `K-Lab` con su variable o su opción (Strata: `STRATA_COMPONENTS_DIR`, hoy en
+  `%LOCALAPPDATA%\Strata`). Lo pequeño de configuración por usuario (unos KB en `%APPDATA%`) puede quedarse.
 
 ### Modelos
 
@@ -64,11 +67,15 @@ E:\K-Lab\Modelos\
   Voz\            Libra, Parakeet v3, embeddinggemma...
   Audio\          ACE Music, ACE Step
   Imagen\         los de ComfyUI (con su estructura: checkpoints, loras...) y Unlimited SVG
-  HuggingFace\    la caché (HF_HOME): de uso interno, no se ordena a mano
+  HuggingFace\    la caché (HF_HOME): solo lo que bajan los programas por su cuenta
 ```
 
-- Los modelos que se usan de verdad se bajan con `--local-dir` a su carpeta ordenada; la caché de Hugging Face queda
-  como caché.
+- **Los modelos que bajamos nosotros (o K-Lab) van siempre a su carpeta ordenada**, con `--local-dir`, nunca a la
+  caché de Hugging Face.
+- La caché solo recoge lo que un programa baja por su cuenta con la librería de Hugging Face (Open WebUI, Echo...).
+  Es una bandeja de entrada: K-Lab enseña qué hay, qué ocupa y quién lo usa, y permite **ordenarlo**: lo pasa a
+  `Modelos\<categoría>` y configura el programa con esa ruta, si el programa lo admite. Lo que no lo admita se queda
+  en la caché.
 - Cada programa se apunta a su carpeta con lo que ofrezca: variable (`HF_HOME`), argumento (`--models` de ACE Music),
   archivo (`config.yaml` de Llama-Swap, `extra_model_paths.yaml` de ComfyUI) o, si no hay otra forma, un junction.
   En el manifiesto de cada programa consta qué modelos usa.
@@ -102,7 +109,13 @@ Se **mueve** (dentro de E: es instantáneo; copiar duplicaría cientos de GB), c
 8. Marcarlo como trasladado en el inventario.
 
 Orden (decisión del usuario, 2026-12-18): **primero la pila de LLM**, luego ACE Step, ACE Music, ComfyUI, Unlimited
-SVG, Pruebas y los proyectos propios. GPU Swap no se traslada: se absorbe en la fase 5.
+SVG y Pruebas. GPU Swap no se traslada: se absorbe en la fase 5.
+
+**Los proyectos propios (Echo, Radio Slop, Anyone y K-Fitness) no se tocan hasta que lo básico de K-Lab esté hecho**
+(decisión del usuario, 2026-12-18). Mientras, lo que ellos usan de `ProjectAI` (`Llama-Swap.vbs`, `llama-server.exe`,
+el modelo traductor, ACE Music, ACE Step, Bonsai, GPU Swap) sigue funcionando por el junction de la ruta vieja, que
+se queda hasta entonces. Se cambian de una vez en las fases 4 y 6, cuando dejan de lanzar Llama-Swap y la voz ellos
+mismos, y entonces se trasladan a `Mis Proyectos`.
 
 ## Principios
 
@@ -174,16 +187,16 @@ Antes de escribir el programa, para que el orden exista ya. Cada traslado sigue 
 
 - 1.1 **Pila de LLM** a `Texto` y `Modelos\Texto`: Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata y sus packs, y
   la caché de Hugging Face a `Modelos\HuggingFace` (`HF_HOME`). El volcado de conversaciones de Strata, a
-  `Cache\Strata` (`--conversation-spill-dir` en sus dos perfiles). **Quitar Ollama** (no tiene modelos; quitar también
+  `Cache\Strata` (`--conversation-spill-dir` en sus dos perfiles). El motor de Strata (`%LOCALAPPDATA%\Strata`) a
+  `Texto\Strata`, con `STRATA_COMPONENTS_DIR` (variable de usuario y `env` de Llama-Swap). **Quitar Ollama** (no tiene modelos; quitar también
   `OLLAMA_MODELS`, sus comandos de K-Desktop y su línea en `Llama-Swap - Unload.ps1`). Open WebUI a `Texto`.
-  Antes, sacar la ruta de Llama-Swap de K-Fitness (`app\src\ia.rs`) a su configuración.
 - 1.2 ACE Step y ACE Music a `Audio`, con sus modelos en `Modelos\Audio`.
 - 1.3 ComfyUI y Unlimited SVG a `Imagen`, con sus modelos en `Modelos\Imagen` (ComfyUI con `extra_model_paths.yaml`).
 - 1.4 `Pruebas` a `Zona de pruebas`.
-- 1.5 Echo, Radio Slop y Anyone a `Mis Proyectos` (los modelos de Echo a `Modelos\Voz`).
-- 1.6 Cuando en `ProjectAI` solo quede GPU Swap: revisar los restos con el usuario.
+- 1.5 Revisar con el usuario los restos de `ProjectAI` que no sean programas.
 
-**Hecho cuando:** todo lo que se usa arranca desde `E:\K-Lab`, sin junctions en la ruta vieja.
+**Hecho cuando:** los programas de terceros arrancan desde `E:\K-Lab`. En `ProjectAI` solo quedan los proyectos
+propios, GPU Swap y los junctions que ellos usan.
 
 ### Fase 2: núcleo y catálogo
 
@@ -215,7 +228,10 @@ Antes de escribir el programa, para que el orden exista ya. Cada traslado sigue 
 - 4.2 `/v1/models` con todos los modelos; cada petición al motor que la sirve, con streaming (SSE).
 - 4.3 Turno de gráfica antes de cargar (con el cliente de GPU Swap en Rust de K-Fitness, hasta la fase 5).
 - 4.4 Si Llama-Swap está cerrado, K-Lab lo arranca: los programas dejan de lanzar `Llama-Swap.vbs` ellos mismos.
-- 4.5 En la ficha: qué modelo está cargado, quién lo ha pedido y cuánto tarda.
+- 4.5 Cambiar Echo, Radio Slop, Anyone y K-Fitness (en sus repos, con su memoria al día): sin rutas a `ProjectAI`,
+  y K-Fitness con la dirección de K-Lab en su configuración en vez de la ruta de Llama-Swap en `ia.rs`. Trasladarlos
+  a `Mis Proyectos` (los modelos de Echo a `Modelos\Voz`) y quitar los junctions de `ProjectAI\LLM`.
+- 4.6 En la ficha: qué modelo está cargado, quién lo ha pedido y cuánto tarda.
 
 **Hecho cuando:** Open WebUI, Echo y Radio Slop hablan con el LLM a través de K-Lab sin cambiar su configuración.
 
@@ -290,7 +306,9 @@ Antes de escribir el programa, para que el orden exista ya. Cada traslado sigue 
 | Pasarela de LLM | **Sí**, en el 8082 (usuario, 2026-12-18) |
 | Pasarela de voz | **Sí**, después de la de LLM; Echo y Radio Slop se adaptan (usuario, 2026-12-18) |
 | GPU Swap | **Se absorbe en la fase 5**, reescrito en Rust, misma API (usuario, 2026-12-18) |
-| K-Fitness | La ruta de Llama-Swap sale de `ia.rs` a su configuración antes del traslado (usuario, 2026-12-18) |
+| Proyectos propios | Echo, Radio Slop, Anyone y K-Fitness **no se tocan hasta tener lo básico**; se cambian en las fases 4 y 6 (usuario, 2026-12-18) |
+| Nada fuera de K-Lab | Motores y datos grandes dentro de `E:\K-Lab` (Strata con `STRATA_COMPONENTS_DIR`) (usuario, 2026-12-18) |
+| Hugging Face | Lo que bajamos, ordenado con `--local-dir`; la caché solo para lo que bajan los programas, y K-Lab permite ordenarlo (usuario, 2026-12-18) |
 | Resultados de las pruebas | En **`Zona de pruebas`** (usuario, 2026-12-18) |
 
 ## Riesgos

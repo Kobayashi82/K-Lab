@@ -1,4 +1,4 @@
-//! Lo que pide `entorno.json`: junctions, variables de usuario y ajustes de otros programas. K-Lab lo revisa al
+//! Lo que pide `entorno.json`: junctions, variables de usuario, archivos y ajustes de otros programas. K-Lab lo revisa al
 //! arrancar y rehace lo que falte, para que una instalación de cero o algo borrado sin querer se arregle solo.
 //!
 //! Nunca borra una carpeta de verdad: un junction solo se crea donde no hay nada, o se cambia si ya era un junction.
@@ -26,6 +26,19 @@ pub struct Entorno {
     pub cortafuegos: Vec<Regla>,
     #[serde(default)]
     pub carpetas: Vec<CarpetaConIcono>,
+    #[serde(default)]
+    pub archivos: Vec<Archivo>,
+}
+
+/// Un archivo del repo que tiene que estar igual dentro de un programa (el `user.css` de ComfyUI).
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Archivo {
+    pub ruta: String,
+    /// El del repo, relativo a él (`recursos\comfyui\user.css`).
+    pub origen: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub motivo: String,
 }
 
 /// Una carpeta de `E:\K-Lab` con su icono en el Explorador: K-Lab la crea si falta, copia el icono dentro
@@ -97,7 +110,7 @@ pub struct Ajuste {
 
 /// Las listas que se revisan y se pueden editar: clave en `entorno.json` y título.
 pub const SECCIONES: &[(&str, &str)] =
-    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos"), ("carpetas", "Carpetas")];
+    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos"), ("archivos", "Archivos"), ("carpetas", "Carpetas")];
 
 fn titulo(seccion: &str) -> &'static str {
     SECCIONES.iter().find(|(c, _)| *c == seccion).map_or("", |(_, t)| t)
@@ -211,6 +224,13 @@ fn validar(seccion: &str, e: Value) -> Result<Value> {
             ensure!(c.icono.to_lowercase().ends_with(".ico") && !c.icono.contains(':') && !c.icono.contains(".."), "el icono es un .ico del repo, relativo a él (recursos\\carpetas\\...)");
             serde_json::to_value(c)?
         }
+        "archivos" => {
+            let a: Archivo = serde_json::from_value(e)?;
+            vacio(&a.ruta, "la ruta")?;
+            vacio(&a.origen, "el archivo del repo")?;
+            ensure!(!a.origen.contains(':') && !a.origen.contains("..") && !a.origen.starts_with(['\\', '/']), "el origen es un archivo del repo, relativo a él (recursos\\...)");
+            serde_json::to_value(a)?
+        }
         _ => bail!("no hay ninguna lista «{seccion}»"),
     };
     Ok(v)
@@ -281,6 +301,9 @@ pub fn revisar(r: &Raiz, arreglar: bool, con_admin: bool) -> Result<Vec<Comproba
     }
     for (i, c) in e.carpetas.iter().enumerate() {
         poner("carpetas", i, false, carpeta(r, c, arreglar));
+    }
+    for (i, a) in e.archivos.iter().enumerate() {
+        poner("archivos", i, false, copia(r, a, arreglar, con_admin));
     }
     Ok(out)
 }
@@ -408,6 +431,41 @@ fn ajuste(r: &Raiz, a: &Ajuste, arreglar: bool) -> Comprobacion {
     match res {
         Ok(()) => hecho(que, Resultado::Arreglado, format!("{quiero} (antes {antes})"), &a.motivo),
         Err(e) => hecho(que, Resultado::Mal, format!("no se pudo cambiar: {e:#}"), &a.motivo),
+    }
+}
+
+/// Si falta, se copia. Si está pero es distinto, puede llevar cambios del usuario: solo se cambia con `a_mano` (no al
+/// arrancar), y guardando el que había.
+fn copia(r: &Raiz, a: &Archivo, arreglar: bool, a_mano: bool) -> Comprobacion {
+    let ruta = r.ruta(&a.ruta);
+    let que = ruta.display().to_string();
+    let origen = r.repo.join(&a.origen);
+    let Ok(quiero) = std::fs::read(&origen) else {
+        return hecho(que, Resultado::Mal, format!("no existe {}", origen.display()), &a.motivo);
+    };
+    if !ruta.parent().is_some_and(Path::is_dir) {
+        return hecho(que, Resultado::Aviso, "no existe su carpeta (la crea el programa)".into(), &a.motivo);
+    }
+    // Los saltos de línea no cuentan: git los puede cambiar en el repo.
+    let sin_cr = |b: &[u8]| b.iter().copied().filter(|c| *c != b'\r').collect::<Vec<_>>();
+    let hay = std::fs::read(&ruta).ok();
+    if hay.as_ref().is_some_and(|h| sin_cr(h) == sin_cr(&quiero)) {
+        return hecho(que, Resultado::Bien, format!("igual que {}", a.origen), &a.motivo);
+    }
+    let existe = ruta.exists();
+    if !arreglar || (existe && !a_mano) {
+        let t = if existe { format!("es distinto de {}: «Revisar y arreglar» lo cambia y guarda el que hay", a.origen) } else { "no existe".into() };
+        return hecho(que, Resultado::Mal, t, &a.motivo);
+    }
+    let res = (|| -> Result<()> {
+        if existe {
+            std::fs::copy(&ruta, format!("{}.bak-entorno", ruta.display()))?;
+        }
+        Ok(std::fs::write(&ruta, &quiero)?)
+    })();
+    match res {
+        Ok(()) => hecho(que, Resultado::Arreglado, format!("{} {}", if existe { "cambiado por" } else { "copiado de" }, a.origen), &a.motivo),
+        Err(e) => hecho(que, Resultado::Mal, format!("no se pudo copiar: {e:#}"), &a.motivo),
     }
 }
 
@@ -586,6 +644,26 @@ mod tests {
         assert_eq!(j["data_dir"], r.raiz.join("Modelos").to_string_lossy().as_ref());
         assert_eq!(j["otro"], 1);
         assert!(r.raiz.join("settings.json.bak-entorno").is_file());
+    }
+
+    #[test]
+    fn copia_un_archivo_y_respeta_el_cambiado_al_arrancar() {
+        let (_t, r) = raiz_de_prueba();
+        std::fs::write(r.repo.join("a.css"), "a\nb").unwrap();
+        std::fs::create_dir_all(r.raiz.join("P")).unwrap();
+        std::fs::write(r.repo.join("entorno.json"), r#"{ "archivos": [ { "ruta": "{raiz}\\P\\u.css", "origen": "a.css" }, { "ruta": "{raiz}\\No\\u.css", "origen": "a.css" } ] }"#).unwrap();
+        let f = r.raiz.join("P").join("u.css");
+        let c = revisar(&r, true, false).unwrap();
+        assert_eq!((c[0].resultado, c[1].resultado), (Resultado::Arreglado, Resultado::Aviso));
+        std::fs::write(&f, "a\r\nb").unwrap();
+        assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Bien);
+        std::fs::write(&f, "mio").unwrap();
+        assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Mal);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "mio");
+        assert_eq!(revisar(&r, true, true).unwrap()[0].resultado, Resultado::Arreglado);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "a\nb");
+        assert_eq!(std::fs::read_to_string(r.raiz.join("P").join("u.css.bak-entorno")).unwrap(), "mio");
+        assert!(guardar(&r, "archivos", None, Some(serde_json::json!({ "ruta": "x", "origen": "..\\fuera" }))).is_err());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 {
-  "_que_es": "Todo lo que K-Lab necesita fuera de los programas: junctions, variables de entorno, ajustes de otros programas, reglas del cortafuegos y los iconos de las carpetas. K-Lab lo revisa al arrancar y rehace lo que falte (lo que pide administrador, solo con «Revisar y arreglar»); se edita desde su página Entorno. {raiz} es la carpeta que contiene este repo (E:\\K-Lab). Al crear un enlace, una variable o un ajuste nuevo, se apunta aquí.",
+  "_que_es": "Todo lo que K-Lab necesita fuera de los programas: junctions, variables de entorno, ajustes de otros programas, reglas del cortafuegos, archivos dentro de los programas y los iconos de las carpetas. K-Lab lo revisa al arrancar y rehace lo que falte (lo que pide administrador, solo con «Revisar y arreglar»); se edita desde su página Entorno. {raiz} es la carpeta que contiene este repo (E:\\K-Lab). Al crear un enlace, una variable o un ajuste nuevo, se apunta aquí.",
   "junctions": [
     { "ruta": "{raiz}\\Motores\\Llama-CPP (Bonsai)\\models", "destino": "{raiz}\\Modelos\\Texto\\Bonsai", "motivo": "Bonsai.ini y Radio Slop buscan los modelos de Bonsai dentro de su carpeta" },
     { "ruta": "%LOCALAPPDATA%\\Strata", "destino": "{raiz}\\Motores\\Strata", "motivo": "Strata escribe siempre ahí su registro de procesos (procs); no tiene opción para cambiarlo" },
@@ -54,6 +54,9 @@
       { "programa": "K-Desktop", "archivo": "%APPDATA%\\K-Desktop 5\\config.json", "que": "comandos que lanzan los .vbs de Llama-Swap, Open WebUI, Bonsai, ACE Step y ACE Music, y las carpetas Output (se edita con K-Desktop cerrado: KDesktop.exe --exit; se abre con schtasks /run /tn \"K-Desktop 5\")" }
     ]
   },
+  "archivos": [
+    { "ruta": "{raiz}\\Imagen\\ComfyUI\\ComfyUI\\user\\default\\user.css", "origen": "recursos\\comfyui\\user.css", "motivo": "estilos propios de ComfyUI: deja solo el icono del Manager en la barra, sin tocar el nodo (así se puede actualizar)" }
+  ],
   "carpetas": [
     { "ruta": "{raiz}", "icono": "app\\icons\\icon.ico", "motivo": "la carpeta de todo, con el icono de K-Lab" },
     { "ruta": "{raiz}\\K-Lab", "icono": "app\\icons\\icon.ico", "motivo": "el programa (este repo); sus dos archivos están en .gitignore" },

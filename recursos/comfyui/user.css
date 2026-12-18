@@ -1,0 +1,7 @@
+/* Lo pone K-Lab (entorno.json, archivos). Para cambiarlo, edita recursos\comfyui\user.css en el repo de K-Lab. */
+
+/* ComfyUI-Manager: de su grupo de botones se queda solo el del Manager, y sin texto. Se reconoce por su icono. */
+.comfyui-button-group:has(> .comfyui-button > .mdi-puzzle) > .comfyui-button:not(:has(> .mdi-puzzle)),
+.comfyui-button-group > .comfyui-button > .mdi-puzzle + span {
+  display: none !important;
+}

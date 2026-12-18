@@ -724,6 +724,8 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 
 /* ---------- Actualizaciones ---------- */
 .chip-nuevo { background: var(--acento-suave); color: var(--acento); }
+.nombre-linea { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nombre-linea .chip { flex: none; }
 .act-cuando { display: inline-flex; align-items: center; gap: 4px; color: var(--tenue); font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .act-trabajo { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--borde-fuerte); border-radius: var(--radio); background: var(--superficie); }
 .act-trabajo > span { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }

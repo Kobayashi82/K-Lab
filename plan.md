@@ -3,8 +3,8 @@
 > Este documento es el plan. Cuando empiece el código, el diseño vivo pasará a `docs/` y aquí solo quedarán las fases
 > y su estado.
 >
-> **Estado (2026-12-18):** fase 0 cerrada; fase 1 en marcha: **pila de LLM trasladada y probada** (1.1). Lo
-> siguiente: ACE Step y ACE Music (1.2). Detalle de cada traslado en `docs/inventario.md`.
+> **Estado (2026-12-18):** fases 0 y 1 hechas: pila de LLM y ACE trasladadas y probadas, y `entorno.json` para
+> rehacer lo creado. Lo siguiente es la fase 2 (el programa). El resto del traslado, después y de uno en uno (2b).
 
 ## La idea
 
@@ -106,10 +106,10 @@ Se **mueve** (dentro de E: es instantáneo; copiar duplicaría cientos de GB), c
    En los repos de otros proyectos, con commit y su memoria al día. Antes de editar, copia.
 6. **Comprobar** que arranca, responde y que lo que depende de él sigue funcionando.
 7. **Quitar el junction** de la ruta vieja. Si algo falla, se ve en ese momento y se vuelve a poner.
-8. Marcarlo como trasladado en el inventario.
+8. Apuntar en `entorno.json` los junctions, variables y ajustes creados, y marcarlo como trasladado en el inventario.
 
-Orden (decisión del usuario, 2026-12-18): **primero la pila de LLM**, luego ACE Step, ACE Music, ComfyUI, Unlimited
-SVG y Pruebas. GPU Swap no se traslada: se absorbe en la fase 5.
+Orden (decisión del usuario, 2026-12-18): **primero la pila de LLM** (y ACE, que se hizo a la vez), luego **el
+programa**, y después ComfyUI, Unlimited SVG y Pruebas, de uno en uno. GPU Swap no se traslada: se absorbe en la fase 5.
 
 **Los proyectos propios (Echo, Radio Slop, Anyone y K-Fitness) no se tocan hasta que lo básico de K-Lab esté hecho**
 (decisión del usuario, 2026-12-18). Mientras, lo que ellos usan de `ProjectAI` (`Llama-Swap.vbs`, `llama-server.exe`,
@@ -181,22 +181,17 @@ Cada fase termina con algo que ya se puede usar. «Hecho cuando» es la prueba d
 - 0.3 Decisiones: **tomadas** (tabla de abajo).
 - 0.4 Crear las carpetas de categoría de `E:\K-Lab`: **hecho**.
 
-### Fase 1: ordenar `E:\K-Lab` (traslado a mano)
+### Fase 1: primeros traslados a mano
 
-Antes de escribir el programa, para que el orden exista ya. Cada traslado sigue los pasos de «Cómo se traslada».
+- 1.1 **Hecho (2026-12-18).** Pila de LLM a `Texto` y `Modelos\Texto` (Llama-Swap, Llama-CPP, Llama-CPP (Bonsai),
+  Strata con su motor, Open WebUI; caché de Hugging Face a `Modelos\HuggingFace`; volcado de Strata a `Cache\Strata`).
+  Ollama quitado.
+- 1.2 **Hecho (2026-12-18).** ACE Step y ACE Music a `Audio`, con sus modelos en `Modelos\Audio`.
+- 1.3 `entorno.json` y `scripts\entorno.ps1`: todo lo que se crea fuera de los programas (junctions, variables,
+  ajustes de otros programas), apuntado para poder rehacerlo. **Hecho.**
 
-- 1.1 **Hecho (2026-12-18).** **Pila de LLM** a `Texto` y `Modelos\Texto`: Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata y sus packs, y
-  la caché de Hugging Face a `Modelos\HuggingFace` (`HF_HOME`). El volcado de conversaciones de Strata, a
-  `Cache\Strata` (`--conversation-spill-dir` en sus dos perfiles). El motor de Strata (`%LOCALAPPDATA%\Strata`) a
-  `Texto\Strata`, con `STRATA_COMPONENTS_DIR` (variable de usuario y `env` de Llama-Swap). **Quitar Ollama** (no tiene modelos; quitar también
-  `OLLAMA_MODELS`, sus comandos de K-Desktop y su línea en `Llama-Swap - Unload.ps1`). Open WebUI a `Texto`.
-- 1.2 ACE Step y ACE Music a `Audio`, con sus modelos en `Modelos\Audio`.
-- 1.3 ComfyUI y Unlimited SVG a `Imagen`, con sus modelos en `Modelos\Imagen` (ComfyUI con `extra_model_paths.yaml`).
-- 1.4 `Pruebas` a `Zona de pruebas`.
-- 1.5 Revisar con el usuario los restos de `ProjectAI` que no sean programas.
-
-**Hecho cuando:** los programas de terceros arrancan desde `E:\K-Lab`. En `ProjectAI` solo quedan los proyectos
-propios, GPU Swap y los junctions que ellos usan.
+Aquí se para el traslado (decisión del usuario, 2026-12-18): **primero el programa** (fase 2) y después lo que queda,
+de uno en uno (fase 2b).
 
 ### Fase 2: núcleo y catálogo
 
@@ -207,8 +202,22 @@ propios, GPU Swap y los junctions que ellos usan.
 - 2.4 Acciones básicas: abrir, cerrar y abrir su web, con sus lanzadores.
 - 2.5 Ventana y web mínimas: programas por categoría, con estado y botones.
 - 2.6 Bandeja y arranque con Windows. Convive con GPU Swap, sin tocarlo.
+- 2.7 Al arrancar, revisar `entorno.json`: rehacer los junctions, variables y ajustes que falten y avisar de lo que no
+  cuadre (lo que hoy hace `scripts\entorno.ps1`).
 
 **Hecho cuando:** desde la ventana se encienden y apagan ACE Music, ComfyUI y Echo, y su estado se ve bien.
+
+### Fase 2b: el resto del traslado, de uno en uno
+
+Con el programa ya en marcha, cada traslado se hace por separado y cuando el usuario lo diga, siguiendo «Cómo se
+traslada» y apuntando en `entorno.json` lo que se cree:
+
+- ComfyUI y Unlimited SVG a `Imagen`, con sus modelos en `Modelos\Imagen` (ComfyUI con `extra_model_paths.yaml`).
+- `Pruebas` a `Zona de pruebas`.
+- Revisar con el usuario los restos de `ProjectAI` que no sean programas.
+
+**Hecho cuando:** los programas de terceros arrancan desde `E:\K-Lab`. En `ProjectAI` solo quedan los proyectos propios,
+GPU Swap y los junctions que ellos usan.
 
 ### Fase 3: ficha completa
 

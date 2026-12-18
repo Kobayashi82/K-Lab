@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acciones;
+mod casa;
 mod datos;
 mod gpu;
 mod ordenes;
@@ -255,6 +256,10 @@ fn main() {
             if let Some(l) = web::escuchar() {
                 WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);
                 tauri::async_runtime::spawn(web::servir(app.handle().clone(), l));
+                // Y por HTTPS en casa (home.<dominio>), si hay certificado. Una copia de pruebas, no.
+                if !copia_de_pruebas() {
+                    casa::servir(app.state::<App>().datos.dir().to_path_buf(), web::router(app.handle().clone()));
+                }
             }
             // El tamaño y el sitio de la ventana, cada pocos segundos.
             let handle = app.handle().clone();

@@ -11,7 +11,7 @@ use axum::{
     Json, Router,
     body::Body,
     extract::{Path, State},
-    http::{StatusCode, Uri, header},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -21,7 +21,19 @@ use tauri::{AppHandle, Manager};
 /// 7120, junto al 7110 de K-Fitness (el 8090 lo usa el servicio de MSFS 2020 de KobaNet).
 pub const PUERTO: u16 = 7120;
 /// `frame-src`: las pestañas con la web de cada programa (en este PC, en la red o por KobaNet).
-const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:; frame-ancestors 'self'";
+const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:";
+
+/// Quién puede enseñar K-Lab dentro de su página. Por un nombre (`home.<dominio>`, desde casa), también el dominio y
+/// sus subdominios: KobaNet lo enseña dentro (por el VPS, Caddy ya cambia esto mismo). Por una IP, solo K-Lab.
+fn marcos(host: &str) -> String {
+    let nombre = host.rsplit_once(':').map_or(host, |(h, _)| h);
+    match nombre.split_once('.') {
+        Some((_, padre)) if padre.contains('.') && nombre.parse::<std::net::IpAddr>().is_err() => {
+            format!("frame-ancestors 'self' https://{padre} https://*.{padre}")
+        }
+        _ => "frame-ancestors 'self'".into(),
+    }
+}
 
 /// KLAB_PORT: para una copia de pruebas, con la de verdad abierta.
 pub fn puerto() -> u16 {
@@ -43,7 +55,9 @@ async fn foto(State(app): State<AppHandle>) -> Response {
     }
 }
 
-async fn archivo(State(app): State<AppHandle>, uri: Uri) -> Response {
+async fn archivo(State(app): State<AppHandle>, partes: axum::http::request::Parts) -> Response {
+    let csp = format!("{CSP}; {}", marcos(&crate::pasarela::host_de(&partes)));
+    let uri = partes.uri;
     let ruta = if uri.path() == "/" { "/index.html" } else { uri.path() };
     // Los nombres de `assets` cambian con cada versión; lo demás se comprueba siempre.
     let cache = if ruta.starts_with("/assets/") { "max-age=31536000, immutable" } else { "no-cache" };
@@ -52,7 +66,7 @@ async fn archivo(State(app): State<AppHandle>, uri: Uri) -> Response {
         Some(a) if ruta == "/index.html" || a.mime_type != "text/html" => Response::builder()
             .header(header::CONTENT_TYPE, a.mime_type)
             .header(header::CACHE_CONTROL, cache)
-            .header(header::CONTENT_SECURITY_POLICY, CSP)
+            .header(header::CONTENT_SECURITY_POLICY, csp)
             .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
             .body(Body::from(a.bytes))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
@@ -66,14 +80,19 @@ pub fn escuchar() -> Option<std::net::TcpListener> {
     l.inspect_err(|e| eprintln!("la web no está disponible: {e}")).ok()
 }
 
-pub async fn servir(app: AppHandle, l: std::net::TcpListener) {
+/// Las rutas de la web, las mismas por HTTP y por el HTTPS de casa (casa.rs).
+pub fn router(app: AppHandle) -> Router {
     // Delante: lo que va a `<programa>.<esta dirección>` es la web de ese programa (pasarela.rs).
-    let router = Router::new()
+    Router::new()
         .route("/api/foto", get(foto).post(foto))
         .route("/api/{orden}", post(orden))
         .fallback(archivo)
         .layer(axum::middleware::from_fn_with_state(app.clone(), crate::pasarela::por_host))
-        .with_state(app);
+        .with_state(app)
+}
+
+pub async fn servir(app: AppHandle, l: std::net::TcpListener) {
+    let router = router(app);
     let res = match tokio::net::TcpListener::from_std(l) {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),

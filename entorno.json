@@ -23,7 +23,8 @@
     { "nombre": "OLLAMA_MODELS", "valor": null, "motivo": "Ollama se quitó: no debe existir" }
   ],
   "cortafuegos": [
-    { "nombre": "K-Lab (TCP 7120)", "puerto": 7120, "perfil": "any", "remoto": "localsubnet,10.0.0.0/24", "motivo": "la web de K-Lab desde la red de casa y desde KobaNet (el VPS entra por WireGuard, 10.0.0.0/24); en cualquier perfil porque Windows tiene la red de casa como pública, pero solo desde esas redes. Crearla pide permiso de administrador: al arrancar solo se comprueba" }
+    { "nombre": "K-Lab (TCP 7120)", "puerto": 7120, "perfil": "any", "remoto": "localsubnet,10.0.0.0/24", "motivo": "la web de K-Lab desde la red de casa y desde KobaNet (el VPS entra por WireGuard, 10.0.0.0/24); en cualquier perfil porque Windows tiene la red de casa como pública, pero solo desde esas redes. Crearla pide permiso de administrador: al arrancar solo se comprueba" },
+    { "nombre": "K-Lab (TCP 443)", "puerto": 443, "perfil": "any", "remoto": "localsubnet", "motivo": "K-Lab por HTTPS en casa (home.<dominio>, que el DNS manda a este PC): KobaNet lo enseña dentro desde casa sin pasar por el VPS. Solo la red de casa" }
   ],
   "ajustes_json": [
     { "archivo": "%APPDATA%\\Strata\\settings.json", "clave": "data_dir", "valor": "{raiz}\\Modelos\\Texto\\Strata", "motivo": "carpeta de datos de Strata (packs y modelos preparados)" },

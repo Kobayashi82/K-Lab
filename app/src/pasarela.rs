@@ -41,9 +41,22 @@ fn destino(app: &AppHandle, host: &str) -> Option<u16> {
     }
 }
 
+/// El nombre por el que se ha entrado: la cabecera `Host` (HTTP/1.1) o la autoridad de la petición (HTTP/2, que es lo
+/// que usa el navegador con el HTTPS de casa: ahí no hay `Host`).
+pub fn host_de(req: &axum::http::request::Parts) -> String {
+    req.headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| req.uri.authority().map(|a| a.as_str().to_string()))
+        .unwrap_or_default()
+}
+
 /// Delante de todo lo demás: lo que va a un programa no llega a K-Lab.
 pub async fn por_host(State(app): State<AppHandle>, req: Request, next: Next) -> Response {
-    let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or_default().to_string();
+    let (partes, cuerpo) = req.into_parts();
+    let host = host_de(&partes);
+    let req = Request::from_parts(partes, cuerpo);
     match destino(&app, &host) {
         Some(puerto) => pasar(req, &host, puerto).await,
         None => next.run(req).await,
@@ -68,6 +81,8 @@ async fn pasar(mut req: Request, host: &str, puerto: u16) -> Response {
     // La petición tal cual, con su ruta, y las cabeceras cambiadas.
     let ruta = req.uri().path_and_query().map_or("/".to_string(), |p| p.to_string());
     *req.uri_mut() = ruta.parse().unwrap_or_else(|_| Uri::from_static("/"));
+    // Por el HTTPS de casa llega en HTTP/2; al programa se le habla en HTTP/1.1.
+    *req.version_mut() = axum::http::Version::HTTP_11;
     let cab = req.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&suyo) {
         cab.insert(header::HOST, v);

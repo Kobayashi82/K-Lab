@@ -83,6 +83,11 @@ impl Datos {
         Ok(())
     }
 
+    /// La carpeta de los datos locales (`datos/` del repo, fuera de git).
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
     fn iconos(&self) -> PathBuf {
         self.dir.join("iconos")
     }

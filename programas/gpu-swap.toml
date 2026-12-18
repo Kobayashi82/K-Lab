@@ -1,7 +1,8 @@
 nombre = "GPU Swap"
-categoria = "Mis Proyectos"
+categoria = "Proyectos"
 propio = true
-descripcion = "Turnos de la gráfica entre programas. Arranca con Windows. Se absorbe en K-Lab en la fase 5."
+descripcion = "Turnos de la gráfica entre programas"
+notas = ["Turnos de la gráfica entre programas. Arranca con Windows. Se absorbe en K-Lab en la fase 5."]
 carpeta = 'E:\ProjectAI\GPU Swap'
 web = "http://127.0.0.1:8095"
 

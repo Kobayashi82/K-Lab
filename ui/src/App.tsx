@@ -1,8 +1,9 @@
 import { ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
 import { urlWeb } from "./api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { categoria } from "./categorias";
 import Avisos from "./componentes/Avisos";
+import BarraPestanas from "./componentes/BarraPestanas";
 import Cabecera from "./componentes/Cabecera";
 import { Avatar, Boton } from "./componentes/comunes";
 import FichaPrograma from "./componentes/FichaPrograma";
@@ -67,6 +68,9 @@ function Contenido() {
   const { ruta, programa } = useRuta();
   const { foto, error } = useKLab();
   const [lateral, setLateral] = useState(false);
+  // La última página de K-Lab (no de una pestaña), para volver a ella desde la barra de pestañas.
+  const volver = useRef<Ruta>({ pagina: "resumen" });
+  if (ruta.pagina !== "web") volver.current = ruta;
 
   useEffect(() => {
     const titulo =
@@ -79,6 +83,7 @@ function Contenido() {
       <Lateral ruta={ruta} abierto={lateral} cerrar={() => setLateral(false)} />
       {lateral && <div className="velo-lateral" onClick={() => setLateral(false)} />}
       <div className="principal">
+        <BarraPestanas ruta={ruta} volver={volver.current} />
         <Encabezado ruta={ruta} abrirLateral={() => setLateral(true)} />
         {error && <div className="banda-error">No se puede hablar con K-Lab: {error}. Se reintenta solo.</div>}
         {foto?.errores.length ? <div className="banda-error">{foto.errores.join(" · ")}</div> : null}

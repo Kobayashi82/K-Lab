@@ -1,10 +1,10 @@
-import { Gauge, Globe, LayoutDashboard, Settings, ShieldCheck, Wifi, WifiOff, X } from "lucide-react";
+import { Gauge, Globe, LayoutDashboard, Monitor, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
 import { categoria, DE_SISTEMA } from "../categorias";
 import { useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
-import { Avatar, Barra } from "./comunes";
+import { Barra } from "./comunes";
 
 function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean }) {
   return (
@@ -44,7 +44,7 @@ function Linea({ texto, valor, total, detalle }: { texto: string; valor: number;
 }
 
 export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto: boolean; cerrar: () => void }) {
-  const { foto, error, pestanas, cerrarPestana } = useKLab();
+  const { foto, error } = useKLab();
   const ve = (r: Ruta) => {
     ir(r);
     cerrar();
@@ -96,41 +96,11 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
           Ajustes
         </Enlace>
 
-        {pestanas.length > 0 && foto && (
-          <>
-            <div className="nav-grupo">Abiertos</div>
-            {pestanas.map((id) => {
-              const p = foto.programas.find((x) => x.id === id);
-              if (!p) return null;
-              const activo = ruta.pagina === "web" && ruta.id === id;
-              return (
-                <div key={id} className={activo ? "nav pestana activo" : "nav pestana"} role="button" tabIndex={0} onClick={() => ve({ pagina: "web", id })} onKeyDown={(e) => e.key === "Enter" && ve({ pagina: "web", id })}>
-                  <span className="nav-avatar">
-                    <Avatar p={p} />
-                  </span>
-                  <span className="nav-texto">{p.nombre}</span>
-                  {!p.ahora.encendido && <span className="punto-apagado" title="Apagado" />}
-                  <button
-                    type="button"
-                    className="nav-cerrar"
-                    title="Cerrar la pestaña"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      cerrarPestana(id);
-                    }}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-              );
-            })}
-          </>
-        )}
       </nav>
 
       <div className="lateral-pie">
         {sis && (
-          <Medidor titulo="CPU" cifra={porcentaje(sis.cpu)} subtitulo={`${sis.cpu_nombre} · ${sis.nucleos} hilos`}>
+          <Medidor titulo="CPU" cifra={porcentaje(sis.cpu)} subtitulo={`${sis.cpu_nombre} · ${sis.nucleos} hilos`} onClick={() => ve({ pagina: "grafica" })}>
             <Barra valor={sis.cpu} total={100} alto={4} />
             <Linea texto="RAM" valor={sis.ram_usada_mb} total={sis.ram_total_mb} detalle={`${memoria(sis.ram_usada_mb)} / ${memoria(sis.ram_total_mb)}`} />
           </Medidor>
@@ -142,15 +112,14 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
             <div className="medidor-fila tenue">
               <span>{g.temp} °C</span>
               <span>{Math.round(g.w)} W</span>
-              <span>{g.ventilador} % vent.</span>
             </div>
           </Medidor>
         ) : (
           <div className="medidor tenue">GPU: GPU Swap no responde</div>
         )}
         <div className={error ? "conexion mal" : "conexion"}>
-          {error ? <WifiOff size={13} /> : desdeFuera ? <Globe size={13} /> : <Wifi size={13} />}
-          <span className="conexion-texto">{error ? "Sin conexión con K-Lab" : enVentana ? "Ventana del PC" : desdeFuera ? `Desde fuera · ${location.host}` : `Red · ${location.host}`}</span>
+          {error ? <WifiOff size={13} /> : enVentana ? <Monitor size={13} /> : desdeFuera ? <Globe size={13} /> : <Wifi size={13} />}
+          <span className="conexion-texto">{error ? "Sin conexión con K-Lab" : enVentana ? "Aplicación de escritorio" : desdeFuera ? `Desde fuera · ${location.host}` : `Red · ${location.host}`}</span>
           {foto && <span className="version">v{foto.version}</span>}
         </div>
       </div>

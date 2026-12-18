@@ -1,6 +1,7 @@
 nombre = "ACE Music"
 categoria = "Audio"
-descripcion = "Música con ACE Music v1 Flash. El puente abre la web a la red y pasa las canciones a MP3."
+descripcion = "Canciones con ACE Music v1 Flash"
+notas = ["Música con ACE Music v1 Flash. El puente abre la web a la red y pasa las canciones a MP3."]
 carpeta = '{raiz}\Audio\ACE Music'
 web = "http://127.0.0.1:23765"
 gpu = ["acemusic"]

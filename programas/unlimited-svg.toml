@@ -1,9 +1,9 @@
 nombre = "Unlimited SVG"
 categoria = "Imagen"
-descripcion = "De imagen a SVG, con web propia."
+descripcion = "De imagen a SVG"
 carpeta = 'E:\ProjectAI\Unlimited SVG'
 web = "http://127.0.0.1:7791"
-notas = ["Aún en ProjectAI: se traslada en la fase 2b.", "No tiene lanzador para cerrarlo: se cierra su consola."]
+notas = ["De imagen a SVG, con web propia.", "Aún en ProjectAI: se traslada en la fase 2b.", "No tiene lanzador para cerrarlo: se cierra su consola."]
 
 [[arrancar]]
 lanzador = "Unlimited SVG.bat"

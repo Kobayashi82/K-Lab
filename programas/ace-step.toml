@@ -1,6 +1,7 @@
 nombre = "ACE Step"
 categoria = "Audio"
-descripcion = "Música con ACE-Step 1.5 (Gradio). Turbo o XL, con el modelo de letras en vLLM o en PyTorch."
+descripcion = "Canciones con ACE-Step 1.5, Turbo o XL"
+notas = ["Música con ACE-Step 1.5 (Gradio). Turbo o XL, con el modelo de letras en vLLM o en PyTorch."]
 carpeta = '{raiz}\Audio\ACE Step'
 web = "http://127.0.0.1:7860"
 gpu = ["acestep"]

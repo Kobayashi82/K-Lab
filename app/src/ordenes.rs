@@ -107,6 +107,61 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             app.datos.poner_icono(&id, datos.as_deref()).map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
+        "cambiar" => {
+            // Descripción y carpetas de un programa. Un campo que no viene no se toca; `null`, vuelve al manifiesto.
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?.to_string();
+            app.programa(&id).ok_or("no existe ese programa")?;
+            let descripcion = match a.get("descripcion") {
+                None => None,
+                Some(Value::Null) => Some(None),
+                Some(Value::String(t)) => Some(Some(t.trim().to_string())),
+                _ => return Err("la descripción es un texto".into()),
+            };
+            let carpetas = match a.get("carpetas") {
+                None => None,
+                Some(Value::Null) => Some(None),
+                Some(v) => {
+                    let c: Vec<klab_core::manifiesto::Carpeta> = args(v)?;
+                    if c.iter().any(|x| x.nombre.trim().is_empty() || x.ruta.trim().is_empty()) {
+                        return Err("cada carpeta lleva nombre y ruta".into());
+                    }
+                    Some(Some(c.into_iter().map(|x| klab_core::manifiesto::Carpeta { nombre: x.nombre.trim().into(), ruta: x.ruta.trim().into() }).collect()))
+                }
+            };
+            app.datos
+                .cambiar(|x| {
+                    let c = x.programas.entry(id.clone()).or_default();
+                    if let Some(d) = descripcion {
+                        c.descripcion = d;
+                    }
+                    if let Some(k) = carpetas {
+                        c.carpetas = k;
+                    }
+                    if c.vacio() {
+                        x.programas.remove(&id);
+                    }
+                })
+                .map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "texto_categoria" => {
+            let nombre = a.get("nombre").and_then(Value::as_str).ok_or("falta la categoría")?.to_string();
+            if !klab_core::CATEGORIAS.contains(&nombre.as_str()) {
+                return Err("no existe esa categoría".into());
+            }
+            let texto = a.get("texto").and_then(Value::as_str).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+            app.datos
+                .cambiar(|x| match texto {
+                    Some(t) => {
+                        x.categorias.insert(nombre, t);
+                    }
+                    None => {
+                        x.categorias.remove(&nombre);
+                    }
+                })
+                .map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
         "remota" => {
             let url = a.get("url").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_string();
             if !url.is_empty() && !url.starts_with("https://") && !url.starts_with("http://") {

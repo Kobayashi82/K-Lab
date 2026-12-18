@@ -105,7 +105,7 @@ export default function Ajustes() {
       </Panel>
 
       <p className="pie-version">
-        K-Lab {foto.version} · {foto.programas.length} programas · {api.enVentana ? "ventana del PC" : `desde ${location.host}`}
+        K-Lab {foto.version} · {foto.programas.length} programas · {api.enVentana ? "aplicación de escritorio" : `desde ${location.host}`}
       </p>
     </div>
   );

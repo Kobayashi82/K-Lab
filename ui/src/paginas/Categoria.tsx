@@ -1,7 +1,9 @@
 import { PackageOpen, SearchX } from "lucide-react";
 import { useState } from "react";
 import { categoria } from "../categorias";
+import * as api from "../api";
 import { Vacio } from "../componentes/comunes";
+import Editable from "../componentes/Editable";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
 import type { Ruta } from "../ruta";
@@ -9,7 +11,7 @@ import type { Ruta } from "../ruta";
 type Filtro = "todos" | "encendidos" | "apagados";
 
 export default function Categoria({ ruta }: { ruta: Extract<Ruta, { pagina: "categoria" | "buscar" }> }) {
-  const { foto } = useKLab();
+  const { foto, hacer, refrescar } = useKLab();
   const [filtro, setFiltro] = useState<Filtro>("todos");
   if (!foto) return null;
   const buscando = ruta.pagina === "buscar";
@@ -24,7 +26,28 @@ export default function Categoria({ ruta }: { ruta: Extract<Ruta, { pagina: "cat
 
   return (
     <div className="pagina">
-      {!buscando && <p className="pagina-texto">{categoria(ruta.categoria).texto}</p>}
+      {!buscando && (
+        <Editable
+          className="pagina-texto"
+          valor={foto.textos[ruta.categoria] ?? categoria(ruta.categoria).texto}
+          vacio="Sin descripción"
+          largo
+          guardar={async (t) => {
+            const ok = await hacer("No se pudo guardar el texto", () => api.textoCategoria(ruta.categoria, t));
+            if (ok) refrescar();
+            return ok;
+          }}
+          restablecer={
+            foto.textos[ruta.categoria]
+              ? async () => {
+                  const ok = await hacer("No se pudo restablecer el texto", () => api.textoCategoria(ruta.categoria, ""));
+                  if (ok) refrescar();
+                  return ok;
+                }
+              : undefined
+          }
+        />
+      )}
       {total > 0 && (
         <div className="filtros">
           {(["todos", "encendidos", "apagados"] as Filtro[]).map((f) => (

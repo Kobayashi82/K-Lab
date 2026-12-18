@@ -1,6 +1,7 @@
 nombre = "Strata"
 categoria = "Motores"
-descripcion = "El motor de Qwen4 35B A3B. Lo arranca Llama-Swap con sus perfiles (qwen4-shared, qwen4-code64k)."
+descripcion = "El motor de Qwen4 35B A3B"
+notas = ["El motor de Qwen4 35B A3B. Lo arranca Llama-Swap con sus perfiles (qwen4-shared, qwen4-code64k)."]
 carpeta = '{raiz}\Texto\Strata'
 gpu = ["qwen4"]
 

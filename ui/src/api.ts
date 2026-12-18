@@ -32,6 +32,8 @@ export interface Ficha {
   avisos: string[];
   elegido: number;
   imagen: string | null;
+  /** Lo cambiado desde K-Lab encima del manifiesto. */
+  cambiado: { descripcion: boolean; carpetas: boolean };
 }
 export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
 export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
@@ -68,6 +70,8 @@ export interface Foto {
   repo: string;
   direcciones: Direccion[];
   categorias: string[];
+  /** Los textos de las categorías cambiados desde K-Lab. */
+  textos: Record<string, string>;
   sistema: Sistema;
   programas: Ficha[];
   errores: string[];
@@ -89,6 +93,9 @@ export const abrir = (id: string, que: "web" | "carpeta", indice?: number) => or
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });
+/** Descripción y carpetas de un programa; `null` vuelve a lo de su manifiesto. */
+export const cambiar = (id: string, cambios: { descripcion?: string | null; carpetas?: Carpeta[] | null }) => orden("cambiar", { id, ...cambios });
+export const textoCategoria = (nombre: string, texto: string) => orden("texto_categoria", { nombre, texto });
 export const remota = (url: string) => orden("remota", { url });
 export const entorno = (arreglar: boolean) => orden<Comprobacion[]>("entorno", { arreglar });
 export const entornoLeer = () => orden<Record<string, unknown>>("entorno_leer");

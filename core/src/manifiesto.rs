@@ -10,7 +10,7 @@ use crate::rutas::Raiz;
 
 /// Las categorías, en el orden en que se enseñan. Las de programas son las carpetas de `E:\K-Lab`; «Motores» es lo que
 /// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap) y va con el sistema.
-pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Mis Proyectos", "Motores"];
+pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Proyectos", "Motores"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

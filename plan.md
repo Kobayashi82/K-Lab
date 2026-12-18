@@ -42,7 +42,7 @@ E:\K-Lab\
   Imagen\             ComfyUI, Unlimited SVG
   Texto\              Open WebUI, Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata (con su motor)
   Voz\                los motores de TTS y STT del servicio de voz
-  Mis Proyectos\      Echo, Radio Slop, Anyone
+  Proyectos\          Echo, Radio Slop, Anyone
   Modelos\            todos los modelos, por categoría (ver abajo)
   Cache\              lo que se rehace solo y se puede vaciar sin perder nada (ver abajo)
   Zona de pruebas\    candidatos aún sin adoptar, pruebas y resultados de las comparaciones (lo de ProjectAI\Pruebas)
@@ -116,7 +116,7 @@ programa**, y después ComfyUI, Unlimited SVG y Pruebas, de uno en uno. GPU Swap
 (decisión del usuario, 2026-12-18). Mientras, lo que ellos usan de `ProjectAI` (`Llama-Swap.vbs`, `llama-server.exe`,
 el modelo traductor, ACE Music, ACE Step, Bonsai, GPU Swap) sigue funcionando por el junction de la ruta vieja, que
 se queda hasta entonces. Se cambian de una vez en las fases 4 y 6, cuando dejan de lanzar Llama-Swap y la voz ellos
-mismos, y entonces se trasladan a `Mis Proyectos`.
+mismos, y entonces se trasladan a `Proyectos`.
 
 ## Principios
 
@@ -241,7 +241,7 @@ GPU Swap y los junctions que ellos usan.
 - 4.4 Si Llama-Swap está cerrado, K-Lab lo arranca: los programas dejan de lanzar `Llama-Swap.vbs` ellos mismos.
 - 4.5 Cambiar Echo, Radio Slop, Anyone y K-Fitness (en sus repos, con su memoria al día): sin rutas a `ProjectAI`,
   y K-Fitness con la dirección de K-Lab en su configuración en vez de la ruta de Llama-Swap en `ia.rs`. Trasladarlos
-  a `Mis Proyectos` (los modelos de Echo a `Modelos\Voz`) y quitar los junctions de `ProjectAI\LLM`.
+  a `Proyectos` (los modelos de Echo a `Modelos\Voz`) y quitar los junctions de `ProjectAI\LLM`.
 - 4.6 En la ficha: qué modelo está cargado, quién lo ha pedido y cuánto tarda.
 
 **Hecho cuando:** Open WebUI, Echo y Radio Slop hablan con el LLM a través de K-Lab sin cambiar su configuración.
@@ -311,7 +311,7 @@ GPU Swap y los junctions que ellos usan.
 | Repo | **`Kobayashi82/K-Lab`, público**, con réplicas en el VPS, GitLab y GitHub (usuario, 2026-12-18) |
 | Copiar o mover | **Mover**, con junction temporal en la ruta vieja (usuario, 2026-12-18) |
 | Cuándo trasladar | **Ya, a mano**, antes del programa; **primero la pila de LLM** (usuario, 2026-12-18) |
-| Carpetas y categorías | **Audio, Imagen, Texto, Voz, Mis Proyectos, Modelos, Zona de pruebas**; sin Laboratorio; Radio Slop en Mis Proyectos (usuario, 2026-12-18) |
+| Carpetas y categorías | **Audio, Imagen, Texto, Voz, Proyectos, Modelos, Zona de pruebas**; sin Laboratorio; Radio Slop en Proyectos (usuario, 2026-12-18; «Mis Proyectos» pasó a llamarse «Proyectos» el mismo día) |
 | Modelos | **Centralizados en `Modelos`**, por categoría; K-Lab apunta cada programa allí (usuario, 2026-12-18) |
 | Ollama | **Se quita**: no aporta nada que no haga Llama-CPP y no tiene modelos (usuario, 2026-12-18) |
 | Pasarela de LLM | **Sí**, en el 8082 (usuario, 2026-12-18) |

@@ -1,8 +1,9 @@
 import { Activity, AlertTriangle, CircleCheck, Cpu, Gauge, MemoryStick, MonitorCog, PauseCircle, Power, ShieldAlert } from "lucide-react";
 import Actividad from "../componentes/Actividad";
-import { Avatar, Barra, BotonMarcha, EstadoPill, Panel, Vacio } from "../componentes/comunes";
+import { Avatar, Barra, Panel, Vacio } from "../componentes/comunes";
+import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
-import { hace, memoria, porcentaje } from "../formato";
+import { memoria, porcentaje } from "../formato";
 import { ir } from "../ruta";
 
 function Indicador({ icono: Icono, titulo, valor, detalle, barra, onClick, color }: { icono: React.ComponentType<{ size?: number }>; titulo: string; valor: React.ReactNode; detalle?: React.ReactNode; barra?: React.ReactNode; onClick?: () => void; color?: string }) {
@@ -30,6 +31,8 @@ export default function Resumen() {
   const entornoMal = foto.entorno.filter((c) => c.resultado === "Mal");
   const avisosProg = foto.programas.filter((p) => p.avisos.length);
   const turnos = [...(foto.gpu?.activos ?? []), ...(foto.gpu?.avisando ?? []), ...(foto.gpu?.cola ?? [])];
+  // Quien usa la gráfica de verdad (la VRAM medida), pida turno a GPU Swap o no (la web de ACE Step no lo pide).
+  const usando = marcha.filter((p) => p.ahora.vram_mb >= 200).sort((a, b) => b.ahora.vram_mb - a.ahora.vram_mb);
 
   return (
     <div className="pagina">
@@ -58,72 +61,55 @@ export default function Resumen() {
       </div>
 
       <div className="columnas">
-        <Panel titulo="En marcha" className="ancho">
-          {marcha.length === 0 ? (
-            <Vacio icono={Power} titulo="Nada en marcha" texto="Arranca un programa desde su categoría." />
-          ) : (
-            <div className="lista-marcha">
-              <div className="marcha cabeza">
-                <span />
-                <span>Programa</span>
-                <span className="num">CPU</span>
-                <span className="num">RAM</span>
-                <span className="num">GPU</span>
-                <span className="num">VRAM</span>
-                <span />
-              </div>
-              {marcha.map((p) => (
-                <div key={p.id} className="marcha" onClick={() => ir({ pagina: "resumen" }, p.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && ir({ pagina: "resumen" }, p.id)}>
-                  <Avatar p={p} />
-                  <div className="marcha-nombre">
-                    <strong>
-                      {p.nombre} <EstadoPill p={p} compacto />
-                    </strong>
-                    <small>
-                      {p.categoria} · {hace(p.ahora.desde)}
-                      {p.ahora.puertos.length ? ` · :${p.ahora.puertos.join(" :")}` : ""}
-                    </small>
-                  </div>
-                  <span className="num">{porcentaje(p.ahora.cpu, 1)}</span>
-                  <span className="num">{memoria(p.ahora.memoria_mb)}</span>
-                  <span className={p.ahora.vram_mb ? "num" : "num tenue"}>{p.ahora.vram_mb ? porcentaje(p.ahora.gpu) : "—"}</span>
-                  <span className={p.ahora.vram_mb ? "num" : "num tenue"}>{p.ahora.vram_mb ? memoria(p.ahora.vram_mb) : "—"}</span>
-                  <div className="marcha-acciones" onClick={(e) => e.stopPropagation()}>
-                    <BotonMarcha p={p} pequeno />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+        <Panel titulo="En marcha" className="ancho sin-relleno">
+          {marcha.length === 0 ? <Vacio icono={Power} titulo="Nada en marcha" texto="Arranca un programa desde su categoría." /> : <ListaProgramas programas={marcha} ruta={{ pagina: "resumen" }} conCategoria />}
         </Panel>
 
         <Panel
-          titulo="Turnos de la gráfica"
+          titulo="La gráfica ahora"
           accion={
             <button type="button" className="enlace" onClick={() => ir({ pagina: "grafica" })}>
-              Ver la gráfica
+              Ver más
             </button>
           }
         >
-          {!foto.gpu ? (
-            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Sin él, los programas cargan sin turno." />
-          ) : foto.gpu.bloqueo ? (
-            <Vacio icono={PauseCircle} titulo="En pausa" texto={foto.gpu.juego_exe ? `Juego abierto: ${foto.gpu.juego_exe}` : "Nadie puede cargar en la gráfica."} />
-          ) : turnos.length === 0 ? (
-            <Vacio icono={Gauge} titulo="Gráfica libre" texto="Nadie tiene turno ni espera." />
+          {foto.gpu?.bloqueo && (
+            <div className="banda-aviso">
+              <PauseCircle size={15} /> Turnos en pausa{foto.gpu.juego_exe ? ` (juego abierto: ${foto.gpu.juego_exe})` : ""}
+            </div>
+          )}
+          {usando.length === 0 && turnos.length === 0 ? (
+            <Vacio icono={Gauge} titulo="Libre" texto="Ningún programa de K-Lab está usando la gráfica ni pide turno." />
           ) : (
-            <div className="turnos">
-              {turnos.map((t) => (
-                <div key={t.id} className="turno">
-                  <span className={`chip ${t.estado === "esperando" ? "chip-ambar" : "chip-verde"}`}>{t.estado}</span>
-                  <strong>{t.cliente}</strong>
-                  {t.necesita.map((r) => (
-                    <code key={r} className="etiqueta">
-                      {r}
-                    </code>
+            <div className="gpu-ahora">
+              {usando.map((p) => (
+                <button key={p.id} type="button" className="gpu-uso" onClick={() => ir({ pagina: "resumen" }, p.id)}>
+                  <Avatar p={p} />
+                  <span className="gpu-uso-nombre">
+                    <strong>{p.nombre}</strong>
+                    <Barra valor={p.ahora.vram_mb} total={g?.total ?? 12282} alto={5} />
+                  </span>
+                  <span className="num">
+                    <strong>{memoria(p.ahora.vram_mb)}</strong>
+                    <small>{porcentaje(p.ahora.gpu)} de uso</small>
+                  </span>
+                </button>
+              ))}
+              {turnos.length > 0 && (
+                <div className="turnos">
+                  {turnos.map((t) => (
+                    <div key={t.id} className="turno">
+                      <span className={`chip ${t.estado === "esperando" ? "chip-ambar" : "chip-verde"}`}>{t.estado === "esperando" ? "en cola" : "con turno"}</span>
+                      <strong>{t.cliente}</strong>
+                      {t.necesita.map((r) => (
+                        <code key={r} className="etiqueta">
+                          {r}
+                        </code>
+                      ))}
+                    </div>
                   ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
         </Panel>

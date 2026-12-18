@@ -54,33 +54,43 @@ export function FormasArranque({ p }: { p: Ficha }) {
   );
 }
 
-/** Los procesos de un programa juntando los que se llaman igual: «python.exe ×3» con lo que suman. */
+/** Los procesos de un programa juntando los que se llaman igual («python.exe ×7»), en columnas. */
 export function Procesos({ procesos }: { procesos: Pid[] }) {
   const grupos = new Map<string, Pid[]>();
   for (const x of procesos) grupos.set(x.nombre.toLowerCase(), [...(grupos.get(x.nombre.toLowerCase()) ?? []), x]);
   const suma = (xs: Pid[], f: (x: Pid) => number) => xs.reduce((s, x) => s + f(x), 0);
+  const filas = [...grupos.values()].sort((a, b) => suma(b, (x) => x.vram_mb) - suma(a, (x) => x.vram_mb) || suma(b, (x) => x.memoria_mb) - suma(a, (x) => x.memoria_mb));
   return (
-    <div className="procesos">
-      {[...grupos.values()].map((xs) => {
-        const rutas = [...new Set(xs.map((x) => x.exe).filter(Boolean))];
-        const vram = suma(xs, (x) => x.vram_mb);
-        const gpu = suma(xs, (x) => x.gpu);
-        return (
-          <div key={xs[0].nombre} className="proceso" title={`${rutas.join("\n")}\nPID ${xs.map((x) => x.pid).join(", ")}`}>
-            <div className="proceso-nombre">
-              <strong>{xs[0].nombre}</strong>
-              {xs.length > 1 && <span className="chip chip-gris">×{xs.length}</span>}
-              <small>{rutas.length === 1 ? rutas[0] : rutas.length > 1 ? `${rutas.length} ejecutables distintos` : `PID ${xs[0].pid}`}</small>
-            </div>
-            <div className="proceso-datos">
-              <span title="CPU">{porcentaje(suma(xs, (x) => x.cpu), 1)}</span>
-              <span title="Memoria">{memoria(suma(xs, (x) => x.memoria_mb))}</span>
-              <span title="Gráfica" className={vram || gpu ? "" : "tenue"}>{vram ? `${memoria(vram)} VRAM` : "sin VRAM"}{gpu >= 1 ? ` · ${porcentaje(gpu)}` : ""}</span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <table className="tabla-procesos">
+      <thead>
+        <tr>
+          <th>Proceso</th>
+          <th className="num">CPU</th>
+          <th className="num">RAM</th>
+          <th className="num">VRAM</th>
+          <th className="num">GPU</th>
+        </tr>
+      </thead>
+      <tbody>
+        {filas.map((xs) => {
+          const rutas = [...new Set(xs.map((x) => x.exe).filter(Boolean))];
+          const vram = suma(xs, (x) => x.vram_mb);
+          const gpu = suma(xs, (x) => x.gpu);
+          return (
+            <tr key={xs[0].nombre} title={`${rutas.join("\n")}\nPID ${xs.map((x) => x.pid).join(", ")}`}>
+              <td>
+                <code>{xs[0].nombre}</code>
+                {xs.length > 1 && <span className="veces">×{xs.length}</span>}
+              </td>
+              <td className="num">{porcentaje(suma(xs, (x) => x.cpu), 1)}</td>
+              <td className="num">{memoria(suma(xs, (x) => x.memoria_mb))}</td>
+              <td className={vram ? "num" : "num tenue"}>{vram ? memoria(vram) : "—"}</td>
+              <td className={gpu >= 0.5 ? "num" : "num tenue"}>{gpu >= 0.5 ? porcentaje(gpu) : "—"}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -143,34 +153,45 @@ export function OpcionMenu({ icono: Icono, children, onClick, peligro, detalle }
 
 /**
  * Arrancar o cerrar según el estado. Si tiene varias formas de arrancar, el desplegable elige con cuál (sin arrancarlo)
- * y el botón arranca con la elegida.
+ * y el botón arranca con la elegida. Siempre del mismo ancho, para que las filas queden parejas; `soloIcono` para la
+ * barra de la ficha.
  */
-export function BotonMarcha({ p, pequeno }: { p: Ficha; pequeno?: boolean }) {
+export function BotonMarcha({ p, pequeno, soloIcono }: { p: Ficha; pequeno?: boolean; soloIcono?: boolean }) {
   const { enCurso, arrancar, cerrar, elegir } = useKLab();
   const e = estadoVisible(p, enCurso[p.id]);
+  const clase = soloIcono ? "marcha-boton icono" : "marcha-boton";
+  const texto = (t: string) => (soloIcono ? undefined : t);
   if (e === "arrancando" || e === "cerrando")
     return (
-      <Boton pequeno={pequeno} disabled icono={Loader2}>
-        {e === "arrancando" ? "Arrancando" : "Cerrando"}
-      </Boton>
+      <span className={clase}>
+        <Boton pequeno={pequeno} disabled icono={Loader2} title={e === "arrancando" ? "Arrancando…" : "Cerrando…"}>
+          {texto(e === "arrancando" ? "Arrancando" : "Cerrando")}
+        </Boton>
+      </span>
     );
   if (e === "encendido")
     return p.cerrar ? (
-      <Boton pequeno={pequeno} icono={Square} onClick={() => cerrar(p)}>
-        Cerrar
-      </Boton>
-    ) : null;
-  if (!p.arrancar.length) return null;
+      <span className={clase}>
+        <Boton pequeno={pequeno} icono={Square} onClick={() => cerrar(p)} title={`Cerrar ${p.nombre}`}>
+          {texto("Cerrar")}
+        </Boton>
+      </span>
+    ) : (
+      <span className={clase} />
+    );
+  if (!p.arrancar.length) return <span className={clase} />;
   if (p.arrancar.length === 1)
     return (
-      <Boton pequeno={pequeno} tipo="primario" icono={Play} onClick={() => arrancar(p)}>
-        Arrancar
-      </Boton>
+      <span className={clase}>
+        <Boton pequeno={pequeno} tipo="primario" icono={Play} onClick={() => arrancar(p)} title={`Arrancar ${p.nombre}`}>
+          {texto("Arrancar")}
+        </Boton>
+      </span>
     );
   return (
-    <div className="dividido">
+    <span className={`${clase} dividido`}>
       <Boton pequeno={pequeno} tipo="primario" icono={Play} onClick={() => arrancar(p)} title={`Arrancar: ${nombreForma(p, p.elegido)}`}>
-        Arrancar
+        {texto("Arrancar")}
       </Boton>
       <Menu
         derecha
@@ -199,7 +220,7 @@ export function BotonMarcha({ p, pequeno }: { p: Ficha; pequeno?: boolean }) {
           </>
         )}
       </Menu>
-    </div>
+    </span>
   );
 }
 

@@ -1,7 +1,8 @@
 nombre = "Echo"
-categoria = "Mis Proyectos"
+categoria = "Proyectos"
 propio = true
-descripcion = "Compañera de IA con cara y voz (Libra, Parakeet v3, Qwen4)."
+descripcion = "Compañera de IA con cara y voz"
+notas = ["Compañera de IA con cara y voz (Libra, Parakeet v3, Qwen4)."]
 carpeta = 'E:\ProjectAI\Echo'
 
 [[arrancar]]

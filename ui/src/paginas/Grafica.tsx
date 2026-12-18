@@ -134,7 +134,7 @@ export default function Grafica() {
               </div>
             </>
           ) : (
-            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde Mis Proyectos." />
+            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde Proyectos." />
           )}
         </Panel>
 

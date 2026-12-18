@@ -1,7 +1,8 @@
 nombre = "Radio Slop"
-categoria = "Mis Proyectos"
+categoria = "Proyectos"
 propio = true
-descripcion = "Emisora de radio generada por IA (canciones con ACE Music y ACE Step), con app Android."
+descripcion = "Emisora de radio generada por IA"
+notas = ["Emisora de radio generada por IA (canciones con ACE Music y ACE Step), con app Android."]
 carpeta = 'E:\ProjectAI\Radio Slop'
 gpu = ["letras", "acemusic", "acestep"]
 

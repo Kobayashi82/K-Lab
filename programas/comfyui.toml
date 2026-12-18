@@ -1,10 +1,10 @@
 nombre = "ComfyUI"
 categoria = "Imagen"
-descripcion = "Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito."
+descripcion = "Imagen y vídeo por nodos"
 carpeta = 'E:\ProjectAI\ComfyUI'
 web = "http://127.0.0.1:8188"
 gpu = ["comfyui"]
-notas = ["Aún en ProjectAI: se traslada en la fase 2b."]
+notas = ["Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito.", "Aún en ProjectAI: se traslada en la fase 2b."]
 
 [[carpetas]]
 nombre = "Salida"

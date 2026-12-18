@@ -1,7 +1,8 @@
 nombre = "Anyone"
-categoria = "Mis Proyectos"
+categoria = "Proyectos"
 propio = true
-descripcion = "Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12."
+descripcion = "Juego narrativo por mensajes (aparcado)"
+notas = ["Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12."]
 carpeta = 'E:\ProjectAI\Anyone'
 
 [[arrancar]]

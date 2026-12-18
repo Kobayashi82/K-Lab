@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use klab_core::manifiesto::Carpeta;
 use klab_core::{Programa, Raiz};
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,37 @@ pub struct Preferencias {
     pub remota: Option<String>,
     /// Cómo se dejó la ventana.
     pub ventana: Option<crate::ventana::Sitio>,
+    /// El texto de cada categoría, si se ha cambiado.
+    pub categorias: BTreeMap<String, String>,
+    /// Lo cambiado de cada programa desde K-Lab: manda sobre su manifiesto.
+    pub programas: BTreeMap<String, Cambios>,
+}
+
+/// Lo que se puede cambiar de un programa desde K-Lab, sin tocar su manifiesto (que está en git).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cambios {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub descripcion: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carpetas: Option<Vec<Carpeta>>,
+}
+
+impl Cambios {
+    pub fn vacio(&self) -> bool {
+        self.descripcion.is_none() && self.carpetas.is_none()
+    }
+
+    /// El programa con lo cambiado encima.
+    pub fn aplicar(&self, mut p: Programa) -> Programa {
+        if let Some(d) = &self.descripcion {
+            p.descripcion = d.clone();
+        }
+        if let Some(c) = &self.carpetas {
+            p.carpetas = c.clone();
+        }
+        p
+    }
 }
 
 const IMAGEN_MAX: usize = 2 * 1024 * 1024;

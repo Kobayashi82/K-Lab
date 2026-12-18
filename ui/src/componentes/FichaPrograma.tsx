@@ -1,12 +1,13 @@
-import { AlertTriangle, AppWindow, Copy, Download, ExternalLink, FileCode2, FolderOpen, ImagePlus, StickyNote, Trash2, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Copy, Download, ExternalLink, FileCode2, FolderOpen, ImagePlus, Pencil, Plus, RotateCcw, StickyNote, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
-import { enVentana, urlWeb } from "../api";
+import { enVentana, urlWeb, type Carpeta, type Ficha } from "../api";
 import { categoria } from "../categorias";
 import { useKLab } from "../estado";
 import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Avatar, Boton, BotonMarcha, Confirmar, EstadoPill, FormasArranque, Menu, OpcionMenu, Procesos } from "./comunes";
+import Editable from "./Editable";
 
 function Dato({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
@@ -27,14 +28,92 @@ function leerImagen(f: File): Promise<string> {
   });
 }
 
+/** Las carpetas del programa: se abren con un clic y se cambian aquí mismo (se guardan en K-Lab, no en el manifiesto). */
+function Carpetas({ p }: { p: Ficha }) {
+  const { abrirCarpeta, hacer, refrescar } = useKLab();
+  const [lista, setLista] = useState<Carpeta[] | null>(null);
+  const guardar = async (c: Carpeta[] | null) => {
+    if (await hacer("No se pudieron guardar las carpetas", () => api.cambiar(p.id, { carpetas: c }), c ? "Carpetas guardadas" : "Carpetas del manifiesto")) {
+      setLista(null);
+      refrescar();
+    }
+  };
+
+  if (lista)
+    return (
+      <form
+        className="carpetas-editar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          guardar(lista.filter((c) => c.nombre.trim() || c.ruta.trim()));
+        }}
+      >
+        {lista.map((c, i) => (
+          <div key={i} className="carpeta-fila">
+            <input value={c.nombre} placeholder="Nombre" required onChange={(e) => setLista(lista.map((x, j) => (j === i ? { ...x, nombre: e.target.value } : x)))} />
+            <input value={c.ruta} placeholder="Ruta: Output, o {raiz}\…" required spellCheck={false} onChange={(e) => setLista(lista.map((x, j) => (j === i ? { ...x, ruta: e.target.value } : x)))} />
+            <button type="button" className="btn btn-fantasma btn-icono btn-peq" title="Quitar" onClick={() => setLista(lista.filter((_, j) => j !== i))}>
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ))}
+        <small className="tenue">La ruta es relativa a la carpeta del programa ({p.ruta}), o completa.</small>
+        <div className="carpetas-botones">
+          <Boton icono={Plus} pequeno tipo="fantasma" onClick={() => setLista([...lista, { nombre: "", ruta: "" }])}>
+            Añadir
+          </Boton>
+          <span className="hueco" />
+          {p.cambiado.carpetas && (
+            <Boton icono={RotateCcw} pequeno tipo="fantasma" onClick={() => guardar(null)} title="Volver a las del manifiesto">
+              Original
+            </Boton>
+          )}
+          <Boton pequeno tipo="fantasma" onClick={() => setLista(null)}>
+            Cancelar
+          </Boton>
+          <button type="submit" className="btn btn-primario btn-peq">
+            Guardar
+          </button>
+        </div>
+      </form>
+    );
+
+  return (
+    <div className="carpetas">
+      <button type="button" className="carpeta" onClick={() => abrirCarpeta(p)} title={p.ruta}>
+        <FolderOpen size={15} />
+        <span>
+          <strong>Programa</strong>
+          <small>su carpeta</small>
+        </span>
+      </button>
+      {p.carpetas.map((c, i) => (
+        <button key={c.ruta + i} type="button" className="carpeta" onClick={() => abrirCarpeta(p, i)} title={c.ruta}>
+          <FolderOpen size={15} />
+          <span>
+            <strong>{c.nombre}</strong>
+            <small>{c.ruta}</small>
+          </span>
+        </button>
+      ))}
+      <button type="button" className="carpeta nueva" onClick={() => setLista(p.carpetas.length ? p.carpetas.map((c) => ({ ...c })) : [{ nombre: "", ruta: "" }])} title="Añadir, cambiar o quitar carpetas">
+        <Pencil size={14} />
+        <span>
+          <strong>Editar</strong>
+        </span>
+      </button>
+    </div>
+  );
+}
+
 export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) {
-  const { foto, abrirWeb, abrirCarpeta, abrirPestana, actualizar, avisar, hacer, imagenes } = useKLab();
+  const { foto, abrirWeb, abrirCarpeta, abrirPestana, actualizar, avisar, hacer, refrescar, imagenes } = useKLab();
   const [confirmar, setConfirmar] = useState(false);
   const archivo = useRef<HTMLInputElement>(null);
   const cerrarFicha = () => ir(ruta, null);
 
   useEffect(() => {
-    const t = (e: KeyboardEvent) => e.key === "Escape" && !confirmar && cerrarFicha();
+    const t = (e: KeyboardEvent) => e.key === "Escape" && !confirmar && !(e.target as HTMLElement)?.closest("input, textarea") && cerrarFicha();
     document.addEventListener("keydown", t);
     return () => document.removeEventListener("keydown", t);
   });
@@ -63,6 +142,11 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
     if (f.size > 2 * 1024 * 1024) return avisar("mal", "La imagen pasa de 2 MB");
     const datos = await leerImagen(f);
     await hacer("No se pudo poner la imagen", () => api.ponerImagen(p.id, datos), "Imagen cambiada");
+  };
+  const descripcion = async (d: string | null) => {
+    const ok = await hacer("No se pudo guardar la descripción", () => api.cambiar(p.id, { descripcion: d }));
+    if (ok) refrescar();
+    return ok;
   };
 
   return (
@@ -101,6 +185,8 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
               </button>
               <span>·</span>
               <span>{p.propio ? "Proyecto propio" : "De terceros"}</span>
+              <span>·</span>
+              <EstadoPill p={p} />
             </div>
           </div>
           <button type="button" className="btn btn-fantasma btn-icono" onClick={cerrarFicha} title="Cerrar (Esc)">
@@ -108,42 +194,35 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
           </button>
         </header>
 
-        {p.descripcion && <p className="ficha-desc">{p.descripcion}</p>}
-
-        <div className="ficha-acciones">
-          <BotonMarcha p={p} />
+        <div className="ficha-barra">
+          <BotonMarcha p={p} soloIcono />
           {p.web && (
             <>
-              <Boton icono={AppWindow} onClick={() => abrirPestana(p)} disabled={!a.encendido || !web} title={web ?? "Su web no se ve desde fuera de casa"}>
-                Pestaña
-              </Boton>
-              <Boton icono={ExternalLink} onClick={() => abrirWeb(p)} disabled={!a.encendido || !web} title={web ?? ""}>
-                Navegador
-              </Boton>
+              <Boton icono={AppWindow} tipo="fantasma" onClick={() => abrirPestana(p)} disabled={!a.encendido || !web} title={web ? "Abrir en una pestaña de K-Lab" : "Su web no se ve desde fuera de casa"} />
+              <Boton icono={ExternalLink} tipo="fantasma" onClick={() => abrirWeb(p)} disabled={!a.encendido || !web} title={web ? `Abrir en el navegador: ${web}` : ""} />
             </>
           )}
-          <Boton icono={FolderOpen} onClick={() => abrirCarpeta(p)} title={enVentana ? p.ruta : "Se abre en el PC"}>
-            Carpeta
-          </Boton>
-          {p.actualizar && (
-            <Boton icono={Download} tipo="fantasma" onClick={() => setConfirmar(true)}>
-              Actualizar
-            </Boton>
-          )}
+          <Boton icono={FolderOpen} tipo="fantasma" onClick={() => abrirCarpeta(p)} title={enVentana ? `Abrir la carpeta: ${p.ruta}` : "Abrir la carpeta (en el PC)"} />
+          {p.actualizar && <Boton icono={Download} tipo="fantasma" onClick={() => setConfirmar(true)} title={`Actualizar (${p.actualizar.lanzador})`} />}
         </div>
+
+        <Editable className="ficha-desc" valor={p.descripcion} vacio="Sin descripción" largo guardar={(d) => descripcion(d)} restablecer={p.cambiado.descripcion ? () => descripcion(null) : undefined} />
 
         <div className="ficha-cuerpo">
           <section>
+            <h4>Carpetas</h4>
+            <Carpetas p={p} />
+          </section>
+
+          <section>
             <h4>Ahora</h4>
             <div className="datos-rejilla">
-              <Dato titulo="Estado">
-                <EstadoPill p={p} />
-              </Dato>
               <Dato titulo="En marcha desde">{a.encendido ? hace(a.desde) : "—"}</Dato>
-              <Dato titulo="Procesos">{a.procesos.length || "—"}</Dato>
               <Dato titulo="CPU">{a.encendido ? porcentaje(a.cpu, 1) : "—"}</Dato>
               <Dato titulo="RAM">{a.encendido && a.memoria_mb ? memoria(a.memoria_mb) : "—"}</Dato>
-              <Dato titulo="Gráfica">{a.vram_mb ? `${memoria(a.vram_mb)} · ${porcentaje(a.gpu)}` : "—"}</Dato>
+              <Dato titulo="VRAM">{a.vram_mb ? memoria(a.vram_mb) : "—"}</Dato>
+              <Dato titulo="Uso de la gráfica">{a.vram_mb ? porcentaje(a.gpu) : "—"}</Dato>
+              <Dato titulo="Procesos">{a.procesos.length || "—"}</Dato>
             </div>
           </section>
 
@@ -168,7 +247,11 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
                 })}
                 {p.web && <code className="tenue">{web ?? p.web}</code>}
               </div>
-              {p.web_remota && <p className="nota-ficha">Desde fuera de casa: <code>{p.web_remota}</code></p>}
+              {p.web_remota && (
+                <p className="nota-ficha">
+                  Desde fuera de casa: <code>{p.web_remota}</code>
+                </p>
+              )}
             </section>
           )}
 
@@ -176,23 +259,6 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
             <section>
               <h4>Procesos</h4>
               <Procesos procesos={a.procesos} />
-            </section>
-          )}
-
-          {p.carpetas.length > 0 && (
-            <section>
-              <h4>Carpetas</h4>
-              <div className="carpetas">
-                {p.carpetas.map((c, i) => (
-                  <button key={c.ruta} type="button" className="carpeta" onClick={() => abrirCarpeta(p, i)} title={`Abrir ${c.ruta}`}>
-                    <FolderOpen size={15} />
-                    <span>
-                      <strong>{c.nombre}</strong>
-                      <small>{c.ruta}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
             </section>
           )}
 

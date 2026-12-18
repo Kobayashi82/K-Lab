@@ -57,6 +57,8 @@ pub struct Foto {
     /// Por dónde se entra a la web: este PC, cada red y desde fuera (KobaNet).
     direcciones: Vec<Direccion>,
     categorias: &'static [&'static str],
+    /// Los textos de las categorías cambiados desde K-Lab.
+    textos: std::collections::BTreeMap<String, String>,
     sistema: Sistema,
     programas: Vec<Ficha>,
     errores: Vec<String>,
@@ -79,6 +81,14 @@ struct Ficha {
     elegido: usize,
     /// Cambia cuando cambia su imagen; sin imagen, vacío.
     imagen: Option<String>,
+    /// Lo que se ha cambiado desde K-Lab (para poder volver a lo del manifiesto).
+    cambiado: Cambiado,
+}
+
+#[derive(Default, Serialize)]
+struct Cambiado {
+    descripcion: bool,
+    carpetas: bool,
 }
 
 impl App {
@@ -88,8 +98,10 @@ impl App {
         *self.errores.write().unwrap() = e;
     }
 
+    /// Un programa, con lo cambiado desde K-Lab encima de su manifiesto.
     pub fn programa(&self, id: &str) -> Option<Programa> {
-        self.programas.read().unwrap().iter().find(|p| p.id == id).cloned()
+        let p = self.programas.read().unwrap().iter().find(|p| p.id == id).cloned()?;
+        Some(self.datos.preferencias().programas.get(id).map_or(p.clone(), |c| c.aplicar(p)))
     }
 
     pub fn foto(&self) -> Foto {
@@ -97,12 +109,14 @@ impl App {
         let pref = self.datos.preferencias();
         let mut s = self.sondeo.lock().unwrap();
         s.refrescar();
-        let lista = self.programas.read().unwrap();
+        let lista: Vec<Programa> =
+            self.programas.read().unwrap().iter().map(|p| pref.programas.get(&p.id).map_or_else(|| p.clone(), |c| c.aplicar(p.clone()))).collect();
         let estados = s.estados(&lista, &self.raiz);
         let programas = lista
             .iter()
             .zip(estados)
             .map(|(p, ahora)| Ficha {
+                cambiado: pref.programas.get(&p.id).map(|c| Cambiado { descripcion: c.descripcion.is_some(), carpetas: c.carpetas.is_some() }).unwrap_or_default(),
                 programa: p.clone(),
                 ruta: p.carpeta(&self.raiz).display().to_string(),
                 manifiesto: format!("programas\\{}.toml", p.id),
@@ -112,7 +126,6 @@ impl App {
                 imagen: self.datos.marca_icono(p, &self.raiz),
             })
             .collect();
-        drop(lista);
         let sistema = s.sistema();
         drop(s);
         let mut direcciones = self.direcciones.clone();
@@ -125,6 +138,7 @@ impl App {
             repo: self.raiz.repo.display().to_string(),
             direcciones,
             categorias: klab_core::CATEGORIAS,
+            textos: pref.categorias.clone(),
             sistema,
             programas,
             errores: self.errores.read().unwrap().clone(),

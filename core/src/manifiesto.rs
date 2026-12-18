@@ -74,6 +74,9 @@ pub struct Programa {
     /// Sus `requirements.txt`: cuentan para saber qué paquetes están retenidos.
     #[serde(default)]
     pub requisitos: Vec<String>,
+    /// Paquetes que piden sus `requirements.txt` o los de sus nodos y que no hacen falta: no se avisa si no están.
+    #[serde(default)]
+    pub opcionales: Vec<String>,
     /// Los ajustes importantes, para cambiarlos con un formulario.
     #[serde(default)]
     pub ajustes: Vec<Ajuste>,
@@ -207,17 +210,18 @@ pub struct Carpeta {
     pub ruta: String,
 }
 
-/// Un lanzador del propio programa (`.vbs`, `.ps1`, `.bat` o `.exe`), relativo a su carpeta.
+/// Algo que K-Lab sabe ejecutar de un programa: una orden (`consola`) o un lanzador suyo (`.ps1`, `.bat`, `.exe`,
+/// `.vbs`), relativo a su carpeta. Tiene que estar uno de los dos.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accion {
     #[serde(default)]
     pub nombre: Option<String>,
+    #[serde(default)]
     pub lanzador: String,
     #[serde(default)]
     pub argumentos: Vec<String>,
-    /// Lo que de verdad ejecuta el lanzador. Si está, K-Lab lo lanza él mismo, sin ventana, y guarda su salida para
-    /// enseñarla (los lanzadores `.vbs` la tiran). El lanzador sigue siendo para arrancarlo a mano.
+    /// El programa y sus argumentos. K-Lab lo lanza él mismo, sin ventana, y guarda su salida para enseñarla.
     #[serde(default)]
     pub consola: Option<Orden>,
     /// Al actualizar: se puede con el programa en marcha (su actualizador ya para lo que haga falta).
@@ -232,7 +236,7 @@ pub struct Accion {
     pub aviso: String,
 }
 
-/// Un programa con sus argumentos: lo mismo que hace un lanzador, para que K-Lab vea su salida.
+/// Un programa con sus argumentos.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Orden {
@@ -243,7 +247,7 @@ pub struct Orden {
     /// Dónde se ejecuta, relativa a la del programa. Sin ella, la del programa.
     #[serde(default)]
     pub carpeta: Option<String>,
-    /// Variables que pone el lanzador.
+    /// Variables de entorno que necesita.
     #[serde(default)]
     pub entorno: std::collections::BTreeMap<String, String>,
 }
@@ -292,17 +296,21 @@ impl Programa {
         }
         let acciones = self.arrancar.iter().chain(&self.cerrar).chain(&self.actualizar);
         for a in acciones {
-            if !carpeta.join(&a.lanzador).is_file() {
+            if a.lanzador.is_empty() {
+                if a.consola.is_none() {
+                    v.push("una acción no dice qué ejecutar".into());
+                }
+            } else if !carpeta.join(&a.lanzador).is_file() {
                 v.push(format!("no existe el lanzador {}", a.lanzador));
             }
             if let Some(o) = &a.consola {
                 if !carpeta.join(&o.ejecutar).is_file() {
-                    v.push(format!("no existe {} (lo que ejecuta {})", o.ejecutar, a.lanzador));
+                    v.push(format!("no existe {}", o.ejecutar));
                 }
                 if let Some(c) = &o.carpeta
                     && !carpeta.join(c).is_dir()
                 {
-                    v.push(format!("no existe la carpeta {c} (donde se ejecuta {})", a.lanzador));
+                    v.push(format!("no existe la carpeta {c} (donde se ejecuta {})", o.ejecutar));
                 }
             }
         }

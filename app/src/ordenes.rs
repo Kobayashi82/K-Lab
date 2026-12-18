@@ -100,7 +100,7 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             if que == "arrancar"
                 && let Some(o) = &acc.consola
             {
-                let nombre = acc.nombre.clone().unwrap_or_else(|| acc.lanzador.trim_end_matches(".vbs").to_string());
+                let nombre = acc.nombre.clone().unwrap_or_else(|| p.nombre.clone());
                 acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;
                 return Ok(Value::Null);
             }

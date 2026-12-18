@@ -1,7 +1,7 @@
 import { Check, ChevronDown, Loader2, Play, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Modelo, Ficha, Pid } from "../api";
+import type { Accion, Modelo, Ficha, Pid } from "../api";
 import { categoria } from "../categorias";
 import { estadoVisible, useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
@@ -31,10 +31,12 @@ export function Avatar({ p, grande = false }: { p: Ficha; grande?: boolean }) {
   );
 }
 
+const queEjecuta = (a?: Accion) => a?.consola?.ejecutar || a?.lanzador || "";
+
 /** El nombre de una forma de arrancar. */
 export function nombreForma(p: Ficha, i: number): string {
   const a = p.arrancar[i];
-  return a?.nombre ?? (p.arrancar.length > 1 ? a?.lanzador.replace(/\.(vbs|ps1|bat|cmd|exe)$/i, "") : "Normal") ?? "";
+  return a?.nombre ?? (p.arrancar.length > 1 ? queEjecuta(a).replace(/\.(vbs|ps1|bat|cmd|exe)$/i, "") : "Normal") ?? "";
 }
 
 /** Elegir con qué forma arranca (no lo arranca). */
@@ -47,7 +49,7 @@ export function FormasArranque({ p }: { p: Ficha }) {
           <span className="forma-marca">{i === p.elegido && <Check size={12} strokeWidth={3} />}</span>
           <span className="forma-texto">
             <strong>{nombreForma(p, i)}</strong>
-            <small>{a.lanzador}</small>
+            <small>{queEjecuta(a)}</small>
           </span>
         </button>
       ))}
@@ -250,7 +252,7 @@ export function BotonMarcha({ p, pequeno, soloIcono }: { p: Ficha; pequeno?: boo
               <OpcionMenu
                 key={i}
                 icono={i === p.elegido ? Check : undefined}
-                detalle={a.lanzador}
+                detalle={queEjecuta(a)}
                 onClick={() => {
                   cerrarMenu();
                   if (i !== p.elegido) elegir(p, i);

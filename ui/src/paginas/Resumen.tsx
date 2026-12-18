@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, CircleCheck, Cpu, Gauge, MemoryStick, MonitorCog, PauseCircle, Power, ShieldAlert } from "lucide-react";
+import { Activity, AlertTriangle, CircleCheck, Cpu, Gauge, MemoryStick, MonitorCog, PauseCircle, Power, RefreshCw, ShieldAlert } from "lucide-react";
 import Actividad from "../componentes/Actividad";
 import { Avatar, Barra, Panel, Vacio } from "../componentes/comunes";
 import { conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
@@ -121,8 +121,15 @@ export default function Resumen() {
         <Panel
           titulo="Actualizaciones"
           accion={
-            <button type="button" className="enlace" disabled={mirando} onClick={() => hacer("No se pudo mirar", () => api.novedadesMirar())}>
-              {mirando ? "Mirando…" : "Mirar ahora"}
+            <button
+              type="button"
+              className="btn btn-fantasma btn-icono btn-peq"
+              disabled={mirando}
+              onClick={() => hacer("No se pudo mirar", () => api.novedadesMirar())}
+              title={mirando ? "Mirando…" : `Mirar ahora si hay versiones nuevas${ultima ? ` (mirado hace ${hace(ultima)})` : ""}`}
+              aria-label="Mirar si hay versiones nuevas"
+            >
+              <RefreshCw size={15} className={mirando ? "girar" : undefined} />
             </button>
           }
         >

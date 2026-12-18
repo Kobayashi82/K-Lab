@@ -12,12 +12,10 @@ modelos = ["sentence-transformers/all-MiniLM-L6-v2"]
 disco = [{ nombre = "Datos", ruta = 'venv\Lib\site-packages\open_webui\data' }]
 
 [[arrancar]]
-lanzador = "OpenWebUI.vbs"
-# Lo mismo que OpenWebUI.ps1.
 consola = { ejecutar = 'venv\Scripts\python.exe', argumentos = ["-c", "import sys; sys.argv[0] = 'open-webui'; from open_webui import app; app()", "serve", "--port", "8093"], entorno = { ENABLE_RAG_LOCAL_WEB_FETCH = "true" } }
 
 [cerrar]
-lanzador = "OpenWebUI - Close.vbs"
+lanzador = "OpenWebUI - Close.ps1"
 
 [actualizar]
 lanzador = "OpenWebUI - Update.ps1"

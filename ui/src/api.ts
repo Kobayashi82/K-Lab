@@ -10,7 +10,7 @@ const enTauri = "__TAURI_INTERNALS__" in window && location.hostname === "tauri.
  */
 export const enVentana = enTauri || new URLSearchParams(location.search).has("ventana");
 
-export interface Accion { nombre?: string; lanzador: string; argumentos: string[]; en_marcha: boolean; copia: string[]; aviso: string }
+export interface Accion { nombre?: string; lanzador: string; consola?: { ejecutar: string } | null; argumentos: string[]; en_marcha: boolean; copia: string[]; aviso: string }
 export interface Proceso { exe?: string; contiene?: string }
 export interface Carpeta { nombre: string; ruta: string }
 /** Un registro que se ve en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa. */
@@ -32,7 +32,7 @@ export interface Cambio { titulo: string; texto: string; fecha: string; url: str
 export interface Novedad { nombre: string; instalada: string; ultima: string; hay: boolean; avisar: boolean; fecha: string | null; bytes: number | null; cambios: Cambio[]; url: string | null; aviso: string | null; grande: boolean; error: string | null }
 /** `retenido`: por qué no se puede subir suelto; vacío, se puede. */
 export interface PaqueteViejo { entorno: string; nombre: string; instalada: string; ultima: string; retenido: string[] }
-export interface NovedadesDe { cuando: number; programa: Novedad | null; nodos: Novedad[]; paquetes: PaqueteViejo[]; nodos_con_copia: string[] }
+export interface NovedadesDe { cuando: number; programa: Novedad | null; nodos: Novedad[]; paquetes: PaqueteViejo[]; faltan: string[]; paquetes_error: string | null; nodos_con_copia: string[] }
 export type Pedido = { que: "programa" } | { que: "nodos"; nombres: string[] } | { que: "paquetes"; entorno: string; nombres: string[] } | { que: "volver" } | { que: "volver_nodo"; nombre: string };
 export interface Trabajo { que: string; paso: string; inicio: number; fin: number | null; bien: boolean; mensaje: string }
 export interface Registro { nombre: string; ruta: string; existe: boolean; consola: boolean }

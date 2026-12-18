@@ -39,8 +39,8 @@ argumentos = ["/noweb"]
 lanzador = "ACE Music - Close.vbs"
 
 [actualizar]
-lanzador = "ACE Music - Update.vbs"
-consola = { ejecutar = "ACE Music - Update.ps1", argumentos = ["-NoPause"] }
+lanzador = "ACE Music - Update.ps1"
+argumentos = ["-NoPause"]
 copia = ['ACE Music\acemusic.exe']
 aviso = "Si la versión nueva cambia de modelos o de entorno de Python, los baja también: pueden ser varios GB. La copia guarda el programa, no los modelos."
 

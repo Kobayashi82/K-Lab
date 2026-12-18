@@ -76,6 +76,12 @@ pub struct DeUnPrograma {
     pub programa: Option<Novedad>,
     pub nodos: Vec<Novedad>,
     pub paquetes: Vec<PaqueteViejo>,
+    /// Lo que piden sus `requirements.txt` (el suyo y los de sus nodos) y no está, o está en una versión que no vale.
+    #[serde(default)]
+    pub faltan: Vec<String>,
+    /// Si no se han podido mirar los paquetes: lo de arriba es lo de la última vez.
+    #[serde(default)]
+    pub paquetes_error: Option<String>,
 }
 
 /// Qué se mira de un programa.
@@ -441,7 +447,8 @@ fn de_nodo(carpeta: &Path, previas: &[Novedad]) -> Option<Novedad> {
 
 // ---------- Paquetes de Python ----------
 
-/// Se ejecuta con el Python del propio entorno: quién pide una versión de cada paquete en la que no cabe la nueva.
+/// Se ejecuta con el Python del propio entorno: quién pide una versión de cada paquete en la que no cabe la
+/// nueva, y lo que piden los `requirements.txt` y no está.
 const RETENIDOS: &str = r#"
 import sys, json, re, os
 from importlib.metadata import distributions
@@ -452,6 +459,29 @@ except ImportError:
 q = json.load(open(sys.argv[1], encoding='utf-8'))
 normal = lambda s: re.sub(r'[-_.]+', '-', s).lower()
 out = {k: [] for k in q['paquetes']}
+faltan = []
+hay = {normal(d.metadata['Name']): d.version for d in distributions() if d.metadata['Name']}
+# Los que traen el mismo módulo con otro nombre: con uno basta.
+IGUALES = [{'onnxruntime', 'onnxruntime-gpu', 'onnxruntime-directml'}, {'opencv-python', 'opencv-python-headless', 'opencv-contrib-python', 'opencv-contrib-python-headless'}]
+def comprobar(quien, lineas):
+    for l in lineas:
+        l = l.split(' #')[0].strip()
+        if not l or l[0] in '#-':
+            continue
+        try:
+            r = Requirement(l)
+            if r.marker and not r.marker.evaluate({'extra': ''}):
+                continue
+        except Exception:
+            continue
+        n = normal(r.name)
+        v = hay.get(n) or next((hay[x] for g in IGUALES if n in g for x in sorted(g) if x in hay), None)
+        if v is None and n in q['opcionales']:
+            continue
+        if v is None:
+            faltan.append(f'{quien} pide {r.name} y no está')
+        elif r.specifier and not r.specifier.contains(v, prereleases=True):
+            faltan.append(f'{quien} pide {r.name} {r.specifier} y está la {v}')
 def mirar(quien, lineas):
     for l in lineas:
         l = l.split(' #')[0].strip()
@@ -471,8 +501,10 @@ def mirar(quien, lineas):
 for d in distributions():
     mirar(d.metadata['Name'] or '?', d.requires or [])
 for f in q['requisitos']:
-    mirar(os.path.basename(os.path.dirname(f)), open(f, encoding='utf-8', errors='replace'))
-print(json.dumps(out))
+    quien, lineas = os.path.basename(os.path.dirname(f)), open(f, encoding='utf-8-sig', errors='replace').read().splitlines()
+    mirar(quien, lineas)
+    comprobar(quien, lineas)
+print(json.dumps({'retenidos': out, 'faltan': faltan}))
 "#;
 
 pub fn python_de(entorno: &Path) -> PathBuf {
@@ -486,9 +518,10 @@ fn requisitos(p: &Programa, r: &Raiz) -> Vec<PathBuf> {
     p.requisitos.iter().map(|x| base.join(x)).chain(carpetas_nodos(p, r).into_iter().map(|d| d.join("requirements.txt"))).filter(|f| f.is_file()).collect()
 }
 
-fn paquetes(p: &Programa, r: &Raiz) -> Result<Vec<PaqueteViejo>> {
+/// Los que tienen versión más nueva, y los que faltan.
+fn paquetes(p: &Programa, r: &Raiz) -> Result<(Vec<PaqueteViejo>, Vec<String>)> {
     let base = p.carpeta(r);
-    let mut v = Vec::new();
+    let (mut v, mut faltan) = (Vec::new(), Vec::new());
     for dir in dependencias::carpetas(p, r) {
         let o = std::process::Command::new("uv")
             .args(["pip", "list", "--outdated", "--format", "json", "--color", "never", "--python"])
@@ -500,17 +533,21 @@ fn paquetes(p: &Programa, r: &Raiz) -> Result<Vec<PaqueteViejo>> {
         ensure!(o.status.success(), "uv: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("falló"));
         let viejos: Vec<Value> = serde_json::from_slice(&o.stdout).context("no se entiende lo que dice uv")?;
         let nuevas: BTreeMap<String, String> = viejos.iter().map(|x| (dependencias::normal(&cadena(x, "/name")), cadena(x, "/latest_version"))).collect();
-        if nuevas.is_empty() {
-            continue;
-        }
         let mut quien: BTreeMap<String, Vec<String>> = BTreeMap::new();
         if p.paquetes_sueltos {
             let tmp = std::env::temp_dir().join(format!("klab-paquetes-{}-{}.json", p.id, std::process::id()));
-            std::fs::write(&tmp, serde_json::to_vec(&json!({ "paquetes": nuevas, "requisitos": requisitos(p, r) }))?)?;
+            std::fs::write(&tmp, serde_json::to_vec(&json!({ "paquetes": nuevas, "requisitos": requisitos(p, r), "opcionales": p.opcionales }))?)?;
             let s = std::process::Command::new(python_de(&dir)).args(["-I", "-X", "utf8", "-c", RETENIDOS]).arg(&tmp).creation_flags(0x0800_0000).output();
             let _ = std::fs::remove_file(&tmp);
             let s = s?;
-            quien = serde_json::from_slice(&s.stdout).with_context(|| format!("no se pudo ver quién fija los paquetes: {}", String::from_utf8_lossy(&s.stderr).lines().last().unwrap_or("")))?;
+            #[derive(Deserialize)]
+            struct Dicho {
+                retenidos: BTreeMap<String, Vec<String>>,
+                faltan: Vec<String>,
+            }
+            let d: Dicho = serde_json::from_slice(&s.stdout).with_context(|| format!("no se pudo ver quién fija los paquetes: {}", String::from_utf8_lossy(&s.stderr).lines().last().unwrap_or("")))?;
+            quien = d.retenidos;
+            faltan.extend(d.faltan);
         }
         let entorno = dir.strip_prefix(&base).unwrap_or(&dir).display().to_string();
         for x in &viejos {
@@ -526,7 +563,7 @@ fn paquetes(p: &Programa, r: &Raiz) -> Result<Vec<PaqueteViejo>> {
         }
     }
     v.sort_by(|a, b| (&a.entorno, !a.retenido.is_empty(), &a.nombre).cmp(&(&b.entorno, !b.retenido.is_empty(), &b.nombre)));
-    Ok(v)
+    Ok((v, faltan))
 }
 
 // ---------- Guardar y repetir ----------
@@ -576,7 +613,10 @@ impl Novedades {
             d.nodos = carpetas_nodos(p, r).iter().filter_map(|c| if toca(c) { de_nodo(c, &d.nodos) } else { de_antes(c) }).collect();
         }
         // Un nodo puede traer otros paquetes.
-        d.paquetes = paquetes(p, r).inspect_err(|e| eprintln!("paquetes de {}: {e:#}", p.id)).unwrap_or_default();
+        match paquetes(p, r) {
+            Ok((v, faltan)) => (d.paquetes, d.faltan, d.paquetes_error) = (v, faltan, None),
+            Err(e) => d.paquetes_error = Some(format!("{e:#}")),
+        }
         if que == Que::Todo {
             d.cuando = ahora();
         }

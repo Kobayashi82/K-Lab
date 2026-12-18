@@ -9,8 +9,7 @@ modelos = ['{raiz}\Modelos\Imagen\Unlimited SVG']
 disco = [{ nombre = "Salidas", ruta = "salidas" }, { nombre = "Pruebas", ruta = "pruebas" }]
 
 [[arrancar]]
-lanzador = "Unlimited SVG.bat"
-# Lo mismo que el .bat, sin abrir el navegador ni la ventana. Sin lanzador para cerrarlo: K-Lab termina sus procesos.
+# Sin lanzador para cerrarlo: K-Lab termina sus procesos.
 consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servidor.py"] }
 
 [estado]

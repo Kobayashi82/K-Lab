@@ -4,11 +4,13 @@ descripcion = "Imagen y vídeo por nodos"
 carpeta = '{raiz}\Imagen\ComfyUI'
 web = "http://127.0.0.1:8188"
 gpu = ["comfyui"]
-notas = ["Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito.", "Sus modelos están en Modelos\\Imagen\\ComfyUI (ComfyUI\\models es un junction)."]
+notas = ["Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito.", "Sus modelos están en Modelos\\Imagen\\ComfyUI (se lo dice --models-directory al arrancar)."]
 version = { tipo = "git", ruta = "ComfyUI" }
 novedades = { tipo = "commits", calma = 7 }
 nodos = 'ComfyUI\custom_nodes'
 requisitos = ['ComfyUI\requirements.txt']
+# clip-interrogator y onnxruntime: comfyui-easy-use los instala solo al usar el nodo que los necesita. matrix-nio: ComfyUI-Manager, para compartir por Matrix.
+opcionales = ["clip-interrogator", "onnxruntime", "matrix-nio"]
 paquetes_sueltos = true
 fijados = ["torch", "torchvision", "torchaudio", "triton-windows", "triton", "sageattention", "xformers"]
 python = ["python_embeded"]
@@ -35,7 +37,7 @@ ruta = 'ComfyUI\user\default\workflows'
 
 [[carpetas]]
 nombre = "Modelos"
-ruta = 'ComfyUI\models'
+ruta = '{raiz}\Modelos\Imagen\ComfyUI'
 
 [[carpetas]]
 nombre = "Nodos"
@@ -46,18 +48,13 @@ nombre = "ComfyUI"
 ruta = 'ComfyUI\user\comfyui_8188.log'
 
 [[arrancar]]
-lanzador = "ComfyUI.vbs"
-
-[[arrancar]]
-nombre = "Con terminal"
-lanzador = "ComfyUI - Terminal.vbs"
+consola = { ejecutar = 'python_embeded\python.exe', argumentos = ["-s", 'ComfyUI\main.py', "--listen", "0.0.0.0", "--port", "8188", "--windows-standalone-build", "--disable-auto-launch", "--use-sage-attention", "--models-directory", '..\..\Modelos\Imagen\ComfyUI'] }
 
 [cerrar]
-lanzador = "ComfyUI - Close.vbs"
+lanzador = "ComfyUI - Close.ps1"
 
 [actualizar]
-lanzador = "ComfyUI - Update.vbs"
-consola = { ejecutar = "ComfyUI - Update.ps1" }
+lanzador = "ComfyUI - Update.ps1"
 aviso = "Actualiza ComfyUI y lo que pide su lista de paquetes; no toca PyTorch. Los nodos van aparte."
 
 [estado]

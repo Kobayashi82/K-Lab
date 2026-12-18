@@ -82,20 +82,36 @@ export function Trabajo({ p }: { p: Ficha }) {
 
 const MAX_RETENIDOS = 200;
 
-function Paquetes({ p, lista, pedir, ocupado }: { p: Ficha; lista: PaqueteViejo[]; pedir: (x: Pendiente) => void; ocupado: boolean }) {
+function Paquetes({ p, d, choques, pedir, ocupado }: { p: Ficha; d: NovedadesDe; choques: string[] | null; pedir: (x: Pendiente) => void; ocupado: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [retenidos, setRetenidos] = useState(false);
   const [elegidos, setElegidos] = useState<string[]>([]);
+  const lista = d.paquetes;
   const entornos = [...new Set(lista.map((x) => x.entorno))];
   const libres = lista.filter((x) => !x.retenido.length);
   const fijos = lista.filter((x) => x.retenido.length);
-  if (!lista.length) return <p className="tenue act-nota">Todos sus paquetes de Python están al día.</p>;
-  if (!p.paquetes_sueltos)
-    return (
-      <p className="tenue act-nota">
-        {plural(lista.length, "paquete de Python tiene", "paquetes de Python tienen")} versión más nueva, pero las versiones las elige {p.nombre}: cambian cuando se actualiza él.
+  if (!choques) return null;
+  const mal = [...choques, ...d.faltan];
+  const estado = mal.length ? (
+    <>
+      <p className="act-al-dia act-mal">
+        <AlertTriangle size={15} /> Paquetes de Python: {plural(mal.length, "problema", "problemas")}
       </p>
-    );
+      <ul className="act-faltan">
+        {mal.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+      {d.faltan.length > 0 && <p className="tenue act-nota">Solo importa si usas la parte del nodo que lo necesita. Si te funciona, no hay que hacer nada.</p>}
+    </>
+  ) : d.paquetes_error ? (
+    <p className="rojo">No se han podido mirar los paquetes de Python: {d.paquetes_error}</p>
+  ) : (
+    <p className="act-al-dia">
+      <CheckCircle2 size={15} /> Paquetes de Python: en orden
+    </p>
+  );
+  if (!p.paquetes_sueltos || !lista.length) return <div className="act-paquetes">{estado}</div>;
   const subir = (entorno: string, nombres: string[]) =>
     pedir({
       titulo: nombres.length === 1 ? `Actualizar ${nombres[0]}` : `Actualizar ${nombres.length} paquetes`,
@@ -124,12 +140,13 @@ function Paquetes({ p, lista, pedir, ocupado }: { p: Ficha; lista: PaqueteViejo[
   };
   return (
     <div className="act-paquetes">
+      {estado}
       <button type="button" className="desplegar" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>
-        <ChevronDown size={14} /> Paquetes de Python: {libres.length} se pueden actualizar, {fijos.length} retenidos
+        <ChevronDown size={14} /> Versiones más nuevas, por si un nodo las pide
       </button>
       {abierto && (
         <>
-          <p className="tenue act-nota">Subirlos no suele hacer falta: {p.nombre} funciona con los que tiene. Sirve si un nodo pide uno más nuevo.</p>
+          <p className="tenue act-nota">{p.nombre} funciona con los que tiene: sube solo el que te pida un nodo. Hay {libres.length} que se pueden subir y {fijos.length} retenidos.</p>
           {entornos.map((e) => {
             const suyos = libres.filter((x) => x.entorno === e);
             const marcados = suyos.filter((x) => elegidos.includes(`${e}|${x.nombre}`)).map((x) => x.nombre);
@@ -214,10 +231,15 @@ function paraNodos(p: Ficha, l: Novedad[]): Pendiente {
 export default function Actualizaciones({ p }: { p: Ficha }) {
   const { hacer, refrescar } = useKLab();
   const [d, setD] = useState<NovedadesDe | null>(null);
+  const [choques, setChoques] = useState<string[] | null>(null);
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const marca = `${p.nuevo?.cuando ?? 0}|${p.trabajo?.fin ?? 0}`;
 
-  const cargar = useCallback(() => api.novedades(p.id).then(setD, () => {}), [p.id]);
+  const cargar = useCallback(() => {
+    // Los paquetes que no encajan entre sí los dice el detalle, que los mira al momento.
+    api.detalle(p.id).then((x) => setChoques(x.entornos.flatMap((e) => e.avisos)), () => {});
+    return api.novedades(p.id).then(setD, () => {});
+  }, [p.id]);
   useEffect(() => {
     cargar();
   }, [cargar, marca]);
@@ -348,7 +370,7 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
         </div>
       )}
 
-      {d && p.python.length > 0 && p.nuevo && <Paquetes p={p} lista={d.paquetes} pedir={setPendiente} ocupado={ocupado} />}
+      {d && p.python.length > 0 && p.nuevo && <Paquetes p={p} d={d} choques={choques} pedir={setPendiente} ocupado={ocupado} />}
 
       {pendiente && (
         <Confirmar

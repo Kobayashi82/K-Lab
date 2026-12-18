@@ -26,30 +26,25 @@ ruta = "Voces"
 
 [[arrancar]]
 nombre = "Turbo (vLLM, rápido)"
-lanzador = "ACE Step - Start.vbs"
 consola = { ejecutar = 'ACE Step\start_gradio_ui.bat', carpeta = "ACE Step", entorno = { ACESTEP_DIT = "acestep-v15-turbo", ACESTEP_LM_BACKEND = "vllm" } }
 
 [[arrancar]]
 nombre = "Turbo, poca VRAM"
-lanzador = "ACE Step - Start (Low VRAM).vbs"
 consola = { ejecutar = 'ACE Step\start_gradio_ui.bat', carpeta = "ACE Step", entorno = { ACESTEP_DIT = "acestep-v15-turbo", ACESTEP_LM_BACKEND = "pt" } }
 
 [[arrancar]]
 nombre = "XL (vLLM)"
-lanzador = "ACE Step - Start XL.vbs"
 consola = { ejecutar = 'ACE Step\start_gradio_ui.bat', carpeta = "ACE Step", entorno = { ACESTEP_DIT = "acestep-v15-xl-turbo", ACESTEP_LM_BACKEND = "vllm" } }
 
 [[arrancar]]
 nombre = "XL, poca VRAM"
-lanzador = "ACE Step - Start XL (Low VRAM).vbs"
 consola = { ejecutar = 'ACE Step\start_gradio_ui.bat', carpeta = "ACE Step", entorno = { ACESTEP_DIT = "acestep-v15-xl-turbo", ACESTEP_LM_BACKEND = "pt" } }
 
 [cerrar]
-lanzador = "ACE Step - Close.vbs"
+lanzador = "ACE Step - Close.ps1"
 
 [actualizar]
-lanzador = "ACE Step - Update.vbs"
-consola = { ejecutar = "ACE Step - Update.ps1" }
+lanzador = "ACE Step - Update.ps1"
 aviso = "Conserva los parches locales. Si cambia de PyTorch, la descarga puede pasar de 3 GB y hay que revisar triton y flash-attn."
 
 [estado]

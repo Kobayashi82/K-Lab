@@ -37,6 +37,7 @@ nodos = 'ComfyUI\custom_nodes'           # sus nodos, que se actualizan aparte (
 paquetes_sueltos = false                 # true: sus paquetes de Python se pueden subir de uno en uno
 fijados = []                             # con lo anterior: los que no se tocan nunca (torch...)
 requisitos = []                          # con lo anterior: sus requirements.txt
+opcionales = []                          # los que piden esas listas y no hacen falta: no se avisa si no están
 
 # Carpetas suyas que se abren a menudo (salida, entrada...), relativas a la suya o con {raiz}.
 [[carpetas]]
@@ -47,23 +48,22 @@ ruta = "Output"
 # si no se ha elegido ninguna, la primera.
 [[arrancar]]
 nombre = "Turbo (vLLM, rápido)"          # opcional
-lanzador = "ACE Step - Start.vbs"        # relativo a la carpeta
-argumentos = []                          # opcional
 
-[[arrancar]]
-nombre = "Turbo, poca VRAM"
-lanzador = "ACE Step - Start (Low VRAM).vbs"
-
-# Lo que de verdad ejecuta ese lanzador (opcional). Con ello, K-Lab lo arranca él mismo, sin ventana, y guarda su
-# salida para enseñarla en la ficha («Consola»). El .vbs sigue siendo para arrancarlo a mano.
+# Lo normal: el programa y sus argumentos. K-Lab lo arranca él mismo, sin ventana, y guarda su salida para enseñarla en
+# la ficha («Consola»).
 [arrancar.consola]
 ejecutar = 'ACE Step\start_gradio_ui.bat'   # relativo a la carpeta: .exe, .bat, .cmd o .ps1
 carpeta = 'ACE Step'                         # dónde se ejecuta (opcional; si no, la del programa)
 argumentos = []                              # opcional
-entorno = { ACESTEP_DIT = "acestep-v15-turbo", ACESTEP_LM_BACKEND = "pt" }   # las variables que pone el .vbs
+entorno = { ACESTEP_DIT = "acestep-v15-turbo", ACESTEP_LM_BACKEND = "pt" }   # las variables que necesita
+
+[[arrancar]]
+nombre = "Con su lanzador"                 # o un lanzador suyo: .ps1, .bat, .exe o .vbs
+lanzador = "Algo.ps1"                    # relativo a la carpeta
+argumentos = []                          # opcional
 
 [cerrar]
-lanzador = "ACE Step - Close.vbs"
+lanzador = "ACE Step - Close.ps1"
 
 # Los registros que escribe el propio programa: se ven en vivo en la ficha, lo haya arrancado quien sea.
 [[registros]]
@@ -71,8 +71,7 @@ nombre = "Servicio"
 ruta = 'Output\logs\audio.log'
 
 [actualizar]
-lanzador = "ACE Step - Update.vbs"
-consola = { ejecutar = "ACE Step - Update.ps1" }   # si el lanzador es un .vbs: el .ps1 que ejecuta K-Lab
+lanzador = "ACE Step - Update.ps1"       # siempre un .ps1
 copia = []                               # lo que se guarda antes: archivos, carpetas o *.dll (el commit, siempre)
 en_marcha = false                        # true: se puede actualizar sin cerrarlo
 aviso = "Lo que conviene saber antes."
@@ -97,8 +96,9 @@ procesos = [
 
 ## Lanzadores
 
-K-Lab usa los lanzadores de cada programa, desde su carpeta (salvo con `consola`, ver abajo). Si un programa no tiene
-lanzador para cerrarlo, «Cerrar» termina sus procesos.
+K-Lab no depende de los `.vbs`: son para abrir un programa a mano, sin K-Lab. Arranca con `consola` y cierra y actualiza
+con los `.ps1`. Solo los usan aún ACE Music (arranca dos cosas y espera) y los proyectos propios, que se cambian en sus
+fases. Si un programa no tiene con qué cerrarlo, «Cerrar» termina sus procesos.
 
 | Tipo | Cómo se lanza |
 |---|---|
@@ -109,14 +109,12 @@ lanzador para cerrarlo, «Cerrar» termina sus procesos.
 
 ### Consola
 
-Los `.vbs` arrancan sin ventana y tiran la salida. Si la forma de arrancar tiene `consola`, K-Lab no usa el lanzador:
-ejecuta esa orden sin ventana, con `PYTHONUNBUFFERED=1` y `PYTHONUTF8=1`, y con la salida y los errores a
+Con `consola`, K-Lab ejecuta esa orden sin ventana, con `PYTHONUNBUFFERED=1` y `PYTHONUTF8=1`, y con la salida y los errores a
 `datos\consolas\<id>.log` (la de la vez anterior queda en `<id>.anterior.log`). Es un archivo, no una tubería: el programa
 sigue aunque K-Lab se cierre, y al volver a abrirlo la consola sigue ahí. Lo que se arranca a mano con el `.vbs` no
 pasa por la consola; sus `registros`, si los tiene, sí se ven.
 
-Solo se pone `consola` cuando el lanzador tira la salida. Si el programa ya escribe su registro (ComfyUI, ACE Music,
-Radio Slop...), basta con `registros`.
+Los registros que escribe el propio programa (ComfyUI, ACE Music, Radio Slop...) van en `registros` y se ven al lado.
 
 ## Imagen
 

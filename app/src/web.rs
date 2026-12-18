@@ -60,13 +60,19 @@ async fn archivo(State(app): State<AppHandle>, uri: Uri) -> Response {
     }
 }
 
-pub async fn servir(app: AppHandle) {
+/// Abre el puerto. Se hace antes de crear la ventana, que carga la interfaz desde aquí (ver `main::mostrar`).
+pub fn escuchar() -> Option<std::net::TcpListener> {
+    let l = std::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto())).and_then(|l| l.set_nonblocking(true).map(|_| l));
+    l.inspect_err(|e| eprintln!("la web no está disponible: {e}")).ok()
+}
+
+pub async fn servir(app: AppHandle, l: std::net::TcpListener) {
     let router = Router::new().route("/api/foto", get(foto).post(foto)).route("/api/{orden}", post(orden)).fallback(archivo).with_state(app);
-    let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto())).await {
+    let res = match tokio::net::TcpListener::from_std(l) {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),
     };
     if let Err(e) = res {
-        eprintln!("la web no está disponible: {e}");
+        eprintln!("la web se ha parado: {e}");
     }
 }

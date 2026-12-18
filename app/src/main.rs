@@ -177,6 +177,9 @@ pub fn copia_de_pruebas() -> bool {
     std::env::var_os("KLAB_PORT").is_some()
 }
 
+/// Si la web de K-Lab escucha (la ventana carga la interfaz desde ella).
+static WEB_LISTA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn mostrar(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -184,7 +187,16 @@ fn mostrar(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
-    let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    // La interfaz se carga desde la web de K-Lab en 127.0.0.1, no desde tauri.localhost: así las pestañas con la web de
+    // cada programa (127.0.0.1:<puerto>) son del mismo sitio. ComfyUI, por ejemplo, rechaza con un 403 lo que le llega
+    // de otro sitio (Sec-Fetch-Site: cross-site). «?ventana» le dice a la interfaz que está en la aplicación de
+    // escritorio; las órdenes van por la web, igual que desde el navegador. Si la web no pudo abrir su puerto, la
+    // interfaz que lleva el exe.
+    let url = match WEB_LISTA.load(std::sync::atomic::Ordering::Relaxed) {
+        true => format!("http://127.0.0.1:{}/?ventana", web::puerto()).parse().map(WebviewUrl::External).unwrap_or(WebviewUrl::App("index.html".into())),
+        false => WebviewUrl::App("index.html".into()),
+    };
+    let w = WebviewWindowBuilder::new(app, "main", url)
         .title("K-Lab")
         .inner_size(1400.0, 900.0)
         .min_inner_size(800.0, 560.0)
@@ -239,7 +251,10 @@ fn main() {
                     eprintln!("entorno: {:?} {} {}", c.resultado, c.que, c.detalle);
                 }
             });
-            tauri::async_runtime::spawn(web::servir(app.handle().clone()));
+            if let Some(l) = web::escuchar() {
+                WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);
+                tauri::async_runtime::spawn(web::servir(app.handle().clone(), l));
+            }
             // El tamaño y el sitio de la ventana, cada pocos segundos.
             let handle = app.handle().clone();
             std::thread::spawn(move || {

@@ -1,8 +1,14 @@
-// Hablar con K-Lab. En la ventana del PC, por el comando `api` de Tauri; en el navegador (red de casa o KobaNet), por
-// `POST /api/<orden>`. Las dos hacen lo mismo.
+// Hablar con K-Lab: por `POST /api/<orden>` en JSON, desde el navegador (red de casa o KobaNet) y desde la aplicación
+// de escritorio, que carga esta misma web. Con la interfaz que lleva el exe, por el comando `api` de Tauri, que hace lo mismo.
 import { invoke } from "@tauri-apps/api/core";
 
-export const enVentana = "__TAURI_INTERNALS__" in window;
+/** Con la interfaz que lleva el exe (tauri.localhost): las órdenes van por el comando `api` de Tauri. */
+const enTauri = "__TAURI_INTERNALS__" in window && location.hostname === "tauri.localhost";
+/**
+ * En la aplicación de escritorio. Normalmente carga la interfaz desde la web de K-Lab (http://127.0.0.1:7120/?ventana),
+ * para que las webs de los programas en sus pestañas sean del mismo sitio; entonces las órdenes van por la web.
+ */
+export const enVentana = enTauri || new URLSearchParams(location.search).has("ventana");
 
 export interface Accion { nombre?: string; lanzador: string; argumentos: string[] }
 export interface Proceso { exe?: string; contiene?: string }
@@ -80,7 +86,7 @@ export interface Foto {
 }
 
 export async function orden<T = unknown>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (enVentana) return invoke<T>("api", { orden: nombre, args });
+  if (enTauri) return invoke<T>("api", { orden: nombre, args });
   let r: Response;
   try {
     r = await fetch(`/api/${nombre}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });

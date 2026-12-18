@@ -9,8 +9,8 @@ version = { tipo = "git", ruta = "ComfyUI" }
 novedades = { tipo = "commits", calma = 7 }
 nodos = 'ComfyUI\custom_nodes'
 requisitos = ['ComfyUI\requirements.txt']
-# clip-interrogator y onnxruntime: comfyui-easy-use los instala solo al usar el nodo que los necesita. matrix-nio: ComfyUI-Manager, para compartir por Matrix.
-opcionales = ["clip-interrogator", "onnxruntime", "matrix-nio"]
+# clip-interrogator y onnxruntime: comfyui-easy-use los instala solo al usar el nodo que los necesita.
+opcionales = ["clip-interrogator", "onnxruntime"]
 paquetes_sueltos = true
 fijados = ["torch", "torchvision", "torchaudio", "triton-windows", "triton", "sageattention", "xformers"]
 python = ["python_embeded"]

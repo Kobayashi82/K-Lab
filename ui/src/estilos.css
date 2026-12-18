@@ -365,7 +365,7 @@ button.pestana-arriba { padding-right: 12px; }
 .estado-col { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 .puertos-pildoras { display: flex; flex-wrap: wrap; gap: 4px; }
 .pildora-puerto { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; font-size: 11px; font-variant-numeric: tabular-nums; background: var(--superficie-3); color: var(--tenue); }
-.pildora-puerto.vivo { background: var(--verde-suave); color: var(--verde); }
+/* Todas del mismo color (usuario): si escucha o no lo dice su tooltip */
 .estado-col small { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
 .tabla-programas .num, .tabla-programas .tenue { font-size: 13px; }
 .acciones { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding-left: 14px; }

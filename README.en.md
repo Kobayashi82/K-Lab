@@ -23,8 +23,10 @@ shared properly and a lab to decide with data which model stays.
 - **Open and close.** With each program's own launchers, without touching the program. Its web page opens inside
   the K-Lab window.
 - **Update.** Tells you about new versions, how much has to be downloaded, and keeps a copy to roll back.
-- **Order.** Moves each program to its folder by category (audio, image, text, voice…) without breaking anything
-  that points to it.
+- **Order.** Each program in its folder by category (audio, image, text, voice…) and every model together and in
+  order, without breaking anything that points to them.
+- **One door.** Programs ask K-Lab for the LLM and the voice (TTS, STT) through the OpenAI API, and K-Lab picks the
+  engine, asks for a GPU turn and loads the model once for everyone.
 - **GPU.** VRAM turns between programs, priorities and real per-process measurement. It's
   [GPU Swap](https://gitea.kobayashi82.net/Kobayashi82/GPU-Swap) inside K-Lab, with the same API.
 - **Lab.** The same input to several engines (TTS, music, image, LLM…), results saved with times and VRAM, and
@@ -40,4 +42,4 @@ shared properly and a lab to decide with data which model stays.
 
 ## Status
 
-In development: plan settled, no code yet. The phases are in [plan.md](plan.md) (in Spanish).
+In development: tidying up the folders, no code yet. The phases are in [plan.md](plan.md) (in Spanish).

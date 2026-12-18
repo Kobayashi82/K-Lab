@@ -15,15 +15,15 @@
 | Llama-CPP | Texto | motor (binarios) | 1,4 GB | lo lanza Llama-Swap; `Update.ps1` (build CUDA 12.4 de `ggml-org/llama.cpp`) | — | — | `llama-server.exe --version` (build bNNNN) | — |
 | Llama-CPP (Bonsai) | Texto | motor (fork de PrismML) | 24,5 GB | `Bonsai.vbs` (router propio en 8081), `Close`, `Unload`, `Update.ps1` (versión que fija `PrismML-Eng/Bonsai-demo`) | 8081 | vía Llama-Swap | `bin\cuda\.llama_release` (`prism-b12368-cefef7c`, CUDA 13.3) | venv 3.11.9 (solo para bajar modelos) |
 | Strata | Texto | motor (lo lanza Llama-Swap) | 0,2 GB + 0,8 GB de packs + 22,8 GB de `conversation-spill` | perfiles `qwen4-shared.json`, `qwen4-code64k.json` | — | `qwen4` | carpeta `terminal\<versión>` (0.1.78), `current` es un junction | Python propio en `terminal\current\python` |
-| Ollama | Texto | servidor de modelos | 2,4 GB | `Ollama.vbs`, `Close`, `Unload`, `Update.ps1` (GitHub), `Añadir modelo.ps1` (enlace duro al .gguf) | 11434 (0.0.0.0) | — | `ollama.exe --version` | — |
+| Ollama | (se quita) | servidor de modelos | 2,4 GB | `Ollama.vbs`, `Close`, `Unload`, `Update.ps1` (GitHub), `Añadir modelo.ps1` (enlace duro al .gguf) | 11434 (0.0.0.0) | — | `ollama.exe --version` | — |
 | Open WebUI | Texto | venv (pip) | 3,0 GB | `OpenWebUI.vbs`, `Close`, `Update.ps1` (pip + parche `/tmp`), `Rebuild venv.ps1` | 8093 | — | paquete `open_webui` (0.14.2) | 3.11.9 (Python del sistema), torch 2.13.0 (CPU) |
-| Modelos LLM | Texto | datos | 101,5 GB | — | — | — | — | — |
-| Caché de Hugging Face | Texto | datos (`HF_HOME`) | 1,6 GB | — | — | — | — | — |
-| Echo | Propios | git + uv (Electron + núcleo Python) | 6,8 GB | `Echo.vbs` / `Echo Close.vbs` (Electron con `--quit`) | — | cliente | git | núcleo 3.12.11, torch 2.14.1+cu130 |
-| Radio Slop | Propios | git + uv | 14,2 GB | `Radio Slop.vbs` (emitir + producir), `Close` | 23790 | cliente | git | 3.12.11 |
-| Anyone | Propios | git + uv (aparcado) | 0,2 GB | `Anyone Worker.vbs`, `Close` | 8098 (traductor) | cliente | git | 3.13.13 |
+| Modelos LLM | Modelos\Texto | datos | 101,5 GB | — | — | — | — | — |
+| Caché de Hugging Face | Modelos\HuggingFace | datos (`HF_HOME`) | 1,6 GB | — | — | — | — | — |
+| Echo | Mis Proyectos | git + uv (Electron + núcleo Python) | 6,8 GB | `Echo.vbs` / `Echo Close.vbs` (Electron con `--quit`) | — | cliente | git | núcleo 3.12.11, torch 2.14.1+cu130 |
+| Radio Slop | Mis Proyectos | git + uv | 14,2 GB | `Radio Slop.vbs` (emitir + producir), `Close` | 23790 | cliente | git | 3.12.11 |
+| Anyone | Mis Proyectos | git + uv (aparcado) | 0,2 GB | `Anyone Worker.vbs`, `Close` | 8098 (traductor) | cliente | git | 3.13.13 |
 | GPU Swap | (se absorbe) | git + uv | < 0,1 GB | `GPU Swap.vbs` (arranca con Windows), `Close`, `Pausa` | 8095 | — | git | 3.12.11 |
-| Pruebas | Laboratorio | carpeta | 19,7 GB | — | — | — | — | varios |
+| Pruebas | Zona de pruebas | carpeta | 19,7 GB | — | — | — | — | varios |
 
 **STT y TTS** no son programas aparte: son los modelos de Echo (`Echo\models`: TTS **Libra**, STT **Parakeet v3**,
 **embeddinggemma**), con rutas relativas a Echo. Las pruebas de otros TTS (VelvetVoice, ZONOS3) están en `Pruebas`.

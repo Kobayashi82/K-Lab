@@ -22,8 +22,10 @@ laboratorio para decidir con datos qué modelo se queda.
   dependencias usa (Python, torch, CUDA), sus logs y su configuración.
 - **Abrir y cerrar.** Con sus propios lanzadores, sin tocar el programa. Su web se abre dentro de la ventana de K-Lab.
 - **Actualizar.** Avisa de versiones nuevas, dice cuánto hay que bajar y guarda una copia para volver atrás.
-- **Orden.** Lleva cada programa a su carpeta por categoría (audio, imagen, texto, voz…) sin romper nada de lo que
-  apunta a él.
+- **Orden.** Cada programa en su carpeta por categoría (audio, imagen, texto, voz…) y todos los modelos juntos y
+  ordenados, sin romper nada de lo que apunta a ellos.
+- **Una sola puerta.** Los programas piden el LLM y la voz (TTS, STT) a K-Lab con la API de OpenAI, y K-Lab elige el
+  motor, pide turno de gráfica y carga el modelo una sola vez para todos.
 - **Gráfica.** Turnos de VRAM entre programas, prioridades y medición real por proceso. Es
   [GPU Swap](https://gitea.kobayashi82.net/Kobayashi82/GPU-Swap) dentro de K-Lab, con la misma API.
 - **Laboratorio.** La misma entrada a varios motores (TTS, música, imagen, LLM…), resultados guardados con tiempos y
@@ -39,4 +41,4 @@ laboratorio para decidir con datos qué modelo se queda.
 
 ## Estado
 
-En desarrollo: plan cerrado, todavía sin código. Las fases están en [plan.md](plan.md).
+En desarrollo: ordenando las carpetas, todavía sin código. Las fases están en [plan.md](plan.md).

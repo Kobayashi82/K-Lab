@@ -112,7 +112,7 @@ export function Proveedor({ children }: { children: ReactNode }) {
       setFoto(await api.foto());
       setError(null);
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       pidiendo.current = false;
     }

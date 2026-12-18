@@ -184,8 +184,6 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
                 {p.categoria}
               </button>
               <span>·</span>
-              <span>{p.propio ? "Proyecto propio" : "De terceros"}</span>
-              <span>·</span>
               <EstadoPill p={p} />
             </div>
           </div>

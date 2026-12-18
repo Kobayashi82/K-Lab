@@ -81,8 +81,21 @@ export interface Foto {
 
 export async function orden<T = unknown>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
   if (enVentana) return invoke<T>("api", { orden: nombre, args });
-  const r = await fetch(`/api/${nombre}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
-  if (!r.ok) throw new Error((await r.text()) || `K-Lab ha respondido ${r.status}`);
+  let r: Response;
+  try {
+    r = await fetch(`/api/${nombre}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  } catch {
+    throw new Error("No hay conexión con el PC.");
+  }
+  const tipo = r.headers.get("Content-Type") ?? "";
+  // Lo que no es de K-Lab: la página «No responde» de KobaNet (K-Lab cerrado o reiniciándose, 502-504) o el inicio de
+  // sesión de Authelia (la sesión ha caducado). Su HTML no se enseña.
+  if ([502, 503, 504].includes(r.status)) throw new Error("K-Lab no responde: está cerrado o se está reiniciando.");
+  if (r.ok && !tipo.includes("json")) throw new Error("La sesión de KobaNet ha caducado: vuelve a cargar la página.");
+  if (!r.ok) {
+    const texto = tipo.includes("html") ? "" : (await r.text()).trim();
+    throw new Error(texto || `K-Lab ha respondido ${r.status}.`);
+  }
   return r.json();
 }
 

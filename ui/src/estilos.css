@@ -432,7 +432,7 @@ button.pestana-arriba { padding-right: 12px; }
 .ubicacion svg { color: var(--tenue); flex: none; }
 .ubicacion code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- Gráfica ---------- */
+/* ---------- Rendimiento ---------- */
 .reparto { display: flex; flex-direction: column; gap: 10px; }
 .reparto-cifras { display: flex; align-items: baseline; gap: 10px; }
 .reparto-cifras strong { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

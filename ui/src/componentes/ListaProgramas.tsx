@@ -49,7 +49,6 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
   const { abrirWeb, abrirCarpeta, abrirPestana, actualizar } = useKLab();
   const [confirmar, setConfirmar] = useState(false);
   const a = p.ahora;
-  const fuera = p.ruta.toLowerCase().includes("\\projectai\\");
   const web = urlWeb(p);
   const cifra = (v: string | null) => <span className={v ? "num" : "num tenue"}>{v ?? "—"}</span>;
   const abrirFicha = () => ir(ruta, p.id);
@@ -60,12 +59,6 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
       <div className="nombre">
         <div className="nombre-linea">
           <strong>{p.nombre}</strong>
-          {p.propio && <span className="chip">propio</span>}
-          {fuera && (
-            <span className="chip chip-ambar" title={p.ruta}>
-              en ProjectAI
-            </span>
-          )}
           {p.avisos.length > 0 && (
             <span className="chip chip-ambar" title={p.avisos.join("\n")}>
               <AlertTriangle size={11} /> {p.avisos.length}

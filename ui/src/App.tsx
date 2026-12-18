@@ -15,7 +15,7 @@ import { plural } from "./formato";
 import Ajustes from "./paginas/Ajustes";
 import Categoria from "./paginas/Categoria";
 import Entorno from "./paginas/Entorno";
-import Grafica from "./paginas/Grafica";
+import Rendimiento from "./paginas/Rendimiento";
 import Resumen from "./paginas/Resumen";
 import { ir, useRuta, type Ruta } from "./ruta";
 
@@ -56,9 +56,9 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
     );
   }
   if (ruta.pagina === "buscar") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Buscar" icono={caja(Search)} subtitulo={`«${ruta.texto}»`} />;
-  if (ruta.pagina === "grafica") {
+  if (ruta.pagina === "rendimiento") {
     const g = foto?.gpu?.medidor?.gpu;
-    return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Gráfica" icono={caja(Gauge, "#f59e5b")} subtitulo={g ? `${g.nombre} · turnos de GPU Swap` : "Turnos de GPU Swap"} />;
+    return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Rendimiento" icono={caja(Gauge, "#f59e5b")} subtitulo={g ? `CPU, RAM y ${g.nombre}` : "CPU, RAM y gráfica"} />;
   }
   if (ruta.pagina === "entorno") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Entorno" icono={caja(ShieldCheck, "#34d399")} subtitulo="Junctions, variables, ajustes de otros programas y cortafuegos" />;
   if (ruta.pagina === "ajustes") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Ajustes" icono={caja(Settings, "#94a3b8")} />;
@@ -76,7 +76,7 @@ function Contenido() {
 
   useEffect(() => {
     const titulo =
-      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", grafica: "Gráfica", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
+      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", rendimiento: "Rendimiento", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
     document.title = `${titulo} · K-Lab`;
   }, [ruta, foto]);
 
@@ -87,7 +87,7 @@ function Contenido() {
       <div className="principal">
         <BarraPestanas ruta={ruta} volver={volver.current} />
         <Encabezado ruta={ruta} abrirLateral={() => setLateral(true)} />
-        {error && <div className="banda-error">No se puede hablar con K-Lab: {error}. Se reintenta solo.</div>}
+        {error && <div className="banda-error">{error} Se reintenta solo.</div>}
         {foto?.errores.length ? <div className="banda-error">{foto.errores.join(" · ")}</div> : null}
         <Pestanas activa={ruta.pagina === "web" ? ruta.id : null} />
         <main className="contenido" hidden={ruta.pagina === "web"}>
@@ -97,8 +97,8 @@ function Contenido() {
             </div>
           ) : ruta.pagina === "categoria" || ruta.pagina === "buscar" ? (
             <Categoria ruta={ruta} />
-          ) : ruta.pagina === "grafica" ? (
-            <Grafica />
+          ) : ruta.pagina === "rendimiento" ? (
+            <Rendimiento />
           ) : ruta.pagina === "entorno" ? (
             <Entorno />
           ) : ruta.pagina === "web" ? null : ruta.pagina === "ajustes" ? (

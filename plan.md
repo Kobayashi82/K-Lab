@@ -256,6 +256,16 @@ GPU Swap y los junctions que ellos usan.
   Slop de verdad, antes de retirar el viejo.
 - 5.3 El recurso de GPU de cada programa, en su ficha, con lo que mide.
 - 5.4 Preferencias por programa: prioridad, si puede quitar el turno a otro, descarga por inactividad, horarios.
+  Planteamiento aceptado (usuario, 2026-12-18), también para los programas que no piden turno (ACE Music, ACE Step,
+  ComfyUI):
+  - Prioridad por programa (alta, normal, baja), en su ficha.
+  - Lo que ocupa cada uno: lo aprendido por GPU Swap y la VRAM medida por K-Lab.
+  - Cada manifiesto dice cómo liberar la gráfica sin cerrar el programa cuando se pueda (Llama-Swap y ComfyUI
+    descargan sus modelos); si no se puede, se cierra.
+  - Al arrancar desde K-Lab o al ver que la gráfica se llena: lo de menos prioridad que lleva un rato sin usarse se
+    libera solo, con aviso; si es de igual o más prioridad, o se está usando, K-Lab pregunta («ComfyUI necesita unos
+    10 GB; ACE Music ocupa 5,3 GB. ¿Lo cierro?»). Nunca se mata lo que está generando.
+  - ComfyUI carga al generar, no al arrancar: K-Lab vigila la VRAM y hace hueco a tiempo.
 - 5.5 Retirar GPU Swap y su arranque con Windows; dejar su repo archivado con una nota. `ProjectAI` queda vacío.
 
 **Hecho cuando:** solo queda un proceso en segundo plano, y Echo y Radio Slop siguen pidiendo turno igual que antes.

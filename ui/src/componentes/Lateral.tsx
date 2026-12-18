@@ -86,8 +86,8 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
 
         <div className="nav-grupo">Sistema</div>
         {cats.filter((c) => DE_SISTEMA.includes(c)).map(enlaceCategoria)}
-        <Enlace activo={ruta.pagina === "grafica"} onClick={() => ve({ pagina: "grafica" })} icono={Gauge} color="#f59e5b" cuenta={pausa ? "pausa" : undefined} alerta={!!pausa}>
-          Gráfica
+        <Enlace activo={ruta.pagina === "rendimiento"} onClick={() => ve({ pagina: "rendimiento" })} icono={Gauge} color="#f59e5b" cuenta={pausa ? "pausa" : undefined} alerta={!!pausa}>
+          Rendimiento
         </Enlace>
         <Enlace activo={ruta.pagina === "entorno"} onClick={() => ve({ pagina: "entorno" })} icono={ShieldCheck} color="#34d399" cuenta={malEntorno ? String(malEntorno) : undefined} alerta={malEntorno > 0}>
           Entorno
@@ -100,13 +100,13 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
 
       <div className="lateral-pie">
         {sis && (
-          <Medidor titulo="CPU" cifra={porcentaje(sis.cpu)} subtitulo={`${sis.cpu_nombre} · ${sis.nucleos} hilos`} onClick={() => ve({ pagina: "grafica" })}>
+          <Medidor titulo="CPU" cifra={porcentaje(sis.cpu)} subtitulo={`${sis.cpu_nombre} · ${sis.nucleos} hilos`} onClick={() => ve({ pagina: "rendimiento" })}>
             <Barra valor={sis.cpu} total={100} alto={4} />
             <Linea texto="RAM" valor={sis.ram_usada_mb} total={sis.ram_total_mb} detalle={`${memoria(sis.ram_usada_mb)} / ${memoria(sis.ram_total_mb)}`} />
           </Medidor>
         )}
         {g ? (
-          <Medidor titulo="GPU" cifra={porcentaje(g.uso)} subtitulo={g.nombre} onClick={() => ve({ pagina: "grafica" })}>
+          <Medidor titulo="GPU" cifra={porcentaje(g.uso)} subtitulo={g.nombre} onClick={() => ve({ pagina: "rendimiento" })}>
             <Barra valor={g.uso} total={100} alto={4} />
             <Linea texto="VRAM" valor={g.usada} total={g.total} detalle={`${memoria(g.usada)} / ${memoria(g.total)}`} />
             <div className="medidor-fila tenue">

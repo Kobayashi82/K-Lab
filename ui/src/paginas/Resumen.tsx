@@ -39,17 +39,17 @@ export default function Resumen() {
       <div className="indicadores">
         <Indicador icono={Power} titulo="En marcha" valor={<>{marcha.length}<small> de {foto.programas.length}</small></>} detalle={marcha.length ? marcha.map((p) => p.nombre).join(", ") : "Nada en marcha"} color="#34d399" />
         <Indicador icono={Cpu} titulo="CPU" valor={porcentaje(sis.cpu)} barra={<Barra valor={sis.cpu} total={100} />} detalle={`${sis.cpu_nombre || "CPU"} · ${sis.nucleos} hilos`} color="#38bdf8" />
-        <Indicador icono={MemoryStick} titulo="RAM" valor={<>{memoria(sis.ram_usada_mb)}<small> / {memoria(sis.ram_total_mb)}</small></>} barra={<Barra valor={sis.ram_usada_mb} total={sis.ram_total_mb} />} detalle={`Archivo de paginación: ${memoria(sis.swap_usada_mb)}`} onClick={() => ir({ pagina: "grafica" })} color="#22d3ee" />
+        <Indicador icono={MemoryStick} titulo="RAM" valor={<>{memoria(sis.ram_usada_mb)}<small> / {memoria(sis.ram_total_mb)}</small></>} barra={<Barra valor={sis.ram_usada_mb} total={sis.ram_total_mb} />} detalle={`Archivo de paginación: ${memoria(sis.swap_usada_mb)}`} onClick={() => ir({ pagina: "rendimiento" })} color="#22d3ee" />
         <Indicador
           icono={Gauge}
           titulo="VRAM"
           valor={g ? <>{memoria(g.usada)}<small> / {memoria(g.total)}</small></> : "—"}
           barra={g && <Barra valor={g.usada} total={g.total} />}
           detalle={foto.gpu ? (foto.gpu.bloqueo ? <span className="ambar">Turnos en pausa</span> : `${foto.gpu.activos.length} turnos activos · ${foto.gpu.cola.length} en cola`) : "GPU Swap no responde"}
-          onClick={() => ir({ pagina: "grafica" })}
+          onClick={() => ir({ pagina: "rendimiento" })}
           color="#8b7cf6"
         />
-        <Indicador icono={MonitorCog} titulo="Gráfica" valor={g ? porcentaje(g.uso) : "—"} barra={g && <Barra valor={g.uso} total={100} />} detalle={g ? `${g.temp} °C · ${Math.round(g.w)} de ${Math.round(g.w_max)} W` : "—"} onClick={() => ir({ pagina: "grafica" })} color="#f59e5b" />
+        <Indicador icono={MonitorCog} titulo="Gráfica" valor={g ? porcentaje(g.uso) : "—"} barra={g && <Barra valor={g.uso} total={100} />} detalle={g ? `${g.temp} °C · ${Math.round(g.w)} de ${Math.round(g.w_max)} W` : "—"} onClick={() => ir({ pagina: "rendimiento" })} color="#f59e5b" />
         <Indicador
           icono={entornoMal.length ? ShieldAlert : CircleCheck}
           titulo="Entorno"
@@ -68,7 +68,7 @@ export default function Resumen() {
         <Panel
           titulo="La gráfica ahora"
           accion={
-            <button type="button" className="enlace" onClick={() => ir({ pagina: "grafica" })}>
+            <button type="button" className="enlace" onClick={() => ir({ pagina: "rendimiento" })}>
               Ver más
             </button>
           }

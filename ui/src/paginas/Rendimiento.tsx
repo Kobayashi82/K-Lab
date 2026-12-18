@@ -33,7 +33,7 @@ function Reparto({ usada, total, programas, valor, unidad, resto }: { usada: num
       <Barra valor={usada} total={total} alto={14} partes={[...con.map((p) => ({ valor: valor(p), color: colorDe(p.id), titulo: `${p.nombre}: ${memoria(valor(p))}` })), { valor: otros, color: RESTO, titulo: `${resto}: ${memoria(otros)}` }]} />
       <div className="leyenda">
         {con.map((p) => (
-          <button key={p.id} type="button" onClick={() => ir({ pagina: "grafica" }, p.id)}>
+          <button key={p.id} type="button" onClick={() => ir({ pagina: "rendimiento" }, p.id)}>
             <i style={{ background: colorDe(p.id) }} /> {p.nombre} <b>{memoria(valor(p))}</b>
           </button>
         ))}
@@ -83,7 +83,7 @@ function BotonPausa({ gpu }: { gpu: Gpu }) {
   );
 }
 
-export default function Grafica() {
+export default function Rendimiento() {
   const { foto } = useKLab();
   if (!foto) return null;
   const gpu = foto.gpu;
@@ -173,7 +173,7 @@ export default function Grafica() {
               </thead>
               <tbody>
                 {usoOrden.map((p) => (
-                  <tr key={p.id} className="pulsable" onClick={() => ir({ pagina: "grafica" }, p.id)}>
+                  <tr key={p.id} className="pulsable" onClick={() => ir({ pagina: "rendimiento" }, p.id)}>
                     <td>
                       <span className="celda-programa">
                         <Avatar p={p} /> {p.nombre}

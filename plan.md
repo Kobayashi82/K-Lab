@@ -3,8 +3,8 @@
 > Este documento es el plan. Cuando empiece el código, el diseño vivo pasará a `docs/` y aquí solo quedarán las fases
 > y su estado.
 >
-> **Estado (2026-12-18):** fase 0 casi cerrada: inventario hecho (`docs/inventario.md`) y decisiones tomadas. Lo
-> siguiente es la fase 1, empezando por trasladar la pila de LLM.
+> **Estado (2026-12-18):** fase 0 cerrada; fase 1 en marcha: **pila de LLM trasladada y probada** (1.1). Lo
+> siguiente: ACE Step y ACE Music (1.2). Detalle de cada traslado en `docs/inventario.md`.
 
 ## La idea
 
@@ -179,13 +179,13 @@ Cada fase termina con algo que ya se puede usar. «Hecho cuando» es la prueba d
 
 - 0.1 y 0.2 Inventario, referencias y tamaños: **hecho**, en `docs/inventario.md`.
 - 0.3 Decisiones: **tomadas** (tabla de abajo).
-- 0.4 Crear las carpetas de categoría de `E:\K-Lab`.
+- 0.4 Crear las carpetas de categoría de `E:\K-Lab`: **hecho**.
 
 ### Fase 1: ordenar `E:\K-Lab` (traslado a mano)
 
 Antes de escribir el programa, para que el orden exista ya. Cada traslado sigue los pasos de «Cómo se traslada».
 
-- 1.1 **Pila de LLM** a `Texto` y `Modelos\Texto`: Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata y sus packs, y
+- 1.1 **Hecho (2026-12-18).** **Pila de LLM** a `Texto` y `Modelos\Texto`: Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata y sus packs, y
   la caché de Hugging Face a `Modelos\HuggingFace` (`HF_HOME`). El volcado de conversaciones de Strata, a
   `Cache\Strata` (`--conversation-spill-dir` en sus dos perfiles). El motor de Strata (`%LOCALAPPDATA%\Strata`) a
   `Texto\Strata`, con `STRATA_COMPONENTS_DIR` (variable de usuario y `env` de Llama-Swap). **Quitar Ollama** (no tiene modelos; quitar también

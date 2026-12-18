@@ -3,7 +3,13 @@
 > Recorrido el 2026-12-18, solo leyendo archivos (sin arrancar nada). Es la base de los manifiestos y de la lista de
 > comprobación de cada traslado. Las rutas de la carpeta de usuario se escriben como `%USERPROFILE%`.
 
-## Resumen
+## Estado del traslado
+
+| Fecha | Qué | Dónde ha quedado | Junctions en la ruta vieja (hasta la fase 4) |
+|---|---|---|---|
+| 2026-12-18 | Pila de LLM (probada: Llama-CPP, Bonsai y Strata cargan por Llama-Swap; Open WebUI responde) | `Texto\Llama-Swap`, `Texto\Llama-CPP`, `Texto\Llama-CPP (Bonsai)` (su `models` es un junction a `Modelos\Texto\Bonsai`), `Texto\Strata` (con su motor, antes en `%LOCALAPPDATA%\Strata`: `STRATA_COMPONENTS_DIR`; como Strata escribe siempre su registro de procesos en `%LOCALAPPDATA%\Strata\procs`, esa carpeta es ahora un junction a `Texto\Strata`), `Texto\Open WebUI`; modelos en `Modelos\Texto` (packs y preparados de Strata en `Modelos\Texto\Strata`, que es su `data_dir`); `HF_HOME` = `Modelos\HuggingFace`; volcado de Strata en `Cache\Strata`. Ollama quitado (y `OLLAMA_MODELS`). K-Desktop al día. Copias `*.bak-2026-12-18-klab` junto a cada archivo editado | `ProjectAI\LLM\{Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Models, HuggingFace}` |
+
+## Resumen (de partida)
 
 | Programa | Destino | Tipo | Tamaño | Arranque / cierre / actualizar | Puertos | GPU Swap | Versión (fuente) | Python / torch |
 |---|---|---|---|---|---|---|---|---|

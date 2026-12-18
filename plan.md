@@ -266,6 +266,8 @@ GPU Swap y los junctions que ellos usan.
     libera solo, con aviso; si es de igual o más prioridad, o se está usando, K-Lab pregunta («ComfyUI necesita unos
     10 GB; ACE Music ocupa 5,3 GB. ¿Lo cierro?»). Nunca se mata lo que está generando.
   - ComfyUI carga al generar, no al arrancar: K-Lab vigila la VRAM y hace hueco a tiempo.
+  - Juegos: Telegram no bloquea la gráfica (usuario, 2026-12-18). GPU Swap lo trae en `juegos_solo_delante` y
+    pausa los turnos cuando está a pantalla completa; en K-Lab no va en esa lista.
 - 5.5 Retirar GPU Swap y su arranque con Windows; dejar su repo archivado con una nota. `ProjectAI` queda vacío.
 
 **Hecho cuando:** solo queda un proceso en segundo plano, y Echo y Radio Slop siguen pidiendo turno igual que antes.
@@ -329,6 +331,7 @@ GPU Swap y los junctions que ellos usan.
 | Pasarela de LLM | **Sí**, en el 8082 (usuario, 2026-12-18) |
 | Pasarela de voz | **Sí**, después de la de LLM; Echo y Radio Slop se adaptan (usuario, 2026-12-18) |
 | GPU Swap | **Se absorbe en la fase 5**, reescrito en Rust, misma API (usuario, 2026-12-18) |
+| Temperatura y consumo de la CPU | **No se ponen**: harían falta LibreHardwareMonitor, su controlador y permisos de administrador siempre, por dos cifras informativas (usuario, 2026-12-18) |
 | Proyectos propios | Echo, Radio Slop, Anyone y K-Fitness **no se tocan hasta tener lo básico**; se cambian en las fases 4 y 6 (usuario, 2026-12-18) |
 | Nada fuera de K-Lab | Motores y datos grandes dentro de `E:\K-Lab` (Strata con `STRATA_COMPONENTS_DIR`) (usuario, 2026-12-18) |
 | Hugging Face | Lo que bajamos, ordenado con `--local-dir`; la caché solo para lo que bajan los programas, y K-Lab permite ordenarlo (usuario, 2026-12-18) |

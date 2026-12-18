@@ -3,7 +3,9 @@
 
 pub mod entorno;
 pub mod estado;
+pub mod grafica;
 pub mod manifiesto;
+pub mod red;
 pub mod rutas;
 
 pub use manifiesto::{CATEGORIAS, Programa};

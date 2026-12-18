@@ -1,4 +1,4 @@
-// Hablar con K-Lab. En la ventana del PC, por el comando `api` de Tauri; en el navegador (red de casa), por
+// Hablar con K-Lab. En la ventana del PC, por el comando `api` de Tauri; en el navegador (red de casa o KobaNet), por
 // `POST /api/<orden>`. Las dos hacen lo mismo.
 import { invoke } from "@tauri-apps/api/core";
 
@@ -6,8 +6,9 @@ export const enVentana = "__TAURI_INTERNALS__" in window;
 
 export interface Accion { nombre?: string; lanzador: string; argumentos: string[] }
 export interface Proceso { exe?: string; contiene?: string }
-export interface Pid { pid: number; exe: string }
-export interface Ahora { encendido: boolean; puertos: number[]; procesos: Pid[]; desde: number | null; memoria_mb: number; cpu: number }
+export interface Carpeta { nombre: string; ruta: string }
+export interface Pid { pid: number; nombre: string; exe: string; memoria_mb: number; cpu: number; vram_mb: number; gpu: number }
+export interface Ahora { encendido: boolean; puertos: number[]; procesos: Pid[]; desde: number | null; memoria_mb: number; cpu: number; vram_mb: number; gpu: number }
 export interface Ficha {
   id: string;
   nombre: string;
@@ -18,6 +19,9 @@ export interface Ficha {
   ruta: string;
   manifiesto: string;
   web: string | null;
+  web_remota: string | null;
+  icono: string | null;
+  carpetas: Carpeta[];
   gpu: string[];
   arrancar: Accion[];
   cerrar: Accion | null;
@@ -26,15 +30,19 @@ export interface Ficha {
   notas: string[];
   ahora: Ahora;
   avisos: string[];
+  elegido: number;
+  imagen: string | null;
 }
 export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
-export interface Comprobacion { grupo: string; que: string; resultado: Resultado; detalle: string; motivo: string }
+export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
+export interface Sistema { cpu_nombre: string; nucleos: number; cpu: number; ram_usada_mb: number; ram_total_mb: number; swap_usada_mb: number; swap_total_mb: number; vram_procesos_mb: number }
+export interface Direccion { nombre: string; url: string }
 
 // GPU Swap (lo que da su /estado; solo lo que se usa)
 export interface Turno { id: string; cliente: string; necesita: string[]; prioridad: string; estado: string; lleva?: number; posicion?: number; motivo?: string }
-export interface Grupo { id: string; nombre: string; tipo: string; recurso: string | null; vram: number; ram: number; cpu: number }
+export interface Grupo { id: string; nombre: string; tipo: string; recurso: string | null; vram: number; ram: number; cpu: number; gpu?: number }
 export interface Cargado { recurso: string; cliente: string | null; mib: number; sin_usar_s: number }
-export interface Evento { t: number; evento: string; motivo?: string | null; cliente?: string; recurso?: string; prioridad?: string }
+export interface Evento { t: number; evento: string; motivo?: string | null; cliente?: string; recurso?: string; necesita?: string[]; prioridad?: string; turno?: string }
 export interface Gpu {
   bloqueo: string | null;
   juego_exe: string | null;
@@ -58,8 +66,9 @@ export interface Foto {
   version: string;
   raiz: string;
   repo: string;
-  web_lan: string | null;
+  direcciones: Direccion[];
   categorias: string[];
+  sistema: Sistema;
   programas: Ficha[];
   errores: string[];
   entorno: Comprobacion[];
@@ -74,22 +83,31 @@ export async function orden<T = unknown>(nombre: string, args: Record<string, un
 }
 
 export const foto = () => orden<Foto>("foto");
-export const accion = (id: string, que: "arrancar" | "cerrar" | "actualizar", indice = 0) => orden("accion", { id, que, indice });
-export const abrir = (id: string, que: "web" | "carpeta") => orden("abrir", { id, que });
+/** Sin `indice`, arranca con la forma elegida. */
+export const accion = (id: string, que: "arrancar" | "cerrar" | "actualizar", indice?: number) => orden("accion", indice === undefined ? { id, que } : { id, que, indice });
+export const abrir = (id: string, que: "web" | "carpeta", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
+export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
+export const imagen = (id: string) => orden<string | null>("imagen", { id });
+export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });
+export const remota = (url: string) => orden("remota", { url });
 export const entorno = (arreglar: boolean) => orden<Comprobacion[]>("entorno", { arreglar });
+export const entornoLeer = () => orden<Record<string, unknown>>("entorno_leer");
+export const entornoGuardar = (seccion: string, indice: number | null, entrada: Record<string, unknown> | null) =>
+  orden<Comprobacion[]>("entorno_guardar", { seccion, ...(indice === null ? {} : { indice }), ...(entrada ? { entrada } : {}) });
 export const recargar = () => orden("recargar");
 export const autostart = (poner?: boolean) => orden<boolean>("autostart", poner === undefined ? {} : { poner });
 export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa", minutos ? { poner, minutos } : { poner });
 
-/** La web de un programa. Desde otro equipo, «127.0.0.1» sería ese equipo: se usa el nombre por el que se ha entrado. */
-export function urlWeb(url: string): string {
-  if (enVentana) return url;
-  return url.replace(/\/\/(127\.0\.0\.1|localhost)(?=[:/]|$)/, `//${location.hostname}`);
-}
+/** Si se ha entrado desde fuera de casa (por un nombre, no por una IP ni por este PC). */
+export const desdeFuera = !enVentana && !/^(localhost|127\.0\.0\.1|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(location.hostname);
 
-/** Lo que ocupa un programa en la gráfica, según GPU Swap: por su recurso o por su nombre. */
-export function vramDe(p: Ficha, gpu: Gpu | null): number {
-  const grupos = gpu?.medidor?.grupos ?? [];
-  const nombre = p.nombre.toLowerCase();
-  return grupos.filter((g) => (g.recurso && p.gpu.includes(g.recurso)) || g.nombre.toLowerCase() === nombre).reduce((s, g) => s + g.vram, 0);
+/**
+ * La web de un programa vista desde donde se está. En el PC, la suya. Desde la red, con la IP por la que se ha entrado
+ * («127.0.0.1» sería el otro equipo). Desde fuera, su dirección de KobaNet si la tiene; si no, no se llega.
+ */
+export function urlWeb(p: Pick<Ficha, "web" | "web_remota">): string | null {
+  if (!p.web) return null;
+  if (enVentana) return p.web;
+  if (desdeFuera) return p.web_remota;
+  return p.web.replace(/\/\/(127\.0\.0\.1|localhost)(?=[:/]|$)/, `//${location.hostname}`);
 }

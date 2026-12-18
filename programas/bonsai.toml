@@ -1,5 +1,5 @@
 nombre = "Llama-CPP (Bonsai)"
-categoria = "Texto"
+categoria = "Motores"
 descripcion = "El fork de llama.cpp de PrismML para Bonsai. Lo usa Llama-Swap; también tiene su propio servidor en el 8081."
 carpeta = '{raiz}\Texto\Llama-CPP (Bonsai)'
 web = "http://127.0.0.1:8081"

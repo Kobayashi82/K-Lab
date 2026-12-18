@@ -5,6 +5,14 @@ carpeta = '{raiz}\Audio\ACE Step'
 web = "http://127.0.0.1:7860"
 gpu = ["acestep"]
 
+[[carpetas]]
+nombre = "Canciones"
+ruta = "Output"
+
+[[carpetas]]
+nombre = "Voces"
+ruta = "Voces"
+
 [[arrancar]]
 nombre = "Turbo (vLLM, rápido)"
 lanzador = "ACE Step - Start.vbs"

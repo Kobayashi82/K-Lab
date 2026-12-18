@@ -1,5 +1,5 @@
 nombre = "Llama-CPP"
-categoria = "Texto"
+categoria = "Motores"
 descripcion = "llama.cpp oficial (CUDA 12.4): el motor de los modelos .gguf. Lo arranca Llama-Swap, no se abre solo."
 carpeta = '{raiz}\Texto\Llama-CPP'
 

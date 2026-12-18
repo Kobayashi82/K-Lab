@@ -1,4 +1,4 @@
-// Navegación por el hash (#/resumen, #/categoria/Audio, #/programa/ace-step...): funciona igual en la ventana y en
+// Navegación por el hash (#/resumen, #/categoria/Audio, #/web/open-webui, ?p=ace-step para su ficha...): funciona igual en la ventana y en
 // el navegador, y el botón «atrás» del navegador hace lo que se espera.
 import { useEffect, useState } from "react";
 
@@ -8,6 +8,7 @@ export type Ruta =
   | { pagina: "grafica" }
   | { pagina: "entorno" }
   | { pagina: "ajustes" }
+  | { pagina: "web"; id: string }
   | { pagina: "buscar"; texto: string };
 
 export function leerRuta(hash = location.hash): { ruta: Ruta; programa: string | null } {
@@ -17,6 +18,7 @@ export function leerRuta(hash = location.hash): { ruta: Ruta; programa: string |
   let ruta: Ruta = { pagina: "resumen" };
   if (partes[0] === "categoria" && partes[1]) ruta = { pagina: "categoria", categoria: partes[1] };
   else if (partes[0] === "buscar") ruta = { pagina: "buscar", texto: partes[1] ?? "" };
+  else if (partes[0] === "web" && partes[1]) ruta = { pagina: "web", id: partes[1] };
   else if (partes[0] === "grafica" || partes[0] === "entorno" || partes[0] === "ajustes") ruta = { pagina: partes[0] };
   return { ruta, programa };
 }
@@ -25,6 +27,7 @@ export function hashDe(r: Ruta, programa?: string | null): string {
   let h = "#/resumen";
   if (r.pagina === "categoria") h = `#/categoria/${encodeURIComponent(r.categoria)}`;
   else if (r.pagina === "buscar") h = `#/buscar/${encodeURIComponent(r.texto)}`;
+  else if (r.pagina === "web") h = `#/web/${encodeURIComponent(r.id)}`;
   else if (r.pagina !== "resumen") h = `#/${r.pagina}`;
   return programa ? `${h}?p=${encodeURIComponent(programa)}` : h;
 }

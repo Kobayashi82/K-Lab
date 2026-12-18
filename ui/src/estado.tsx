@@ -1,7 +1,9 @@
-// El estado de la interfaz: la foto de K-Lab (se pide sola), las operaciones en curso y los avisos.
+// El estado de la interfaz: la foto de K-Lab (se pide sola), las operaciones en curso, los avisos, las pestañas con la
+// web de los programas y sus imágenes.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as api from "./api";
 import type { Ficha, Foto } from "./api";
+import { ir, leerRuta } from "./ruta";
 
 export type TipoAviso = "bien" | "mal" | "info";
 export interface Aviso { id: number; tipo: TipoAviso; titulo: string; texto?: string }
@@ -24,9 +26,20 @@ interface Ctx {
   arrancar: (p: Ficha, variante?: number) => Promise<void>;
   cerrar: (p: Ficha) => Promise<void>;
   actualizar: (p: Ficha) => Promise<void>;
-  abrir: (p: Ficha, que: "web" | "carpeta") => Promise<void>;
+  elegir: (p: Ficha, indice: number) => Promise<void>;
+  /** En el navegador (el del PC desde la ventana; el del equipo desde la web). */
+  abrirWeb: (p: Ficha) => Promise<void>;
+  /** La carpeta del programa o una de sus carpetas con nombre, en el Explorador del PC. */
+  abrirCarpeta: (p: Ficha, indice?: number) => Promise<void>;
   hacer: (titulo: string, f: () => Promise<unknown>, bien?: string) => Promise<boolean>;
+  pestanas: string[];
+  abrirPestana: (p: Ficha) => void;
+  cerrarPestana: (id: string) => void;
+  /** Las imágenes de los programas, como `data:` URL. */
+  imagenes: Record<string, string>;
 }
+
+const PESTANAS = "klab.pestanas";
 
 const Contexto = createContext<Ctx | null>(null);
 
@@ -41,8 +54,41 @@ export function Proveedor({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [enCurso, setEnCurso] = useState<Record<string, EnCurso>>({});
   const [avisos, setAvisos] = useState<Aviso[]>([]);
+  const [pestanas, setPestanas] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(PESTANAS) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [imagenes, setImagenes] = useState<Record<string, string>>({});
+  const marcas = useRef<Record<string, string>>({});
   const siguiente = useRef(1);
   const pidiendo = useRef(false);
+
+  useEffect(() => localStorage.setItem(PESTANAS, JSON.stringify(pestanas)), [pestanas]);
+
+  // Las imágenes se piden cuando aparecen o cambian (cada programa trae una marca que cambia con su imagen).
+  useEffect(() => {
+    if (!foto) return;
+    for (const p of foto.programas) {
+      const marca = p.imagen ?? "";
+      if (marcas.current[p.id] === marca) continue;
+      marcas.current[p.id] = marca;
+      if (!marca) {
+        setImagenes((m) => {
+          const n = { ...m };
+          delete n[p.id];
+          return n;
+        });
+        continue;
+      }
+      api.imagen(p.id).then(
+        (url) => url && setImagenes((m) => ({ ...m, [p.id]: url })),
+        () => delete marcas.current[p.id],
+      );
+    }
+  }, [foto]);
 
   const quitarAviso = useCallback((id: number) => setAvisos((a) => a.filter((x) => x.id !== id)), []);
   const avisar = useCallback(
@@ -126,7 +172,7 @@ export function Proveedor({ children }: { children: ReactNode }) {
     });
 
   const arrancar = useCallback(
-    async (p: Ficha, variante = 0) => {
+    async (p: Ficha, variante?: number) => {
       marcar(p.id, "arrancando");
       if (!(await hacer(`No se pudo arrancar ${p.nombre}`, () => api.accion(p.id, "arrancar", variante)))) marcar(p.id, null);
     },
@@ -145,20 +191,56 @@ export function Proveedor({ children }: { children: ReactNode }) {
     },
     [hacer],
   );
-  const abrir = useCallback(
-    async (p: Ficha, que: "web" | "carpeta") => {
-      if (que === "web" && !api.enVentana && p.web) {
-        window.open(api.urlWeb(p.web), "_blank", "noopener");
+  const elegir = useCallback(
+    async (p: Ficha, indice: number) => {
+      if (await hacer("No se pudo elegir", () => api.elegir(p.id, indice))) {
+        avisar("info", `${p.nombre} arrancará con «${p.arrancar[indice]?.nombre ?? p.arrancar[indice]?.lanzador}»`);
+        refrescar();
+      }
+    },
+    [hacer, avisar, refrescar],
+  );
+  const abrirWeb = useCallback(
+    async (p: Ficha) => {
+      if (!api.enVentana) {
+        const url = api.urlWeb(p);
+        if (url) window.open(url, "_blank", "noopener");
+        else avisar("mal", `${p.nombre} no tiene dirección desde fuera`, "Su web solo se ve desde casa.");
         return;
       }
-      await hacer(`No se pudo abrir ${que === "web" ? "la web" : "la carpeta"}`, () => api.abrir(p.id, que), que === "carpeta" && !api.enVentana ? "Carpeta abierta en el PC" : undefined);
+      await hacer("No se pudo abrir la web", () => api.abrir(p.id, "web"));
+    },
+    [hacer, avisar],
+  );
+  const abrirCarpeta = useCallback(
+    async (p: Ficha, indice?: number) => {
+      const nombre = indice === undefined ? "la carpeta" : `«${p.carpetas[indice]?.nombre}»`;
+      await hacer(`No se pudo abrir ${nombre}`, () => api.abrir(p.id, "carpeta", indice), api.enVentana ? undefined : `Abierta en el PC: ${indice === undefined ? p.nombre : p.carpetas[indice]?.nombre}`);
     },
     [hacer],
   );
 
+  const abrirPestana = useCallback((p: Ficha) => {
+    setPestanas((t) => (t.includes(p.id) ? t : [...t, p.id]));
+    ir({ pagina: "web", id: p.id });
+  }, []);
+  const ultimas = useRef(pestanas);
+  ultimas.current = pestanas;
+  const cerrarPestana = useCallback((id: string) => {
+    const t = ultimas.current;
+    const n = t.filter((x) => x !== id);
+    setPestanas(n);
+    // Si era la que se estaba viendo, se pasa a la de al lado.
+    const { ruta } = leerRuta();
+    if (ruta.pagina === "web" && ruta.id === id) {
+      const otra = n[Math.min(t.indexOf(id), n.length - 1)];
+      ir(otra ? { pagina: "web", id: otra } : { pagina: "resumen" }, null, true);
+    }
+  }, []);
+
   const valor = useMemo(
-    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, abrir, hacer }),
-    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, abrir, hacer],
+    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, cerrarPestana, imagenes }),
+    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, cerrarPestana, imagenes],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

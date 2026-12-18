@@ -6,6 +6,26 @@ web = "http://127.0.0.1:8188"
 gpu = ["comfyui"]
 notas = ["Aún en ProjectAI: se traslada en la fase 2b."]
 
+[[carpetas]]
+nombre = "Salida"
+ruta = 'ComfyUI\output'
+
+[[carpetas]]
+nombre = "Entrada"
+ruta = 'ComfyUI\input'
+
+[[carpetas]]
+nombre = "Workflows"
+ruta = 'ComfyUI\user\default\workflows'
+
+[[carpetas]]
+nombre = "Modelos"
+ruta = 'ComfyUI\models'
+
+[[carpetas]]
+nombre = "Nodos"
+ruta = 'ComfyUI\custom_nodes'
+
 [[arrancar]]
 lanzador = "ComfyUI.vbs"
 

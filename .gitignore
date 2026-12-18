@@ -8,5 +8,5 @@ dist/
 /bin/
 
 # Datos locales
-/data/
+/datos/
 *.log

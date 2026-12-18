@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::rutas::Raiz;
 
-/// Las categorías, en el orden en que se enseñan. Son las mismas que las carpetas de `E:\K-Lab`.
-pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Mis Proyectos"];
+/// Las categorías, en el orden en que se enseñan. Las de programas son las carpetas de `E:\K-Lab`; «Motores» es lo que
+/// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap) y va con el sistema.
+pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Mis Proyectos", "Motores"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,9 +27,19 @@ pub struct Programa {
     pub descripcion: String,
     /// La carpeta del programa (`{raiz}\...`, o la de `ProjectAI` mientras no se traslade).
     pub carpeta: String,
-    /// Su web, si tiene.
+    /// Su web, si tiene (en este PC: `http://127.0.0.1:<puerto>`).
     #[serde(default)]
     pub web: Option<String>,
+    /// Su web desde fuera de casa (por KobaNet), si la tiene.
+    #[serde(default)]
+    pub web_remota: Option<String>,
+    /// Su imagen: un `.png`, `.jpg`, `.svg` o `.ico`, relativo a su carpeta. Si no se dice, se usa el icono de su
+    /// carpeta (`desktop.ini`); la que se elige en K-Lab manda sobre las dos.
+    #[serde(default)]
+    pub icono: Option<String>,
+    /// Carpetas suyas que se abren a menudo (salida, entrada...).
+    #[serde(default)]
+    pub carpetas: Vec<Carpeta>,
     /// Sus recursos en GPU Swap.
     #[serde(default)]
     pub gpu: Vec<String>,
@@ -44,6 +55,14 @@ pub struct Programa {
     /// Notas para quien lo lea (no se usan).
     #[serde(default)]
     pub notas: Vec<String>,
+}
+
+/// Una carpeta con nombre: relativa a la del programa, o con `{raiz}` o `%VARIABLES%`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Carpeta {
+    pub nombre: String,
+    pub ruta: String,
 }
 
 /// Un lanzador del propio programa (`.vbs`, `.ps1`, `.bat` o `.exe`), relativo a su carpeta.
@@ -83,6 +102,11 @@ impl Programa {
         r.ruta(&self.carpeta)
     }
 
+    /// Una de sus carpetas con nombre, ya resuelta.
+    pub fn carpeta_extra(&self, r: &Raiz, c: &Carpeta) -> std::path::PathBuf {
+        self.carpeta(r).join(r.expandir(&c.ruta))
+    }
+
     /// Lo que no cuadra del manifiesto con lo que hay en el disco: no impide usarlo, pero se enseña.
     pub fn avisos(&self, r: &Raiz) -> Vec<String> {
         let mut v = Vec::new();
@@ -99,6 +123,16 @@ impl Programa {
             if !carpeta.join(&a.lanzador).is_file() {
                 v.push(format!("no existe el lanzador {}", a.lanzador));
             }
+        }
+        for c in &self.carpetas {
+            if !self.carpeta_extra(r, c).is_dir() {
+                v.push(format!("no existe la carpeta «{}» ({})", c.nombre, c.ruta));
+            }
+        }
+        if let Some(i) = &self.icono
+            && !carpeta.join(i).is_file()
+        {
+            v.push(format!("no existe la imagen {i}"));
         }
         if self.estado.puertos.is_empty() && self.estado.procesos.is_empty() {
             v.push("sin puertos ni procesos: no se puede saber si está encendido".into());

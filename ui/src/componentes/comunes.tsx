@@ -1,8 +1,9 @@
-import { ChevronDown, Loader2, Play, Square, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Loader2, Play, Square, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Ficha } from "../api";
+import type { Ficha, Pid } from "../api";
 import { categoria } from "../categorias";
 import { estadoVisible, useKLab } from "../estado";
+import { memoria, porcentaje } from "../formato";
 
 export function EstadoPill({ p, compacto = false }: { p: Ficha; compacto?: boolean }) {
   const { enCurso } = useKLab();
@@ -16,13 +17,70 @@ export function EstadoPill({ p, compacto = false }: { p: Ficha; compacto?: boole
   );
 }
 
+/** La imagen del programa; sin ella, el icono de su categoría. */
 export function Avatar({ p, grande = false }: { p: Ficha; grande?: boolean }) {
+  const { imagenes } = useKLab();
   const c = categoria(p.categoria);
   const Icono = c.icono;
+  const img = imagenes[p.id];
   return (
-    <span className={grande ? "avatar grande" : "avatar"} style={{ "--c": c.color } as React.CSSProperties}>
-      <Icono size={grande ? 22 : 16} />
+    <span className={`avatar${grande ? " grande" : ""}${img ? " con-imagen" : ""}`} style={{ "--c": c.color } as React.CSSProperties}>
+      {img ? <img src={img} alt="" draggable={false} /> : <Icono size={grande ? 24 : 17} />}
     </span>
+  );
+}
+
+/** El nombre de una forma de arrancar. */
+export function nombreForma(p: Ficha, i: number): string {
+  const a = p.arrancar[i];
+  return a?.nombre ?? (p.arrancar.length > 1 ? a?.lanzador.replace(/\.(vbs|ps1|bat|cmd|exe)$/i, "") : "Normal") ?? "";
+}
+
+/** Elegir con qué forma arranca (no lo arranca). */
+export function FormasArranque({ p }: { p: Ficha }) {
+  const { elegir } = useKLab();
+  return (
+    <div className="formas" role="radiogroup">
+      {p.arrancar.map((a, i) => (
+        <button key={i} type="button" role="radio" aria-checked={i === p.elegido} className={i === p.elegido ? "forma elegida" : "forma"} onClick={() => i !== p.elegido && elegir(p, i)}>
+          <span className="forma-marca">{i === p.elegido && <Check size={12} strokeWidth={3} />}</span>
+          <span className="forma-texto">
+            <strong>{nombreForma(p, i)}</strong>
+            <small>{a.lanzador}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Los procesos de un programa juntando los que se llaman igual: «python.exe ×3» con lo que suman. */
+export function Procesos({ procesos }: { procesos: Pid[] }) {
+  const grupos = new Map<string, Pid[]>();
+  for (const x of procesos) grupos.set(x.nombre.toLowerCase(), [...(grupos.get(x.nombre.toLowerCase()) ?? []), x]);
+  const suma = (xs: Pid[], f: (x: Pid) => number) => xs.reduce((s, x) => s + f(x), 0);
+  return (
+    <div className="procesos">
+      {[...grupos.values()].map((xs) => {
+        const rutas = [...new Set(xs.map((x) => x.exe).filter(Boolean))];
+        const vram = suma(xs, (x) => x.vram_mb);
+        const gpu = suma(xs, (x) => x.gpu);
+        return (
+          <div key={xs[0].nombre} className="proceso" title={`${rutas.join("\n")}\nPID ${xs.map((x) => x.pid).join(", ")}`}>
+            <div className="proceso-nombre">
+              <strong>{xs[0].nombre}</strong>
+              {xs.length > 1 && <span className="chip chip-gris">×{xs.length}</span>}
+              <small>{rutas.length === 1 ? rutas[0] : rutas.length > 1 ? `${rutas.length} ejecutables distintos` : `PID ${xs[0].pid}`}</small>
+            </div>
+            <div className="proceso-datos">
+              <span title="CPU">{porcentaje(suma(xs, (x) => x.cpu), 1)}</span>
+              <span title="Memoria">{memoria(suma(xs, (x) => x.memoria_mb))}</span>
+              <span title="Gráfica" className={vram || gpu ? "" : "tenue"}>{vram ? `${memoria(vram)} VRAM` : "sin VRAM"}{gpu >= 1 ? ` · ${porcentaje(gpu)}` : ""}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -83,9 +141,12 @@ export function OpcionMenu({ icono: Icono, children, onClick, peligro, detalle }
   );
 }
 
-/** Arrancar o cerrar según el estado; si tiene varias formas de arrancar, con un desplegable al lado. */
+/**
+ * Arrancar o cerrar según el estado. Si tiene varias formas de arrancar, el desplegable elige con cuál (sin arrancarlo)
+ * y el botón arranca con la elegida.
+ */
 export function BotonMarcha({ p, pequeno }: { p: Ficha; pequeno?: boolean }) {
-  const { enCurso, arrancar, cerrar } = useKLab();
+  const { enCurso, arrancar, cerrar, elegir } = useKLab();
   const e = estadoVisible(p, enCurso[p.id]);
   if (e === "arrancando" || e === "cerrando")
     return (
@@ -108,33 +169,35 @@ export function BotonMarcha({ p, pequeno }: { p: Ficha; pequeno?: boolean }) {
     );
   return (
     <div className="dividido">
-      <Boton pequeno={pequeno} tipo="primario" icono={Play} onClick={() => arrancar(p)} title={p.arrancar[0].nombre}>
+      <Boton pequeno={pequeno} tipo="primario" icono={Play} onClick={() => arrancar(p)} title={`Arrancar: ${nombreForma(p, p.elegido)}`}>
         Arrancar
       </Boton>
       <Menu
         derecha
         boton={(abrir) => (
-          <button type="button" className={`btn btn-primario btn-flecha${pequeno ? " btn-peq" : ""}`} onClick={abrir} title="Otras formas de arrancarlo">
+          <button type="button" className={`btn btn-primario btn-flecha${pequeno ? " btn-peq" : ""}`} onClick={abrir} title={`Forma de arrancar: ${nombreForma(p, p.elegido)}`}>
             <ChevronDown size={14} />
           </button>
         )}
       >
-        {(cerrarMenu) =>
-          p.arrancar.map((a, i) => (
-            <OpcionMenu
-              key={i}
-              icono={Play}
-              detalle={a.lanzador}
-              onClick={() => {
-                cerrarMenu();
-                arrancar(p, i);
-              }}
-            >
-              {a.nombre ?? a.lanzador}
-              {i === 0 ? " (normal)" : ""}
-            </OpcionMenu>
-          ))
-        }
+        {(cerrarMenu) => (
+          <>
+            <div className="menu-titulo">Arrancar con</div>
+            {p.arrancar.map((a, i) => (
+              <OpcionMenu
+                key={i}
+                icono={i === p.elegido ? Check : undefined}
+                detalle={a.lanzador}
+                onClick={() => {
+                  cerrarMenu();
+                  if (i !== p.elegido) elegir(p, i);
+                }}
+              >
+                {nombreForma(p, i)}
+              </OpcionMenu>
+            ))}
+          </>
+        )}
       </Menu>
     </div>
   );

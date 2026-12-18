@@ -18,8 +18,10 @@ use axum::{
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-pub const PUERTO: u16 = 8090;
-const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'";
+/// 7120, junto al 7110 de K-Fitness (el 8090 lo usa el servicio de MSFS 2020 de KobaNet).
+pub const PUERTO: u16 = 7120;
+/// `frame-src`: las pestañas con la web de cada programa (en este PC, en la red o por KobaNet).
+const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:; frame-ancestors 'self'";
 
 /// KLAB_PORT: para una copia de pruebas, con la de verdad abierta.
 pub fn puerto() -> u16 {

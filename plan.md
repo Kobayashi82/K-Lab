@@ -3,8 +3,9 @@
 > Este documento es el plan. Cuando empiece el código, el diseño vivo pasará a `docs/` y aquí solo quedarán las fases
 > y su estado.
 >
-> **Estado (2026-12-18):** fases 0 y 1 hechas. Fase 2 en marcha: primera versión del programa (núcleo con
-> manifiestos, estado y entorno; ventana, bandeja y web de solo lectura en el 8090). Falta usarlo y pulirlo.
+> **Estado (2026-12-18):** fases 0 y 1 hechas. Fase 2 en marcha: el programa funciona (núcleo con manifiestos, estado
+> con CPU, RAM y gráfica por programa, entorno editable; ventana, bandeja y web en el 7120 con el mismo control, en la
+> red de casa, por WireGuard y por KobaNet en `klab`). Falta usarlo y pulirlo.
 
 ## La idea
 
@@ -187,8 +188,9 @@ Cada fase termina con algo que ya se puede usar. «Hecho cuando» es la prueba d
   Strata con su motor, Open WebUI; caché de Hugging Face a `Modelos\HuggingFace`; volcado de Strata a `Cache\Strata`).
   Ollama quitado.
 - 1.2 **Hecho (2026-12-18).** ACE Step y ACE Music a `Audio`, con sus modelos en `Modelos\Audio`.
-- 1.3 `entorno.json` y `scripts\entorno.ps1`: todo lo que se crea fuera de los programas (junctions, variables,
-  ajustes de otros programas), apuntado para poder rehacerlo. **Hecho.**
+- 1.3 `entorno.json`: todo lo que se crea fuera de los programas (junctions, variables, ajustes de otros programas,
+  reglas del cortafuegos), apuntado para poder rehacerlo. **Hecho.** (Hasta que existió el programa lo revisaba
+  `scripts\entorno.ps1`; ahora lo hace K-Lab y el script se quitó.)
 
 Aquí se para el traslado (decisión del usuario, 2026-12-18): **primero el programa** (fase 2) y después lo que queda,
 de uno en uno (fase 2b).
@@ -203,7 +205,7 @@ de uno en uno (fase 2b).
 - 2.5 Ventana y web mínimas: programas por categoría, con estado y botones.
 - 2.6 Bandeja y arranque con Windows. Convive con GPU Swap, sin tocarlo.
 - 2.7 Al arrancar, revisar `entorno.json`: rehacer los junctions, variables y ajustes que falten y avisar de lo que no
-  cuadre (lo que hoy hace `scripts\entorno.ps1`).
+  cuadre. **Hecho**, y se edita desde la página Entorno.
 
 **Hecho cuando:** desde la ventana se encienden y apagan ACE Music, ComfyUI y Echo, y su estado se ve bien.
 

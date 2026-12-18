@@ -21,6 +21,32 @@ struct Accion {
 struct Abrir {
     id: String,
     que: String,
+    /// Con `carpeta`: una de sus carpetas con nombre; sin él, la del programa.
+    #[serde(default)]
+    indice: Option<usize>,
+}
+
+#[derive(Deserialize)]
+struct Elegir {
+    id: String,
+    indice: usize,
+}
+
+#[derive(Deserialize)]
+struct Imagen {
+    id: String,
+    /// `data:image/...;base64,...`; sin datos, se quita la elegida.
+    #[serde(default)]
+    datos: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct EntornoGuardar {
+    seccion: String,
+    #[serde(default)]
+    indice: Option<usize>,
+    #[serde(default)]
+    entrada: Option<Value>,
 }
 
 fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
@@ -34,8 +60,9 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         "accion" => {
             let Accion { id, que, indice } = args(a)?;
             let p = app.programa(&id).ok_or("no existe ese programa")?;
+            let elegido = || app.datos.preferencias().arrancar.get(&id).copied().unwrap_or(0);
             let acc = match que.as_str() {
-                "arrancar" => p.arrancar.get(indice.unwrap_or(0)).cloned(),
+                "arrancar" => p.arrancar.get(indice.unwrap_or_else(elegido)).cloned(),
                 "cerrar" => p.cerrar.clone(),
                 "actualizar" => p.actualizar.clone(),
                 _ => None,
@@ -45,15 +72,54 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             Ok(Value::Null)
         }
         "abrir" => {
-            let Abrir { id, que } = args(a)?;
+            let Abrir { id, que, indice } = args(a)?;
             let p = app.programa(&id).ok_or("no existe ese programa")?;
-            let destino = match que.as_str() {
-                "web" => p.web.clone().ok_or("no tiene web")?,
-                "carpeta" => p.carpeta(&app.raiz).display().to_string(),
+            let destino = match (que.as_str(), indice) {
+                ("web", _) => p.web.clone().ok_or("no tiene web")?,
+                ("carpeta", None) => p.carpeta(&app.raiz).display().to_string(),
+                ("carpeta", Some(i)) => p.carpeta_extra(&app.raiz, p.carpetas.get(i).ok_or("no tiene esa carpeta")?).display().to_string(),
                 _ => return Err("¿abrir qué?".into()),
             };
             acciones::abrir(&destino).map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
+        }
+        "elegir" => {
+            let Elegir { id, indice } = args(a)?;
+            let p = app.programa(&id).ok_or("no existe ese programa")?;
+            if indice >= p.arrancar.len() {
+                return Err("no tiene esa forma de arrancar".into());
+            }
+            app.datos
+                .cambiar(|x| {
+                    x.arrancar.insert(id, indice);
+                })
+                .map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "imagen" => {
+            let Imagen { id, .. } = args(a)?;
+            let p = app.programa(&id).ok_or("no existe ese programa")?;
+            Ok(app.datos.icono_url(&p, &app.raiz).map_err(|e| format!("{e:#}"))?.map_or(Value::Null, Value::String))
+        }
+        "imagen_poner" => {
+            let Imagen { id, datos } = args(a)?;
+            app.programa(&id).ok_or("no existe ese programa")?;
+            app.datos.poner_icono(&id, datos.as_deref()).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "remota" => {
+            let url = a.get("url").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_string();
+            if !url.is_empty() && !url.starts_with("https://") && !url.starts_with("http://") {
+                return Err("la dirección empieza por https://".into());
+            }
+            app.datos.cambiar(|x| x.remota = Some(url).filter(|u| !u.is_empty())).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "entorno_leer" => klab_core::entorno::crudo(&app.raiz).map_err(|e| format!("{e:#}")),
+        "entorno_guardar" => {
+            let EntornoGuardar { seccion, indice, entrada } = args(a)?;
+            klab_core::entorno::guardar(&app.raiz, &seccion, indice, entrada).map_err(|e| format!("{e:#}"))?;
+            serde_json::to_value(app.revisar_entorno(false, false)).map_err(|e| e.to_string())
         }
         "entorno" => {
             let arreglar = a.get("arreglar").and_then(Value::as_bool).unwrap_or(false);

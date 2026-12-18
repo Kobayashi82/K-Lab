@@ -1,10 +1,13 @@
-import { Gauge, LayoutDashboard, Search, Settings, ShieldCheck } from "lucide-react";
+import { ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
+import { urlWeb } from "./api";
 import { useEffect, useState } from "react";
 import { categoria } from "./categorias";
 import Avisos from "./componentes/Avisos";
 import Cabecera from "./componentes/Cabecera";
+import { Avatar, Boton } from "./componentes/comunes";
 import FichaPrograma from "./componentes/FichaPrograma";
 import Lateral from "./componentes/Lateral";
+import Pestanas, { recargarPestana } from "./componentes/Pestanas";
 import { Proveedor, useKLab } from "./estado";
 import { plural } from "./formato";
 import Ajustes from "./paginas/Ajustes";
@@ -12,10 +15,10 @@ import Categoria from "./paginas/Categoria";
 import Entorno from "./paginas/Entorno";
 import Grafica from "./paginas/Grafica";
 import Resumen from "./paginas/Resumen";
-import { useRuta, type Ruta } from "./ruta";
+import { ir, useRuta, type Ruta } from "./ruta";
 
 function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => void }) {
-  const { foto } = useKLab();
+  const { foto, abrirWeb, cerrarPestana } = useKLab();
   const caja = (Icono: React.ComponentType<{ size?: number }>, color = "var(--acento)") => (
     <span className="titulo-icono" style={{ "--c": color } as React.CSSProperties}>
       <Icono size={20} />
@@ -27,12 +30,34 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
     const n = de.filter((p) => p.ahora.encendido).length;
     return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo={ruta.categoria} icono={caja(meta.icono, meta.color)} subtitulo={de.length ? `${plural(de.length, "programa", "programas")} · ${n} en marcha` : "Vacía"} />;
   }
+  if (ruta.pagina === "web") {
+    const p = foto?.programas.find((x) => x.id === ruta.id);
+    if (!p) return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo={ruta.id} />;
+    const url = urlWeb(p);
+    return (
+      <Cabecera
+        ruta={ruta}
+        abrirLateral={abrirLateral}
+        titulo={p.nombre}
+        icono={<Avatar p={p} />}
+        subtitulo={url ?? "Sin dirección desde fuera de casa"}
+        acciones={
+          <>
+            <Boton icono={RotateCw} tipo="fantasma" pequeno onClick={() => recargarPestana(p.id)} title="Volver a cargar" disabled={!p.ahora.encendido} />
+            <Boton icono={ExternalLink} tipo="fantasma" pequeno onClick={() => abrirWeb(p)} title="Abrir en el navegador" disabled={!p.ahora.encendido || !url} />
+            <Boton icono={PanelRight} tipo="fantasma" pequeno onClick={() => ir(ruta, p.id)} title="Ficha" />
+            <Boton icono={X} tipo="fantasma" pequeno onClick={() => cerrarPestana(p.id)} title="Cerrar la pestaña" />
+          </>
+        }
+      />
+    );
+  }
   if (ruta.pagina === "buscar") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Buscar" icono={caja(Search)} subtitulo={`«${ruta.texto}»`} />;
   if (ruta.pagina === "grafica") {
     const g = foto?.gpu?.medidor?.gpu;
     return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Gráfica" icono={caja(Gauge, "#f59e5b")} subtitulo={g ? `${g.nombre} · turnos de GPU Swap` : "Turnos de GPU Swap"} />;
   }
-  if (ruta.pagina === "entorno") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Entorno" icono={caja(ShieldCheck, "#34d399")} subtitulo="Junctions, variables y ajustes que K-Lab mantiene" />;
+  if (ruta.pagina === "entorno") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Entorno" icono={caja(ShieldCheck, "#34d399")} subtitulo="Junctions, variables, ajustes de otros programas y cortafuegos" />;
   if (ruta.pagina === "ajustes") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Ajustes" icono={caja(Settings, "#94a3b8")} />;
   const marcha = foto?.programas.filter((p) => p.ahora.encendido).length ?? 0;
   return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Resumen" icono={caja(LayoutDashboard)} subtitulo={foto ? `${plural(marcha, "programa en marcha", "programas en marcha")} de ${foto.programas.length}` : "Cargando…"} />;
@@ -44,9 +69,10 @@ function Contenido() {
   const [lateral, setLateral] = useState(false);
 
   useEffect(() => {
-    const titulo = ruta.pagina === "categoria" ? ruta.categoria : { resumen: "Resumen", grafica: "Gráfica", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
+    const titulo =
+      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === ruta.id)?.nombre ?? ruta.id) : { resumen: "Resumen", grafica: "Gráfica", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
     document.title = `${titulo} · K-Lab`;
-  }, [ruta]);
+  }, [ruta, foto]);
 
   return (
     <div className="app">
@@ -56,7 +82,8 @@ function Contenido() {
         <Encabezado ruta={ruta} abrirLateral={() => setLateral(true)} />
         {error && <div className="banda-error">No se puede hablar con K-Lab: {error}. Se reintenta solo.</div>}
         {foto?.errores.length ? <div className="banda-error">{foto.errores.join(" · ")}</div> : null}
-        <main className="contenido">
+        <Pestanas activa={ruta.pagina === "web" ? ruta.id : null} />
+        <main className="contenido" hidden={ruta.pagina === "web"}>
           {!foto ? (
             <div className="cargando">
               <span className="girador" />
@@ -67,7 +94,7 @@ function Contenido() {
             <Grafica />
           ) : ruta.pagina === "entorno" ? (
             <Entorno />
-          ) : ruta.pagina === "ajustes" ? (
+          ) : ruta.pagina === "web" ? null : ruta.pagina === "ajustes" ? (
             <Ajustes />
           ) : (
             <Resumen />

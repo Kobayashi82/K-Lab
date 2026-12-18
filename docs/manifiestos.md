@@ -7,15 +7,23 @@ escrito hace que el manifiesto entero no se lea, y el error sale arriba en la ve
 
 ```toml
 nombre = "ACE Step"                      # obligatorio
-categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz o Mis Proyectos
+categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz, Mis Proyectos o Motores
 propio = false                           # true para los proyectos del usuario
 descripcion = "Música con ACE-Step 1.5 (Gradio)."
 carpeta = '{raiz}\Audio\ACE Step'        # obligatorio. {raiz} = E:\K-Lab; también vale %VARIABLE%
 web = "http://127.0.0.1:7860"            # si tiene web
+web_remota = "https://acestep.ejemplo.net"  # su web desde fuera de casa (KobaNet), si la tiene
+icono = "Icon.ico"                       # su imagen (png, jpg, webp, svg, gif o ico), relativa a la carpeta
 gpu = ["acestep"]                        # sus recursos en GPU Swap
 notas = ["Para quien lo lea; K-Lab no las usa."]
 
-# Formas de arrancarlo: la primera es la normal. Con varias, la tarjeta deja elegir.
+# Carpetas suyas que se abren a menudo (salida, entrada...), relativas a la suya o con {raiz}.
+[[carpetas]]
+nombre = "Canciones"
+ruta = "Output"
+
+# Formas de arrancarlo. Con varias, en K-Lab se elige cuál es la activa (sin arrancarlo) y «Arrancar» usa esa;
+# si no se ha elegido ninguna, la primera.
 [[arrancar]]
 nombre = "Turbo (vLLM, rápido)"          # opcional
 lanzador = "ACE Step - Start.vbs"        # relativo a la carpeta
@@ -51,12 +59,20 @@ K-Lab no arranca nada por su cuenta: usa los lanzadores de cada programa, desde 
 | `.bat`, `.cmd` | en su propia consola |
 | `.exe` | tal cual |
 
+## Imagen
+
+La que se elige en K-Lab (en la ficha, pulsando la imagen; se guarda en `datos\iconos`, fuera de git) manda sobre la
+del manifiesto (`icono`), y esta sobre el icono de la carpeta (`desktop.ini`). Sin ninguna, el icono de su categoría.
+
 ## Estado
 
-- **Puertos**: se prueba a conectar a `127.0.0.1:<puerto>`.
+- **Puertos**: se mira si hay algo escuchando en ese puerto TCP (la tabla de Windows, al momento).
 - **Procesos**: coincide si el ejecutable se llama `exe` (sin distinguir mayúsculas) y su línea de órdenes contiene
   `contiene`. Con solo `exe`, cualquier proceso con ese nombre; con solo `contiene`, cualquier proceso con ese texto.
-- Encendido = algún puerto responde o algún proceso coincide. La tarjeta enseña también los PID, la memoria y desde
-  cuándo está en marcha (el proceso más antiguo).
+- **Los procesos que lanza** también son suyos (los hijos, nietos...), salvo los que coinciden con otro programa: los
+  `llama-server` que arranca Llama-Swap son de llama.cpp. Las consolas de Windows (`conhost.exe`) no cuentan.
+- Encendido = algún puerto escucha o algún proceso coincide. Se enseñan sus procesos (agrupados por nombre), la CPU
+  (en % de toda la CPU), la memoria, la VRAM y el uso de la gráfica (los contadores de Windows, como el
+  Administrador de tareas) y desde cuándo está en marcha (el proceso más antiguo).
 
 Un proceso que corre como administrador puede no dejar leer su línea de órdenes: en ese caso, mejor un puerto.

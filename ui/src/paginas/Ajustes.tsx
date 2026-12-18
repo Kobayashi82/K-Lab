@@ -1,4 +1,4 @@
-import { Copy, FileCode2, FolderTree, Globe, Power, RefreshCcw } from "lucide-react";
+import { Check, Copy, FileCode2, Globe, Monitor, Network, Pencil, Power, RefreshCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import { Boton, Panel } from "../componentes/comunes";
@@ -20,6 +20,35 @@ function Linea({ icono: Icono, titulo, texto, children }: { icono: React.Compone
       </div>
       <div className="ajuste-control">{children}</div>
     </div>
+  );
+}
+
+function Remota({ actual }: { actual: string }) {
+  const { hacer, refrescar } = useKLab();
+  const [editando, setEditando] = useState(false);
+  const [url, setUrl] = useState(actual);
+  if (!editando)
+    return (
+      <Boton icono={Pencil} pequeno tipo="fantasma" onClick={() => (setUrl(actual), setEditando(true))}>
+        {actual ? "Cambiar" : "Poner"}
+      </Boton>
+    );
+  return (
+    <form
+      className="url-editar"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await hacer("No se pudo guardar", () => api.remota(url), url ? "Dirección guardada" : "Dirección quitada")) {
+          setEditando(false);
+          refrescar();
+        }
+      }}
+    >
+      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://klab.ejemplo.net" spellCheck={false} autoFocus />
+      <button type="submit" className="btn btn-primario btn-icono btn-peq" title="Guardar">
+        <Check size={14} />
+      </button>
+    </form>
   );
 }
 
@@ -45,15 +74,25 @@ export default function Ajustes() {
             }}
           />
         </Linea>
-        <Linea icono={Globe} titulo="Web en la red de casa" texto="La misma interfaz, con el mismo control, desde cualquier equipo o móvil de la red.">
-          {foto.web_lan && (
-            <div className="url">
-              <code>{foto.web_lan}</code>
-              <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => copiar(foto.web_lan!)} title="Copiar">
-                <Copy size={13} />
-              </button>
-            </div>
-          )}
+      </Panel>
+
+      <Panel titulo="Acceso">
+        <p className="panel-texto">La misma interfaz y el mismo control desde cualquier equipo o móvil. En casa entra sin contraseña; desde fuera, por KobaNet, con su inicio de sesión.</p>
+        {foto.direcciones.map((d) => {
+          const fuera = d.nombre === "Desde fuera";
+          return (
+            <Linea key={d.url} icono={fuera ? Globe : d.nombre === "Este PC" ? Monitor : Network} titulo={d.nombre} texto={fuera ? "Por KobaNet, a través del VPS" : d.nombre === "Este PC" ? "Solo desde este PC" : "Desde los equipos de esa red"}>
+              <div className="url">
+                <code>{d.url}</code>
+                <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => copiar(d.url)} title="Copiar">
+                  <Copy size={13} />
+                </button>
+              </div>
+            </Linea>
+          );
+        })}
+        <Linea icono={Globe} titulo="Dirección desde fuera" texto={foto.direcciones.some((d) => d.nombre === "Desde fuera") ? "Se enseña arriba. Cámbiala si cambia en KobaNet." : "Su dirección en KobaNet, para tenerla a mano."}>
+          <Remota actual={foto.direcciones.find((d) => d.nombre === "Desde fuera")?.url ?? ""} />
         </Linea>
       </Panel>
 
@@ -63,7 +102,6 @@ export default function Ajustes() {
             Recargar
           </Boton>
         </Linea>
-        <Linea icono={FolderTree} titulo="Carpetas" texto={<>Todo vive en <code>{foto.raiz}</code>; el programa, en <code>{foto.repo}</code>.</>} />
       </Panel>
 
       <p className="pie-version">

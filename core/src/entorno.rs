@@ -2,10 +2,13 @@
 //! arrancar y rehace lo que falte, para que una instalación de cero o algo borrado sin querer se arregle solo.
 //!
 //! Nunca borra una carpeta de verdad: un junction solo se crea donde no hay nada, o se cambia si ya era un junction.
+//! Quitar una entrada de la lista deja de vigilarla, pero no borra nada del disco ni del registro.
+//!
+//! Se puede editar desde la interfaz (`guardar`): cada entrada se comprueba antes de escribir el archivo.
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -16,8 +19,6 @@ pub struct Entorno {
     #[serde(default)]
     pub junctions: Vec<Junction>,
     #[serde(default)]
-    pub junctions_temporales: Temporales,
-    #[serde(default)]
     pub variables_usuario: Vec<Variable>,
     #[serde(default)]
     pub ajustes_json: Vec<Ajuste>,
@@ -25,50 +26,67 @@ pub struct Entorno {
     pub cortafuegos: Vec<Regla>,
 }
 
+fn es_falso(b: &bool) -> bool {
+    !*b
+}
+
 /// Una regla de entrada del cortafuegos de Windows para un puerto TCP.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Regla {
     pub nombre: String,
     pub puerto: u16,
-    /// `private`, `public`, `domain` o varios separados por comas.
+    /// `any`, `private`, `public`, `domain` o varios separados por comas.
     pub perfil: String,
-    #[serde(default)]
+    /// Desde dónde se puede entrar, como lo entiende netsh (`localsubnet,10.0.0.0/24`). Sin él, desde cualquier sitio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remoto: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub motivo: String,
 }
 
-#[derive(Debug, Default, Deserialize)]
-pub struct Temporales {
-    #[serde(default)]
-    pub lista: Vec<Junction>,
-}
-
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Junction {
     pub ruta: String,
     /// Con `solo_comprobar`, `carpeta\*`: basta con que apunte a algo dentro de `carpeta`.
     pub destino: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "es_falso")]
     pub solo_comprobar: bool,
-    #[serde(default)]
+    /// De compatibilidad durante el traslado: la ruta vieja de `ProjectAI` hacia la nueva. Se quita cuando ya nadie
+    /// la usa.
+    #[serde(default, skip_serializing_if = "es_falso")]
+    pub temporal: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub motivo: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Variable {
     pub nombre: String,
     /// `null`: la variable no debe existir.
     pub valor: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub motivo: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Ajuste {
     pub archivo: String,
     pub clave: String,
     pub valor: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub motivo: String,
+}
+
+/// Las listas que se revisan y se pueden editar: clave en `entorno.json` y título.
+pub const SECCIONES: &[(&str, &str)] =
+    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos")];
+
+fn titulo(seccion: &str) -> &'static str {
+    SECCIONES.iter().find(|(c, _)| *c == seccion).map_or("", |(_, t)| t)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -85,17 +103,135 @@ pub enum Resultado {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Comprobacion {
+    /// La lista de `entorno.json` (`junctions`...) y la posición en ella: para editar la entrada.
+    pub seccion: &'static str,
+    pub indice: usize,
     pub grupo: &'static str,
+    /// Un junction de compatibilidad durante el traslado.
+    pub temporal: bool,
     pub que: String,
     pub resultado: Resultado,
     pub detalle: String,
     pub motivo: String,
 }
 
+fn archivo(r: &Raiz) -> PathBuf {
+    r.repo.join("entorno.json")
+}
+
 pub fn leer(r: &Raiz) -> Result<Entorno> {
-    let ruta = r.repo.join("entorno.json");
+    serde_json::from_value(crudo(r)?).with_context(|| format!("{} no es válido", archivo(r).display()))
+}
+
+/// `entorno.json` tal cual, con `{raiz}` y las `%VARIABLES%` sin cambiar: lo que se edita.
+pub fn crudo(r: &Raiz) -> Result<Value> {
+    let ruta = archivo(r);
     let texto = std::fs::read_to_string(&ruta).with_context(|| format!("no se puede leer {}", ruta.display()))?;
-    serde_json::from_str(&texto).with_context(|| format!("{} no es válido", ruta.display()))
+    serde_json::from_str(texto.trim_start_matches('\u{feff}')).with_context(|| format!("{} no es JSON válido", ruta.display()))
+}
+
+/// Añade (`indice` vacío), cambia o quita (`entrada` vacía) una entrada de una lista, y escribe el archivo.
+pub fn guardar(r: &Raiz, seccion: &str, indice: Option<usize>, entrada: Option<Value>) -> Result<()> {
+    ensure!(SECCIONES.iter().any(|(c, _)| *c == seccion), "no hay ninguna lista «{seccion}»");
+    let nueva = entrada.map(|e| validar(seccion, e)).transpose()?;
+    let mut todo = crudo(r)?;
+    let obj = todo.as_object_mut().context("entorno.json no es un objeto")?;
+    let lista = obj.entry(seccion).or_insert_with(|| Value::Array(Vec::new())).as_array_mut().with_context(|| format!("«{seccion}» no es una lista"))?;
+    match (indice, nueva) {
+        (None, Some(e)) => lista.push(e),
+        (Some(i), Some(e)) => *lista.get_mut(i).context("esa entrada ya no existe")? = e,
+        (Some(i), None) => {
+            ensure!(i < lista.len(), "esa entrada ya no existe");
+            lista.remove(i);
+        }
+        (None, None) => bail!("falta la entrada"),
+    }
+    let ruta = archivo(r);
+    let tmp = ruta.with_extension("json.tmp");
+    std::fs::write(&tmp, formato(&todo)).with_context(|| format!("no se puede escribir {}", tmp.display()))?;
+    std::fs::rename(&tmp, &ruta).with_context(|| format!("no se puede escribir {}", ruta.display()))?;
+    Ok(())
+}
+
+/// Comprueba una entrada y la deja limpia (sin campos vacíos ni desconocidos).
+fn validar(seccion: &str, e: Value) -> Result<Value> {
+    let vacio = |s: &str, que: &str| -> Result<()> {
+        ensure!(!s.trim().is_empty(), "falta {que}");
+        Ok(())
+    };
+    let v = match seccion {
+        "junctions" => {
+            let j: Junction = serde_json::from_value(e)?;
+            vacio(&j.ruta, "la ruta")?;
+            vacio(&j.destino, "el destino")?;
+            ensure!(!j.solo_comprobar || j.destino.ends_with("\\*"), "con «solo comprobar», el destino acaba en \\* (la carpeta donde debe apuntar)");
+            serde_json::to_value(j)?
+        }
+        "variables_usuario" => {
+            let v: Variable = serde_json::from_value(e)?;
+            vacio(&v.nombre, "el nombre")?;
+            ensure!(!v.nombre.contains(['=', ' ', '%']), "el nombre de una variable no lleva espacios, «=» ni «%»");
+            serde_json::to_value(v)?
+        }
+        "ajustes_json" => {
+            let a: Ajuste = serde_json::from_value(e)?;
+            vacio(&a.archivo, "el archivo")?;
+            vacio(&a.clave, "la clave")?;
+            serde_json::to_value(a)?
+        }
+        "cortafuegos" => {
+            let c: Regla = serde_json::from_value(e)?;
+            vacio(&c.nombre, "el nombre")?;
+            ensure!(c.puerto > 0, "falta el puerto");
+            ensure!(!c.nombre.contains(['"', '\'', '&', '|', '<', '>', '^', '%']), "el nombre no puede llevar comillas ni & | < > ^ %");
+            ensure!(c.perfil.split(',').all(|p| ["any", "private", "public", "domain"].contains(&p.trim())), "perfil: any, private, public o domain (varios, con comas)");
+            if let Some(x) = &c.remoto {
+                ensure!(!x.is_empty() && x.chars().all(|ch| ch.is_ascii_alphanumeric() || ".,/:-".contains(ch)), "origen: direcciones, redes (10.0.0.0/24) o localsubnet, separadas por comas");
+            }
+            serde_json::to_value(c)?
+        }
+        _ => bail!("no hay ninguna lista «{seccion}»"),
+    };
+    Ok(v)
+}
+
+/// `entorno.json` escrito para leerlo a mano: una clave por línea y una entrada de cada lista por línea.
+fn formato(v: &Value) -> String {
+    fn linea(v: &Value) -> String {
+        match v {
+            Value::Object(m) if !m.is_empty() => {
+                format!("{{ {} }}", m.iter().map(|(k, x)| format!("{}: {}", Value::String(k.clone()), linea(x))).collect::<Vec<_>>().join(", "))
+            }
+            Value::Array(a) if !a.is_empty() => format!("[{}]", a.iter().map(linea).collect::<Vec<_>>().join(", ")),
+            _ => v.to_string(),
+        }
+    }
+    fn bloque(v: &Value, sangria: usize, out: &mut String) {
+        let pad = " ".repeat(sangria + 2);
+        match v {
+            Value::Object(m) if !m.is_empty() => {
+                out.push_str("{\n");
+                for (i, (k, x)) in m.iter().enumerate() {
+                    out.push_str(&format!("{pad}{}: ", Value::String(k.clone())));
+                    bloque(x, sangria + 2, out);
+                    out.push_str(if i + 1 < m.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&format!("{}}}", " ".repeat(sangria)));
+            }
+            Value::Array(a) if !a.is_empty() => {
+                out.push_str("[\n");
+                for (i, x) in a.iter().enumerate() {
+                    out.push_str(&format!("{pad}{}{}", linea(x), if i + 1 < a.len() { ",\n" } else { "\n" }));
+                }
+                out.push_str(&format!("{}]", " ".repeat(sangria)));
+            }
+            _ => out.push_str(&linea(v)),
+        }
+    }
+    let mut out = String::new();
+    bloque(v, 0, &mut out);
+    out.push('\n');
+    out
 }
 
 /// Revisa todo; con `arreglar`, rehace lo que falte. Lo que pide ser administrador (el cortafuegos) solo se rehace con
@@ -103,32 +239,31 @@ pub fn leer(r: &Raiz) -> Result<Entorno> {
 pub fn revisar(r: &Raiz, arreglar: bool, con_admin: bool) -> Result<Vec<Comprobacion>> {
     let e = leer(r)?;
     let mut out = Vec::new();
-    for j in &e.junctions {
-        out.push(junction(r, j, "Junctions", arreglar));
-    }
-    for j in &e.junctions_temporales.lista {
-        out.push(junction(r, j, "Junctions temporales", arreglar));
+    let mut poner = |seccion: &'static str, i: usize, temporal: bool, c: Comprobacion| out.push(Comprobacion { seccion, indice: i, grupo: titulo(seccion), temporal, ..c });
+    for (i, j) in e.junctions.iter().enumerate() {
+        poner("junctions", i, j.temporal, junction(r, j, arreglar));
     }
     let mut cambio_variables = false;
-    for v in &e.variables_usuario {
+    for (i, v) in e.variables_usuario.iter().enumerate() {
         let c = variable(r, v, arreglar);
         cambio_variables |= c.resultado == Resultado::Arreglado;
-        out.push(c);
+        poner("variables_usuario", i, false, c);
     }
     if cambio_variables {
         avisar_cambio_de_variables();
     }
-    for a in &e.ajustes_json {
-        out.push(ajuste(r, a, arreglar));
+    for (i, a) in e.ajustes_json.iter().enumerate() {
+        poner("ajustes_json", i, false, ajuste(r, a, arreglar));
     }
-    for c in &e.cortafuegos {
-        out.push(regla(c, arreglar && con_admin));
+    for (i, c) in e.cortafuegos.iter().enumerate() {
+        poner("cortafuegos", i, false, regla(c, arreglar && con_admin));
     }
     Ok(out)
 }
 
-fn hecho(grupo: &'static str, que: String, resultado: Resultado, detalle: String, motivo: &str) -> Comprobacion {
-    Comprobacion { grupo, que, resultado, detalle, motivo: motivo.to_string() }
+/// Una comprobación a medias: `revisar` le pone la lista, la posición y el grupo.
+fn hecho(que: String, resultado: Resultado, detalle: String, motivo: &str) -> Comprobacion {
+    Comprobacion { seccion: "", indice: 0, grupo: "", temporal: false, que, resultado, detalle, motivo: motivo.to_string() }
 }
 
 /// El destino de un junction, o `None` si no hay nada o no es un junction.
@@ -136,7 +271,7 @@ fn destino_de(ruta: &Path) -> Option<PathBuf> {
     if junction::exists(ruta).unwrap_or(false) { junction::get_target(ruta).ok() } else { None }
 }
 
-fn junction(r: &Raiz, j: &Junction, grupo: &'static str, arreglar: bool) -> Comprobacion {
+fn junction(r: &Raiz, j: &Junction, arreglar: bool) -> Comprobacion {
     let ruta = r.ruta(&j.ruta);
     let quiero = r.ruta(&j.destino);
     let que = ruta.display().to_string();
@@ -145,28 +280,28 @@ fn junction(r: &Raiz, j: &Junction, grupo: &'static str, arreglar: bool) -> Comp
         let base = quiero.parent().unwrap_or(&quiero).to_path_buf();
         return match actual {
             Some(a) if a.starts_with(&base) || a.to_string_lossy().to_lowercase().starts_with(&base.to_string_lossy().to_lowercase()) => {
-                if a.is_dir() { hecho(grupo, que, Resultado::Bien, format!("→ {}", a.display()), &j.motivo) } else { hecho(grupo, que, Resultado::Mal, format!("apunta a {}, que no existe", a.display()), &j.motivo) }
+                if a.is_dir() { hecho(que, Resultado::Bien, format!("→ {}", a.display()), &j.motivo) } else { hecho(que, Resultado::Mal, format!("apunta a {}, que no existe", a.display()), &j.motivo) }
             }
-            Some(a) => hecho(grupo, que, Resultado::Mal, format!("apunta a {}, fuera de {}", a.display(), base.display()), &j.motivo),
-            None => hecho(grupo, que, Resultado::Mal, format!("debería ser un junction dentro de {} (lo crea el propio programa)", base.display()), &j.motivo),
+            Some(a) => hecho(que, Resultado::Mal, format!("apunta a {}, fuera de {}", a.display(), base.display()), &j.motivo),
+            None => hecho(que, Resultado::Mal, format!("debería ser un junction dentro de {} (lo crea el propio programa)", base.display()), &j.motivo),
         };
     }
     if actual.as_deref().is_some_and(|a| misma_ruta(a, &quiero)) {
-        return hecho(grupo, que, Resultado::Bien, format!("→ {}", quiero.display()), &j.motivo);
+        return hecho(que, Resultado::Bien, format!("→ {}", quiero.display()), &j.motivo);
     }
     if actual.is_none() && ruta.symlink_metadata().is_ok() {
-        return hecho(grupo, que, Resultado::Mal, "existe y no es un junction: no se toca".into(), &j.motivo);
+        return hecho(que, Resultado::Mal, "existe y no es un junction: no se toca".into(), &j.motivo);
     }
     if !quiero.is_dir() {
-        return hecho(grupo, que, Resultado::Mal, format!("el destino {} no existe", quiero.display()), &j.motivo);
+        return hecho(que, Resultado::Mal, format!("el destino {} no existe", quiero.display()), &j.motivo);
     }
     let antes = actual.as_ref().map_or("no existe".to_string(), |a| format!("apuntaba a {}", a.display()));
     if !arreglar {
-        return hecho(grupo, que, Resultado::Mal, format!("debería apuntar a {} ({antes})", quiero.display()), &j.motivo);
+        return hecho(que, Resultado::Mal, format!("debería apuntar a {} ({antes})", quiero.display()), &j.motivo);
     }
     match crear_junction(&ruta, &quiero, actual.is_some()) {
-        Ok(()) => hecho(grupo, que, Resultado::Arreglado, format!("→ {} ({antes})", quiero.display()), &j.motivo),
-        Err(e) => hecho(grupo, que, Resultado::Mal, format!("no se pudo crear: {e:#}"), &j.motivo),
+        Ok(()) => hecho(que, Resultado::Arreglado, format!("→ {} ({antes})", quiero.display()), &j.motivo),
+        Err(e) => hecho(que, Resultado::Mal, format!("no se pudo crear: {e:#}"), &j.motivo),
     }
 }
 
@@ -194,18 +329,18 @@ fn variable(r: &Raiz, v: &Variable, arreglar: bool) -> Comprobacion {
     let hay: Option<String> = clave_entorno(false).ok().and_then(|k| k.get_value::<String, _>(&v.nombre).ok());
     let mostrar = |x: &Option<String>| x.clone().unwrap_or_else(|| "(no existe)".into());
     if hay == quiero {
-        return hecho("Variables de usuario", v.nombre.clone(), Resultado::Bien, mostrar(&quiero), &v.motivo);
+        return hecho(v.nombre.clone(), Resultado::Bien, mostrar(&quiero), &v.motivo);
     }
     if !arreglar {
-        return hecho("Variables de usuario", v.nombre.clone(), Resultado::Mal, format!("{} (debería ser {})", mostrar(&hay), mostrar(&quiero)), &v.motivo);
+        return hecho(v.nombre.clone(), Resultado::Mal, format!("{} (debería ser {})", mostrar(&hay), mostrar(&quiero)), &v.motivo);
     }
     let res = clave_entorno(true).and_then(|k| match &quiero {
         Some(x) => k.set_value(&v.nombre, x),
         None => k.delete_value(&v.nombre),
     });
     match res {
-        Ok(()) => hecho("Variables de usuario", v.nombre.clone(), Resultado::Arreglado, format!("{} (antes {})", mostrar(&quiero), mostrar(&hay)), &v.motivo),
-        Err(e) => hecho("Variables de usuario", v.nombre.clone(), Resultado::Mal, format!("no se pudo cambiar: {e}"), &v.motivo),
+        Ok(()) => hecho(v.nombre.clone(), Resultado::Arreglado, format!("{} (antes {})", mostrar(&quiero), mostrar(&hay)), &v.motivo),
+        Err(e) => hecho(v.nombre.clone(), Resultado::Mal, format!("no se pudo cambiar: {e}"), &v.motivo),
     }
 }
 
@@ -223,20 +358,20 @@ fn ajuste(r: &Raiz, a: &Ajuste, arreglar: bool) -> Comprobacion {
     let quiero = r.expandir(&a.valor);
     let que = format!("{} : {}", archivo.display(), a.clave);
     if !archivo.is_file() {
-        return hecho("Ajustes de otros programas", que, Resultado::Aviso, "el archivo no existe (lo crea el programa)".into(), &a.motivo);
+        return hecho(que, Resultado::Aviso, "el archivo no existe (lo crea el programa)".into(), &a.motivo);
     }
     let leer = || -> Result<Value> { Ok(serde_json::from_str(std::fs::read_to_string(&archivo)?.trim_start_matches('\u{feff}'))?) };
     let mut json = match leer() {
         Ok(j) => j,
-        Err(e) => return hecho("Ajustes de otros programas", que, Resultado::Mal, format!("no se puede leer: {e:#}"), &a.motivo),
+        Err(e) => return hecho(que, Resultado::Mal, format!("no se puede leer: {e:#}"), &a.motivo),
     };
     let hay = json.get(&a.clave).and_then(Value::as_str).map(str::to_string);
     if hay.as_deref() == Some(quiero.as_str()) {
-        return hecho("Ajustes de otros programas", que, Resultado::Bien, quiero, &a.motivo);
+        return hecho(que, Resultado::Bien, quiero, &a.motivo);
     }
     let antes = hay.unwrap_or_else(|| "(no está)".into());
     if !arreglar {
-        return hecho("Ajustes de otros programas", que, Resultado::Mal, format!("{antes} (debería ser {quiero})"), &a.motivo);
+        return hecho(que, Resultado::Mal, format!("{antes} (debería ser {quiero})"), &a.motivo);
     }
     let res = (|| -> Result<()> {
         let Some(obj) = json.as_object_mut() else { bail!("no es un objeto JSON") };
@@ -246,45 +381,58 @@ fn ajuste(r: &Raiz, a: &Ajuste, arreglar: bool) -> Comprobacion {
         Ok(())
     })();
     match res {
-        Ok(()) => hecho("Ajustes de otros programas", que, Resultado::Arreglado, format!("{quiero} (antes {antes})"), &a.motivo),
-        Err(e) => hecho("Ajustes de otros programas", que, Resultado::Mal, format!("no se pudo cambiar: {e:#}"), &a.motivo),
+        Ok(()) => hecho(que, Resultado::Arreglado, format!("{quiero} (antes {antes})"), &a.motivo),
+        Err(e) => hecho(que, Resultado::Mal, format!("no se pudo cambiar: {e:#}"), &a.motivo),
     }
 }
 
-fn existe_regla(nombre: &str) -> bool {
+/// La firma que K-Lab pone en la descripción de la regla: si la configuración cambia, la firma no cuadra y se rehace.
+fn firma(c: &Regla) -> String {
+    format!("K-Lab: TCP {}, perfil {}, desde {}", c.puerto, c.perfil, c.remoto.as_deref().unwrap_or("cualquiera"))
+}
+
+/// `None` si no existe; si existe, si lleva la firma de la configuración que se pide.
+fn estado_regla(c: &Regla) -> Option<bool> {
     use std::os::windows::process::CommandExt;
-    std::process::Command::new("netsh")
+    let o = std::process::Command::new("netsh")
         .args(["advfirewall", "firewall", "show", "rule"])
-        .arg(format!("name={nombre}"))
+        .arg(format!("name={}", c.nombre))
+        .arg("verbose")
         .creation_flags(0x0800_0000)
         .output()
-        .is_ok_and(|o| o.status.success())
+        .ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).contains(&firma(c)))
 }
 
 fn regla(c: &Regla, arreglar: bool) -> Comprobacion {
-    let grupo = "Cortafuegos";
-    let que = format!("{} (entrada TCP {}, perfil {})", c.nombre, c.puerto, c.perfil);
-    if existe_regla(&c.nombre) {
-        return hecho(grupo, que, Resultado::Bien, "existe".into(), &c.motivo);
+    let desde = c.remoto.as_deref().map_or(String::new(), |r| format!(", desde {r}"));
+    let que = format!("{} (entrada TCP {}, perfil {}{desde})", c.nombre, c.puerto, c.perfil);
+    let hay = estado_regla(c);
+    if hay == Some(true) {
+        return hecho(que, Resultado::Bien, "existe".into(), &c.motivo);
     }
+    let falta = if hay.is_none() { "no existe" } else { "existe con otra configuración" };
     if !arreglar {
-        return hecho(grupo, que, Resultado::Mal, "no existe: «Revisar y arreglar» la crea (pide permiso de administrador)".into(), &c.motivo);
+        return hecho(que, Resultado::Mal, format!("{falta}: «Revisar y arreglar» la rehace (pide permiso de administrador)"), &c.motivo);
     }
-    // netsh como administrador: Windows enseña su aviso y se espera a que acabe.
-    let orden = format!(
-        "advfirewall firewall add rule name=\"{}\" dir=in action=allow protocol=TCP localport={} profile={}",
-        c.nombre.replace('"', ""),
+    // netsh como administrador (Windows enseña su aviso), y se espera a que acabe. Si ya existía, se quita antes.
+    let nombre = c.nombre.replace('"', "");
+    let anadir = format!(
+        "netsh advfirewall firewall add rule name=\"{nombre}\" dir=in action=allow protocol=TCP localport={} profile={} remoteip={} description=\"{}\"",
         c.puerto,
-        c.perfil
+        c.perfil,
+        c.remoto.as_deref().unwrap_or("any"),
+        firma(c)
     );
+    let orden = if hay.is_some() { format!("netsh advfirewall firewall delete rule name=\"{nombre}\" & {anadir}") } else { anadir };
     let res = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &format!("Start-Process netsh -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{}'", orden.replace('\'', "''"))])
+        .args(["-NoProfile", "-Command", &format!("Start-Process cmd -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '/c {}'", orden.replace('\'', "''"))])
         .output();
-    if existe_regla(&c.nombre) {
-        hecho(grupo, que, Resultado::Arreglado, "creada".into(), &c.motivo)
+    if estado_regla(c) == Some(true) {
+        hecho(que, Resultado::Arreglado, if hay.is_some() { "rehecha con la configuración nueva".into() } else { "creada".into() }, &c.motivo)
     } else {
         let por = res.map_or_else(|e| e.to_string(), |_| "se canceló el permiso de administrador".into());
-        hecho(grupo, que, Resultado::Mal, format!("no se pudo crear: {por}"), &c.motivo)
+        hecho(que, Resultado::Mal, format!("no se pudo {}: {por}", if hay.is_some() { "rehacer" } else { "crear" }), &c.motivo)
     }
 }
 
@@ -342,5 +490,24 @@ mod tests {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
         let e = leer(&Raiz::de_repo(repo).unwrap()).unwrap();
         assert!(!e.junctions.is_empty() && !e.variables_usuario.is_empty());
+    }
+
+    #[test]
+    fn edita_una_lista_y_rechaza_lo_que_no_vale() {
+        let (_t, r) = raiz_de_prueba();
+        std::fs::write(r.repo.join("entorno.json"), r#"{ "_que_es": "x", "variables_usuario": [ { "nombre": "A", "valor": "1" } ] }"#).unwrap();
+        guardar(&r, "variables_usuario", None, Some(serde_json::json!({ "nombre": "B", "valor": null, "motivo": "" }))).unwrap();
+        guardar(&r, "variables_usuario", Some(0), Some(serde_json::json!({ "nombre": "A", "valor": "2" }))).unwrap();
+        assert!(guardar(&r, "variables_usuario", None, Some(serde_json::json!({ "nombre": "C D", "valor": "1" }))).is_err());
+        assert!(guardar(&r, "variables_usuario", None, Some(serde_json::json!({ "nombre": "C", "valor": "1", "otro": 1 }))).is_err());
+        assert!(guardar(&r, "inventada", None, Some(serde_json::json!({}))).is_err());
+        let v = crudo(&r).unwrap();
+        assert_eq!(v["_que_es"], "x");
+        assert_eq!(v["variables_usuario"][0]["valor"], "2");
+        assert_eq!(v["variables_usuario"][1], serde_json::json!({ "nombre": "B", "valor": null }));
+        guardar(&r, "variables_usuario", Some(0), None).unwrap();
+        assert_eq!(leer(&r).unwrap().variables_usuario.len(), 1);
+        let texto = std::fs::read_to_string(r.repo.join("entorno.json")).unwrap();
+        assert!(texto.contains("\n    { \"nombre\": \"B\", \"valor\": null }\n"), "{texto}");
     }
 }

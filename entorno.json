@@ -1,5 +1,5 @@
 {
-  "_que_es": "Todo lo que K-Lab necesita fuera de los programas: junctions, variables de entorno y ajustes de otros programas. K-Lab lo revisa al arrancar y rehace lo que falte; mientras no exista, scripts/entorno.ps1 hace lo mismo. {raiz} es la carpeta que contiene este repo (E:\\K-Lab). Al crear un enlace, una variable o un ajuste nuevo, se apunta aquí.",
+  "_que_es": "Todo lo que K-Lab necesita fuera de los programas: junctions, variables de entorno, ajustes de otros programas y reglas del cortafuegos. K-Lab lo revisa al arrancar y rehace lo que falte (lo que pide administrador, solo con «Revisar y arreglar»); se edita desde su página Entorno. {raiz} es la carpeta que contiene este repo (E:\\K-Lab). Al crear un enlace, una variable o un ajuste nuevo, se apunta aquí.",
   "junctions": [
     { "ruta": "{raiz}\\Texto\\Llama-CPP (Bonsai)\\models", "destino": "{raiz}\\Modelos\\Texto\\Bonsai", "motivo": "Bonsai.ini y Radio Slop buscan los modelos de Bonsai dentro de su carpeta" },
     { "ruta": "%LOCALAPPDATA%\\Strata", "destino": "{raiz}\\Texto\\Strata", "motivo": "Strata escribe siempre ahí su registro de procesos (procs); no tiene opción para cambiarlo" },
@@ -7,27 +7,22 @@
     { "ruta": "{raiz}\\Audio\\ACE Music\\ACE Music\\models", "destino": "{raiz}\\Modelos\\Audio\\ACE Music", "motivo": "los lanzadores de ACE Music y Radio Slop usan <programa>\\models" },
     { "ruta": "{raiz}\\Audio\\ACE Music\\ACE Music\\runtime\\python\\cpython-3.13-windows-x86_64-none", "destino": "{raiz}\\Audio\\ACE Music\\ACE Music\\runtime\\python\\*", "solo_comprobar": true, "motivo": "lo crea el instalador de ACE Music hacia la versión exacta de Python; solo se comprueba" },
     { "ruta": "{raiz}\\Audio\\ACE Step\\ACE Step\\checkpoints", "destino": "{raiz}\\Modelos\\Audio\\ACE Step", "motivo": "ACE Step y Radio Slop buscan <proyecto>\\checkpoints (ACE Step admite ACESTEP_CHECKPOINTS_DIR, Radio Slop no lo pasa)" },
-    { "ruta": "{raiz}\\Audio\\ACE Step\\Output", "destino": "{raiz}\\Audio\\ACE Step\\ACE Step\\gradio_outputs", "motivo": "acceso a la salida de ACE Step (K-Desktop la abre)" }
+    { "ruta": "{raiz}\\Audio\\ACE Step\\Output", "destino": "{raiz}\\Audio\\ACE Step\\ACE Step\\gradio_outputs", "motivo": "acceso a la salida de ACE Step (K-Desktop la abre)" },
+    { "ruta": "E:\\ProjectAI\\LLM\\Llama-Swap", "destino": "{raiz}\\Texto\\Llama-Swap", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" },
+    { "ruta": "E:\\ProjectAI\\LLM\\Llama-CPP", "destino": "{raiz}\\Texto\\Llama-CPP", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" },
+    { "ruta": "E:\\ProjectAI\\LLM\\Llama-CPP (Bonsai)", "destino": "{raiz}\\Texto\\Llama-CPP (Bonsai)", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" },
+    { "ruta": "E:\\ProjectAI\\LLM\\Models", "destino": "{raiz}\\Modelos\\Texto", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" },
+    { "ruta": "E:\\ProjectAI\\LLM\\HuggingFace", "destino": "{raiz}\\Modelos\\HuggingFace", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" },
+    { "ruta": "E:\\ProjectAI\\ACE Music", "destino": "{raiz}\\Audio\\ACE Music", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" },
+    { "ruta": "E:\\ProjectAI\\ACE Step", "destino": "{raiz}\\Audio\\ACE Step", "temporal": true, "motivo": "ruta vieja de ProjectAI para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan; se quita cuando se cambien (fase 4)" }
   ],
-  "junctions_temporales": {
-    "_motivo": "La ruta vieja de lo trasladado, para los proyectos propios (Echo, Radio Slop, Anyone, K-Fitness) que aún la usan. Se quitan cuando se cambien, en la fase 4.",
-    "lista": [
-      { "ruta": "E:\\ProjectAI\\LLM\\Llama-Swap", "destino": "{raiz}\\Texto\\Llama-Swap" },
-      { "ruta": "E:\\ProjectAI\\LLM\\Llama-CPP", "destino": "{raiz}\\Texto\\Llama-CPP" },
-      { "ruta": "E:\\ProjectAI\\LLM\\Llama-CPP (Bonsai)", "destino": "{raiz}\\Texto\\Llama-CPP (Bonsai)" },
-      { "ruta": "E:\\ProjectAI\\LLM\\Models", "destino": "{raiz}\\Modelos\\Texto" },
-      { "ruta": "E:\\ProjectAI\\LLM\\HuggingFace", "destino": "{raiz}\\Modelos\\HuggingFace" },
-      { "ruta": "E:\\ProjectAI\\ACE Music", "destino": "{raiz}\\Audio\\ACE Music" },
-      { "ruta": "E:\\ProjectAI\\ACE Step", "destino": "{raiz}\\Audio\\ACE Step" }
-    ]
-  },
   "variables_usuario": [
     { "nombre": "HF_HOME", "valor": "{raiz}\\Modelos\\HuggingFace", "motivo": "caché de Hugging Face dentro de Modelos" },
     { "nombre": "STRATA_COMPONENTS_DIR", "valor": "{raiz}\\Texto\\Strata\\components", "motivo": "el motor de Strata dentro de K-Lab (también va en el env de Llama-Swap)" },
     { "nombre": "OLLAMA_MODELS", "valor": null, "motivo": "Ollama se quitó: no debe existir" }
   ],
   "cortafuegos": [
-    { "nombre": "K-Lab (TCP 8090)", "puerto": 8090, "perfil": "private", "motivo": "la web de K-Lab desde la red de casa; crearla pide permiso de administrador, así que al arrancar solo se comprueba" }
+    { "nombre": "K-Lab (TCP 7120)", "puerto": 7120, "perfil": "any", "remoto": "localsubnet,10.0.0.0/24", "motivo": "la web de K-Lab desde la red de casa y desde KobaNet (el VPS entra por WireGuard, 10.0.0.0/24); en cualquier perfil porque Windows tiene la red de casa como pública, pero solo desde esas redes. Crearla pide permiso de administrador: al arrancar solo se comprueba" }
   ],
   "ajustes_json": [
     { "archivo": "%APPDATA%\\Strata\\settings.json", "clave": "data_dir", "valor": "{raiz}\\Modelos\\Texto\\Strata", "motivo": "carpeta de datos de Strata (packs y modelos preparados)" },

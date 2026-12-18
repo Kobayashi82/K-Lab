@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useKLab } from "../estado";
 import { ir, type Ruta } from "../ruta";
 
-export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral }: { titulo: string; subtitulo?: ReactNode; icono?: ReactNode; ruta: Ruta; abrirLateral: () => void }) {
+export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral, acciones }: { titulo: string; subtitulo?: ReactNode; icono?: ReactNode; ruta: Ruta; abrirLateral: () => void; acciones?: ReactNode }) {
   const { refrescar } = useKLab();
   const [texto, setTexto] = useState(ruta.pagina === "buscar" ? ruta.texto : "");
   const [girando, setGirando] = useState(false);
@@ -45,6 +45,7 @@ export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral 
           {subtitulo && <p>{subtitulo}</p>}
         </div>
       </div>
+      {acciones && <div className="cabecera-acciones">{acciones}</div>}
       <div className="buscador">
         <Search size={15} />
         <input ref={campo} value={texto} onChange={(e) => buscar(e.target.value)} onKeyDown={(e) => e.key === "Escape" && buscar("")} placeholder="Buscar programa…" spellCheck={false} />

@@ -1,10 +1,12 @@
-//! Si un programa está encendido: sus puertos que responden y sus procesos, con desde cuándo y cuánta memoria usan.
+//! Si un programa está encendido: sus puertos que responden y sus procesos, con desde cuándo y lo que usan de CPU,
+//! memoria y gráfica. También la CPU y la RAM de todo el PC.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+use crate::grafica::{Contadores, UsoGpu};
 use crate::manifiesto::{Proceso, Programa};
 use crate::rutas::Raiz;
 
@@ -18,14 +20,40 @@ pub struct Estado {
     pub desde: Option<u64>,
     /// Memoria de todos sus procesos, en MB.
     pub memoria_mb: u64,
-    /// CPU de todos sus procesos desde la foto anterior, en % de un núcleo (puede pasar de 100).
+    /// CPU de todos sus procesos desde la foto anterior, en % de toda la CPU (como el Administrador de tareas).
     pub cpu: f32,
+    /// VRAM dedicada de todos sus procesos, en MB.
+    pub vram_mb: u64,
+    /// Uso de la gráfica de todos sus procesos, en %.
+    pub gpu: f32,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Pid {
     pub pid: u32,
+    /// El nombre del ejecutable (`python.exe`).
+    pub nombre: String,
+    /// Su ruta completa, si Windows la da.
     pub exe: String,
+    pub memoria_mb: u64,
+    pub cpu: f32,
+    pub vram_mb: u64,
+    pub gpu: f32,
+}
+
+/// La CPU y la memoria de todo el PC.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Sistema {
+    pub cpu_nombre: String,
+    pub nucleos: usize,
+    /// Uso de toda la CPU, en %.
+    pub cpu: f32,
+    pub ram_usada_mb: u64,
+    pub ram_total_mb: u64,
+    pub swap_usada_mb: u64,
+    pub swap_total_mb: u64,
+    /// Lo que usan de la gráfica todos los procesos juntos (lo medido por proceso).
+    pub vram_procesos_mb: u64,
 }
 
 /// Una foto de los procesos de Windows, para mirar todos los programas de una vez.
@@ -33,6 +61,10 @@ pub struct Sondeo {
     sys: System,
     /// Los puertos TCP en escucha en la última foto.
     puertos: HashSet<u16>,
+    gpu: Option<Contadores>,
+    /// Lo que usa de la gráfica cada PID en la última foto.
+    uso_gpu: HashMap<u32, UsoGpu>,
+    cpu_nombre: String,
 }
 
 impl Default for Sondeo {
@@ -43,7 +75,10 @@ impl Default for Sondeo {
 
 impl Sondeo {
     pub fn new() -> Self {
-        let mut s = Sondeo { sys: System::new().expect("sysinfo funciona en Windows"), puertos: HashSet::new() };
+        let mut sys = System::new().expect("sysinfo funciona en Windows");
+        sys.refresh_cpu_all();
+        let cpu_nombre = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+        let mut s = Sondeo { sys, puertos: HashSet::new(), gpu: Contadores::abrir(), uso_gpu: HashMap::new(), cpu_nombre };
         s.refrescar();
         s
     }
@@ -51,47 +86,117 @@ impl Sondeo {
     pub fn refrescar(&mut self) {
         let que = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always).with_exe(UpdateKind::OnlyIfNotSet).with_memory().with_cpu();
         self.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, que);
+        self.sys.refresh_cpu_usage();
+        self.sys.refresh_memory();
         self.puertos = puertos_en_escucha();
+        self.uso_gpu = self.gpu.as_mut().map(Contadores::medir).unwrap_or_default();
     }
 
-    pub fn estado(&self, p: &Programa, r: &Raiz) -> Estado {
-        let carpeta = p.carpeta(r).to_string_lossy().into_owned();
-        let reglas: Vec<(Option<String>, Option<String>)> = p
-            .estado
-            .procesos
+    pub fn sistema(&self) -> Sistema {
+        const MB: u64 = 1024 * 1024;
+        let s = &self.sys;
+        Sistema {
+            cpu_nombre: self.cpu_nombre.clone(),
+            nucleos: s.cpus().len(),
+            cpu: s.global_cpu_usage(),
+            ram_usada_mb: s.used_memory() / MB,
+            ram_total_mb: s.total_memory() / MB,
+            swap_usada_mb: s.used_swap() / MB,
+            swap_total_mb: s.total_swap() / MB,
+            vram_procesos_mb: self.uso_gpu.values().map(|u| u.vram_mb).sum(),
+        }
+    }
+
+    /// El estado de todos los programas a la vez. Un proceso es del programa cuyas reglas coinciden con él; si no
+    /// coincide con ninguno, es del programa de su padre (o abuelo...): así cuentan los procesos que lanza cada
+    /// programa (los de Python de ACE Music, los de Electron de Echo) sin repartir dos veces los que son de otro (los
+    /// `llama-server` que lanza Llama-Swap son de llama.cpp).
+    pub fn estados(&self, programas: &[Programa], r: &Raiz) -> Vec<Estado> {
+        let reglas: Vec<Vec<(Option<String>, Option<String>)>> = programas
             .iter()
-            .map(|Proceso { exe, contiene }| (exe.as_ref().map(|e| e.to_lowercase()), contiene.as_ref().map(|c| r.expandir(&c.replace("{carpeta}", &carpeta)).to_lowercase())))
+            .map(|p| {
+                let carpeta = p.carpeta(r).to_string_lossy().into_owned();
+                p.estado
+                    .procesos
+                    .iter()
+                    .map(|Proceso { exe, contiene }| (exe.as_ref().map(|e| e.to_lowercase()), contiene.as_ref().map(|c| r.expandir(&c.replace("{carpeta}", &carpeta)).to_lowercase())))
+                    .collect()
+            })
             .collect();
-        let mut e = Estado { puertos: p.estado.puertos.iter().copied().filter(|n| self.puertos.contains(n)).collect(), ..Default::default() };
-        if !reglas.is_empty() {
-            for (pid, proc) in self.sys.processes() {
-                let nombre = proc.name().to_string_lossy().to_lowercase();
-                let mut linea: Option<String> = None;
-                let coincide = reglas.iter().any(|(exe, contiene)| {
+
+        // Primero, los que coinciden con las reglas de algún programa.
+        let mut dueno: HashMap<sysinfo::Pid, usize> = HashMap::new();
+        for (pid, proc) in self.sys.processes() {
+            let nombre = proc.name().to_string_lossy().to_lowercase();
+            let mut linea: Option<String> = None;
+            let coincide = |rs: &Vec<(Option<String>, Option<String>)>, linea: &mut Option<String>| {
+                rs.iter().any(|(exe, contiene)| {
                     if exe.as_ref().is_some_and(|x| *x != nombre) {
                         return false;
                     }
                     match contiene {
                         None => exe.is_some(),
-                        Some(c) => linea
-                            .get_or_insert_with(|| proc.cmd().iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ").to_lowercase())
-                            .contains(c.as_str()),
+                        Some(c) => linea.get_or_insert_with(|| proc.cmd().iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ").to_lowercase()).contains(c.as_str()),
                     }
-                });
-                if coincide {
-                    e.procesos.push(Pid { pid: pid.as_u32(), exe: proc.exe().map_or_else(|| nombre.clone(), |x| x.to_string_lossy().into_owned()) });
-                    e.memoria_mb += proc.memory() / (1024 * 1024);
-                    e.cpu += proc.cpu_usage();
-                    let t = proc.start_time();
-                    if t > 0 && e.desde.is_none_or(|d| t < d) {
-                        e.desde = Some(t);
-                    }
-                }
+                })
+            };
+            if let Some(i) = reglas.iter().position(|rs| coincide(rs, &mut linea)) {
+                dueno.insert(*pid, i);
             }
         }
-        e.procesos.sort_by_key(|x| x.pid);
-        e.encendido = !e.puertos.is_empty() || !e.procesos.is_empty();
-        e
+        // Después, los hijos de esos que no son de nadie, subiendo por los padres (el padre tiene que haber
+        // arrancado antes: Windows reutiliza los PID).
+        let mut hijos: Vec<(sysinfo::Pid, usize)> = Vec::new();
+        for (pid, proc) in self.sys.processes() {
+            // Las consolas que Windows pone a cada programa de consola no son del programa.
+            if dueno.contains_key(pid) || proc.name().eq_ignore_ascii_case("conhost.exe") {
+                continue;
+            }
+            let (mut actual, mut inicio) = (proc, proc.start_time());
+            for _ in 0..16 {
+                let Some(padre) = actual.parent().and_then(|pp| self.sys.process(pp)) else { break };
+                if padre.start_time() > inicio {
+                    break;
+                }
+                if let Some(i) = dueno.get(&padre.pid()) {
+                    hijos.push((*pid, *i));
+                    break;
+                }
+                (actual, inicio) = (padre, padre.start_time());
+            }
+        }
+        dueno.extend(hijos);
+
+        let nucleos = self.sys.cpus().len().max(1) as f32;
+        let mut out: Vec<Estado> = programas.iter().map(|p| Estado { puertos: p.estado.puertos.iter().copied().filter(|n| self.puertos.contains(n)).collect(), ..Default::default() }).collect();
+        for (pid, i) in dueno {
+            let Some(proc) = self.sys.process(pid) else { continue };
+            let e = &mut out[i];
+            let g = self.uso_gpu.get(&pid.as_u32()).copied().unwrap_or_default();
+            let x = Pid {
+                pid: pid.as_u32(),
+                nombre: proc.name().to_string_lossy().into_owned(),
+                exe: proc.exe().map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
+                memoria_mb: proc.memory() / (1024 * 1024),
+                cpu: proc.cpu_usage() / nucleos,
+                vram_mb: g.vram_mb,
+                gpu: g.uso,
+            };
+            e.memoria_mb += x.memoria_mb;
+            e.cpu += x.cpu;
+            e.vram_mb += x.vram_mb;
+            e.gpu += x.gpu;
+            e.procesos.push(x);
+            let t = proc.start_time();
+            if t > 0 && e.desde.is_none_or(|d| t < d) {
+                e.desde = Some(t);
+            }
+        }
+        for e in &mut out {
+            e.procesos.sort_by_key(|x| x.pid);
+            e.encendido = !e.puertos.is_empty() || !e.procesos.is_empty();
+        }
+        out
     }
 }
 
@@ -121,7 +226,7 @@ pub fn puertos_en_escucha() -> HashSet<u16> {
 }
 
 /// Llama a una función de IP Helper que pide su búfer: primero el tamaño, luego los datos (alineados a u32).
-fn tabla(llamar: impl Fn(*mut u32, *mut u32) -> u32) -> Option<Vec<u32>> {
+pub(crate) fn tabla(llamar: impl Fn(*mut u32, *mut u32) -> u32) -> Option<Vec<u32>> {
     const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
     let mut bytes = 0u32;
     for _ in 0..3 {
@@ -158,7 +263,7 @@ mod tests {
         let nombre = exe.file_name().unwrap().to_string_lossy().into_owned();
         let p: Programa = toml::from_str(&format!("nombre = \"x\"\ncategoria = \"Texto\"\ncarpeta = 'C:\\'\n[estado]\nprocesos = [{{ exe = \"{nombre}\" }}]")).unwrap();
         let r = Raiz { raiz: "C:\\".into(), repo: "C:\\".into() };
-        let e = Sondeo::new().estado(&p, &r);
+        let e = Sondeo::new().estados(std::slice::from_ref(&p), &r).remove(0);
         assert!(e.encendido);
         assert!(e.procesos.iter().any(|x| x.pid == std::process::id()));
     }

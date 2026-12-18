@@ -2,8 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acciones;
+mod datos;
 mod gpu;
 mod ordenes;
+mod ventana;
 mod web;
 
 use std::sync::{Mutex, RwLock};
@@ -11,7 +13,7 @@ use std::sync::{Mutex, RwLock};
 use klab_core::{
     Programa, Raiz,
     entorno::{self, Comprobacion},
-    estado::{Estado, Sondeo},
+    estado::{Estado, Sistema, Sondeo},
     manifiesto,
 };
 use serde::Serialize;
@@ -30,11 +32,20 @@ const OCULTO: &str = "--oculto";
 
 pub struct App {
     pub raiz: Raiz,
+    pub datos: datos::Datos,
     programas: RwLock<Vec<Programa>>,
     errores: RwLock<Vec<String>>,
     sondeo: Mutex<Sondeo>,
     entorno: Mutex<Vec<Comprobacion>>,
-    ip_lan: Option<String>,
+    direcciones: Vec<Direccion>,
+}
+
+/// Una dirección por la que se puede entrar a la web de K-Lab.
+#[derive(Clone, Serialize)]
+struct Direccion {
+    /// Dónde: «Este PC», el nombre de la tarjeta de red o «Desde fuera».
+    nombre: String,
+    url: String,
 }
 
 /// Todo lo que enseña la interfaz, de una vez.
@@ -43,9 +54,10 @@ pub struct Foto {
     version: &'static str,
     raiz: String,
     repo: String,
-    /// La dirección de la web en la red de casa.
-    web_lan: Option<String>,
+    /// Por dónde se entra a la web: este PC, cada red y desde fuera (KobaNet).
+    direcciones: Vec<Direccion>,
     categorias: &'static [&'static str],
+    sistema: Sistema,
     programas: Vec<Ficha>,
     errores: Vec<String>,
     entorno: Vec<Comprobacion>,
@@ -63,6 +75,10 @@ struct Ficha {
     manifiesto: String,
     ahora: Estado,
     avisos: Vec<String>,
+    /// La forma de arrancar elegida (posición en `arrancar`).
+    elegido: usize,
+    /// Cambia cuando cambia su imagen; sin imagen, vacío.
+    imagen: Option<String>,
 }
 
 impl App {
@@ -78,28 +94,38 @@ impl App {
 
     pub fn foto(&self) -> Foto {
         let gpu = std::thread::spawn(gpu::estado);
+        let pref = self.datos.preferencias();
         let mut s = self.sondeo.lock().unwrap();
         s.refrescar();
-        let programas = self
-            .programas
-            .read()
-            .unwrap()
+        let lista = self.programas.read().unwrap();
+        let estados = s.estados(&lista, &self.raiz);
+        let programas = lista
             .iter()
-            .map(|p| Ficha {
+            .zip(estados)
+            .map(|(p, ahora)| Ficha {
                 programa: p.clone(),
                 ruta: p.carpeta(&self.raiz).display().to_string(),
                 manifiesto: format!("programas\\{}.toml", p.id),
-                ahora: s.estado(p, &self.raiz),
+                ahora,
                 avisos: p.avisos(&self.raiz),
+                elegido: pref.arrancar.get(&p.id).copied().filter(|i| *i < p.arrancar.len()).unwrap_or(0),
+                imagen: self.datos.marca_icono(p, &self.raiz),
             })
             .collect();
+        drop(lista);
+        let sistema = s.sistema();
         drop(s);
+        let mut direcciones = self.direcciones.clone();
+        if let Some(r) = pref.remota.filter(|r| !r.is_empty()) {
+            direcciones.push(Direccion { nombre: "Desde fuera".into(), url: r });
+        }
         Foto {
             version: env!("CARGO_PKG_VERSION"),
             raiz: self.raiz.raiz.display().to_string(),
             repo: self.raiz.repo.display().to_string(),
-            web_lan: self.ip_lan.as_ref().map(|ip| format!("http://{ip}:{}", web::puerto())),
+            direcciones,
             categorias: klab_core::CATEGORIAS,
+            sistema,
             programas,
             errores: self.errores.read().unwrap().clone(),
             entorno: self.entorno.lock().unwrap().clone(),
@@ -109,18 +135,21 @@ impl App {
 
     pub fn revisar_entorno(&self, arreglar: bool, con_admin: bool) -> Vec<Comprobacion> {
         let r = entorno::revisar(&self.raiz, arreglar, con_admin).unwrap_or_else(|e| {
-            vec![Comprobacion { grupo: "Entorno", que: "entorno.json".into(), resultado: entorno::Resultado::Mal, detalle: format!("{e:#}"), motivo: String::new() }]
+            vec![Comprobacion { seccion: "", indice: 0, temporal: false, grupo: "Entorno", que: "entorno.json".into(), resultado: entorno::Resultado::Mal, detalle: format!("{e:#}"), motivo: String::new() }]
         });
         *self.entorno.lock().unwrap() = r.clone();
         r
     }
 }
 
-/// La IP de este PC en la red de casa: la de la salida hacia fuera (no se envía nada).
-fn ip_lan() -> Option<String> {
-    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    s.connect("192.168.1.1:80").ok()?;
-    Some(s.local_addr().ok()?.ip().to_string())
+/// Las direcciones de la web: este PC y cada tarjeta de red (las privadas primero; sin las virtuales de Hyper-V).
+fn direcciones() -> Vec<Direccion> {
+    let puerto = web::puerto();
+    let mut redes: Vec<_> = klab_core::red::direcciones().into_iter().filter(|(nombre, _)| !nombre.starts_with("vEthernet")).collect();
+    redes.sort_by_key(|(_, ip)| (!ip.is_private(), ip.octets()[0] != 192));
+    let mut v = vec![Direccion { nombre: "Este PC".into(), url: format!("http://localhost:{puerto}") }];
+    v.extend(redes.into_iter().map(|(nombre, ip)| Direccion { nombre, url: format!("http://{ip}:{puerto}") }));
+    v
 }
 
 /// La misma puerta para todo lo de la ventana: ver `ordenes.rs`.
@@ -148,9 +177,18 @@ fn mostrar(app: &AppHandle) {
         .additional_browser_args(BROWSER_ARGS)
         .background_color(tauri::window::Color(13, 15, 20, 255))
         .center()
+        .visible(false)
         .build();
-    if let Err(e) = w {
-        eprintln!("no se pudo abrir la ventana: {e}");
+    match w {
+        Ok(w) => {
+            // Se coloca antes de enseñarla, para que no salte de sitio.
+            if let Err(e) = ventana::restaurar(app, &w) {
+                eprintln!("no se pudo dejar la ventana como estaba: {e:#}");
+            }
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        Err(e) => eprintln!("no se pudo abrir la ventana: {e}"),
     }
 }
 
@@ -167,7 +205,15 @@ fn main() {
     builder
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![OCULTO])))
         .setup(move |app| {
-            let st = App { raiz, programas: Default::default(), errores: Default::default(), sondeo: Mutex::new(Sondeo::new()), entorno: Default::default(), ip_lan: ip_lan() };
+            let st = App {
+                datos: datos::Datos::new(&raiz),
+                raiz,
+                programas: Default::default(),
+                errores: Default::default(),
+                sondeo: Mutex::new(Sondeo::new()),
+                entorno: Default::default(),
+                direcciones: direcciones(),
+            };
             st.cargar();
             app.manage(st);
             // Al arrancar se revisa el entorno y se rehace lo que falte (una copia de pruebas solo lo mira).
@@ -179,6 +225,16 @@ fn main() {
                 }
             });
             tauri::async_runtime::spawn(web::servir(app.handle().clone()));
+            // El tamaño y el sitio de la ventana, cada pocos segundos.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    if let Err(e) = ventana::recordar(&handle) {
+                        eprintln!("no se pudo guardar la ventana: {e:#}");
+                    }
+                }
+            });
             if copia_de_pruebas() {
                 mostrar(app.handle());
                 return Ok(());
@@ -220,6 +276,7 @@ fn main() {
                 && !copia_de_pruebas()
             {
                 api.prevent_close();
+                let _ = ventana::recordar(w.app_handle());
                 let _ = w.hide();
             }
         })

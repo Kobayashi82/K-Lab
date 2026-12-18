@@ -1,232 +1,279 @@
 import { Cpu, Fan, Gauge, MemoryStick, Pause, Play, Thermometer, Zap } from "lucide-react";
 import * as api from "../api";
-import type { Evento, Gpu } from "../api";
-import { Barra, Boton, Menu, OpcionMenu, Panel, Vacio } from "../componentes/comunes";
+import type { Ficha, Gpu } from "../api";
+import Actividad from "../componentes/Actividad";
+import { Avatar, Barra, Boton, Menu, OpcionMenu, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { duracion, hora, memoria, porcentaje } from "../formato";
+import { ir } from "../ruta";
 
-const EVENTOS: Record<string, string> = {
-  juego: "Juego abierto",
-  fin_juego: "Juego cerrado",
-  pausa: "Pausa",
-  fin_pausa: "Fin de la pausa",
-  concedido: "Turno concedido",
-  soltado: "Turno soltado",
-  caducado: "Turno caducado",
-  cancelado: "Turno cancelado",
-  descarga: "Descargado",
-  pedido: "Turno pedido",
-  pide: "Pide turno",
-  concede: "Turno concedido",
-  terminado: "Turno terminado",
-  espera: "Espera turno",
-  avisa: "Pide que suelten la gráfica",
-  suelta: "Suelta la gráfica",
-  renueva: "Renueva el turno",
-  caduca: "Turno caducado",
-  cancela: "Turno cancelado",
-  carga: "Carga un modelo",
-  aviso: "Avisa para que suelte",
-  avisando: "Avisando para que suelte",
-  cancelando: "Cancelando el turno",
-  denegado: "Turno denegado",
-  arranque: "GPU Swap arranca",
-  aviso_fallido: "No se pudo avisar",
-  reanuda: "Reanudado",
-};
+const COLORES = ["#8b7cf6", "#ec6fa8", "#f59e5b", "#38bdf8", "#34d399", "#facc15", "#a78bfa", "#fb7185", "#22d3ee", "#f97316"];
+const RESTO = "#3a4152";
 
-export function textoEvento(e: Evento): string {
-  const base = EVENTOS[e.evento] ?? e.evento.replace(/_/g, " ");
-  const quien = [e.cliente, e.recurso].filter(Boolean).join(" · ");
-  return [base, quien, e.motivo].filter(Boolean).join(" — ");
+/** Un color fijo para cada programa, el mismo en todas las barras. */
+function colorDe(id: string): string {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORES[h % COLORES.length];
 }
 
-const COLORES = ["#8b7cf6", "#ec6fa8", "#f59e5b", "#38bdf8", "#34d399", "#facc15", "#a78bfa", "#fb7185"];
+/** Una barra repartida por programa, con su leyenda. Lo que no es de ningún programa de K-Lab va en gris. */
+function Reparto({ usada, total, programas, valor, unidad, resto }: { usada: number; total: number; programas: Ficha[]; valor: (p: Ficha) => number; unidad: string; resto: string }) {
+  const con = programas.filter((p) => valor(p) > 0).sort((a, b) => valor(b) - valor(a));
+  const suma = con.reduce((s, p) => s + valor(p), 0);
+  const otros = Math.max(0, usada - suma);
+  return (
+    <div className="reparto">
+      <div className="reparto-cifras">
+        <strong>{memoria(usada)}</strong>
+        <span>
+          de {memoria(total)} de {unidad} · {porcentaje((usada / Math.max(1, total)) * 100)}
+        </span>
+      </div>
+      <Barra valor={usada} total={total} alto={14} partes={[...con.map((p) => ({ valor: valor(p), color: colorDe(p.id), titulo: `${p.nombre}: ${memoria(valor(p))}` })), { valor: otros, color: RESTO, titulo: `${resto}: ${memoria(otros)}` }]} />
+      <div className="leyenda">
+        {con.map((p) => (
+          <button key={p.id} type="button" onClick={() => ir({ pagina: "grafica" }, p.id)}>
+            <i style={{ background: colorDe(p.id) }} /> {p.nombre} <b>{memoria(valor(p))}</b>
+          </button>
+        ))}
+        <span>
+          <i style={{ background: RESTO }} /> {resto} <b>{memoria(otros)}</b>
+        </span>
+        <span className="leyenda-libre">
+          libre <b>{memoria(Math.max(0, total - usada))}</b>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function BotonPausa({ gpu }: { gpu: Gpu }) {
+  const { hacer } = useKLab();
+  if (gpu.bloqueo)
+    return (
+      <Boton icono={Play} tipo="primario" pequeno onClick={() => hacer("No se pudo reanudar", () => api.gpuPausa(false), "Turnos reanudados")}>
+        Reanudar
+      </Boton>
+    );
+  return (
+    <Menu
+      derecha
+      boton={(abrir) => (
+        <Boton icono={Pause} pequeno onClick={abrir}>
+          Pausar turnos
+        </Boton>
+      )}
+    >
+      {(cerrar) =>
+        [15, 30, 60, 0].map((min) => (
+          <OpcionMenu
+            key={min}
+            icono={Pause}
+            onClick={() => {
+              cerrar();
+              hacer("No se pudo pausar", () => api.gpuPausa(true, min || undefined), "Turnos en pausa");
+            }}
+          >
+            {min ? `${min} minutos` : "Hasta reanudar"}
+          </OpcionMenu>
+        ))
+      }
+    </Menu>
+  );
+}
 
 export default function Grafica() {
-  const { foto, hacer } = useKLab();
-  const gpu: Gpu | null | undefined = foto?.gpu;
+  const { foto } = useKLab();
   if (!foto) return null;
-  if (!gpu)
-    return (
-      <div className="pagina">
-        <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Arráncalo desde Mis Proyectos. Sin él no hay turnos ni medidas de la gráfica." />
-      </div>
-    );
-  const m = gpu.medidor;
+  const gpu = foto.gpu;
+  const m = gpu?.medidor;
   const g = m?.gpu;
-  const grupos = (m?.grupos ?? []).filter((x) => x.vram > 0 || x.ram > 200).sort((a, b) => b.vram - a.vram || b.ram - a.ram);
-  const conVram = grupos.filter((x) => x.vram > 0);
-  const turnos = [...gpu.activos, ...gpu.avisando, ...gpu.cola];
-  const pausado = gpu.bloqueo;
+  const sis = foto.sistema;
+  const marcha = foto.programas.filter((p) => p.ahora.encendido);
+  const nombres = new Set(foto.programas.map((p) => p.nombre.toLowerCase()));
+  const ajenos = (m?.grupos ?? []).filter((x) => !nombres.has(x.nombre.toLowerCase()) && (x.vram >= 50 || x.ram >= 500)).sort((a, b) => b.vram - a.vram || b.ram - a.ram);
+  const turnos = gpu ? [...gpu.activos, ...gpu.avisando, ...gpu.cola] : [];
+  const usoOrden = [...marcha].sort((a, b) => b.ahora.vram_mb - a.ahora.vram_mb || b.ahora.memoria_mb - a.ahora.memoria_mb);
 
   return (
     <div className="pagina">
       <div className="columnas">
-        <Panel
-          titulo={g?.nombre ?? "Gráfica"}
-          className="ancho"
-          accion={
-            pausado ? (
-              <Boton icono={Play} tipo="primario" pequeno onClick={() => hacer("No se pudo reanudar", () => api.gpuPausa(false), "Turnos reanudados")}>
-                Reanudar
-              </Boton>
-            ) : (
-              <Menu
-                derecha
-                boton={(abrir) => (
-                  <Boton icono={Pause} pequeno onClick={abrir}>
-                    Pausar turnos
-                  </Boton>
-                )}
-              >
-                {(cerrar) =>
-                  [15, 30, 60, 0].map((min) => (
-                    <OpcionMenu
-                      key={min}
-                      icono={Pause}
-                      onClick={() => {
-                        cerrar();
-                        hacer("No se pudo pausar", () => api.gpuPausa(true, min || undefined), "Turnos en pausa");
-                      }}
-                    >
-                      {min ? `${min} minutos` : "Hasta reanudar"}
-                    </OpcionMenu>
-                  ))
-                }
-              </Menu>
-            )
-          }
-        >
-          {pausado && (
+        <Panel titulo={g ? `Gráfica · ${g.nombre}` : "Gráfica"} className="ancho" accion={gpu && <BotonPausa gpu={gpu} />}>
+          {gpu?.bloqueo && (
             <div className="banda-aviso">
-              <Pause size={15} /> En pausa ({pausado}){gpu.juego_exe ? ` por ${gpu.juego_exe}` : ""}
+              <Pause size={15} /> Turnos en pausa ({gpu.bloqueo}){gpu.juego_exe ? ` por ${gpu.juego_exe}` : ""}
               {gpu.pausa_hasta ? ` hasta las ${hora(gpu.pausa_hasta)}` : ""}: nadie puede cargar en la gráfica.
             </div>
           )}
           {g ? (
             <>
-              <div className="vram-grande">
-                <div className="vram-cifras">
-                  <strong>{memoria(g.usada)}</strong>
-                  <span>de {memoria(g.total)} de VRAM</span>
-                </div>
-                <Barra
-                  valor={g.usada}
-                  total={g.total}
-                  alto={14}
-                  partes={[
-                    ...conVram.map((x, i) => ({ valor: x.vram, color: COLORES[i % COLORES.length], titulo: `${x.nombre}: ${memoria(x.vram)}` })),
-                    { valor: Math.max(0, g.usada - conVram.reduce((s, x) => s + x.vram, 0)), color: "#3a4152", titulo: "Otros" },
-                  ]}
-                />
-                <div className="leyenda">
-                  {conVram.map((x, i) => (
-                    <span key={x.id}>
-                      <i style={{ background: COLORES[i % COLORES.length] }} /> {x.nombre} <b>{memoria(x.vram)}</b>
-                    </span>
-                  ))}
-                </div>
-              </div>
+              <Reparto usada={g.usada} total={g.total} programas={marcha} valor={(p) => p.ahora.vram_mb} unidad="VRAM" resto="Windows y otras apps" />
               <div className="sensores">
-                <div><Gauge size={15} /> <span>Uso</span> <strong>{g.uso} %</strong></div>
-                <div><Thermometer size={15} /> <span>Temperatura</span> <strong>{g.temp} °C</strong></div>
-                <div><Zap size={15} /> <span>Consumo</span> <strong>{Math.round(g.w)} / {Math.round(g.w_max)} W</strong></div>
-                <div><Cpu size={15} /> <span>Reloj</span> <strong>{g.reloj} MHz</strong></div>
-                <div><Fan size={15} /> <span>Ventilador</span> <strong>{g.ventilador} %</strong></div>
-                <div><MemoryStick size={15} /> <span>Compartida</span> <strong>{memoria(g.compartida)}</strong></div>
+                <div>
+                  <Gauge size={15} /> <span>Uso</span> <strong>{g.uso} %</strong>
+                </div>
+                <div>
+                  <Thermometer size={15} /> <span>Temperatura</span> <strong>{g.temp} °C</strong>
+                </div>
+                <div>
+                  <Zap size={15} /> <span>Consumo</span>{" "}
+                  <strong>
+                    {Math.round(g.w)} / {Math.round(g.w_max)} W
+                  </strong>
+                </div>
+                <div>
+                  <Cpu size={15} /> <span>Reloj</span> <strong>{g.reloj} MHz</strong>
+                </div>
+                <div>
+                  <Fan size={15} /> <span>Ventilador</span> <strong>{g.ventilador} %</strong>
+                </div>
+                <div>
+                  <MemoryStick size={15} /> <span>Memoria compartida</span> <strong>{memoria(g.compartida)}</strong>
+                </div>
               </div>
             </>
           ) : (
-            <p className="tenue">Sin medidas todavía.</p>
+            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde Mis Proyectos." />
           )}
         </Panel>
 
-        <Panel titulo="Turnos">
-          <div className="dato-linea">
-            <span>Presupuesto</span>
-            <strong>{memoria(gpu.presupuesto_mib)}</strong>
-          </div>
-          <div className="dato-linea">
-            <span>En uso por turnos</span>
-            <strong>{memoria(gpu.en_uso_mib)}</strong>
-          </div>
-          <div className="dato-linea">
-            <span>Ajena (Windows y otros)</span>
-            <strong>{memoria(gpu.ajena_mib)}</strong>
-          </div>
-          {turnos.length ? (
-            <div className="turnos">
-              {turnos.map((t) => (
-                <div key={t.id} className="turno">
-                  <span className={`chip ${t.estado === "esperando" ? "chip-ambar" : "chip-verde"}`}>{t.estado}{t.posicion ? ` ${t.posicion}` : ""}</span>
-                  <strong>{t.cliente}</strong>
-                  <span className="tenue">{t.necesita.join(", ")}</span>
-                  {t.lleva != null && <span className="tenue">{duracion(t.lleva)}</span>}
-                </div>
-              ))}
+        <Panel titulo={`Memoria del sistema${sis.cpu_nombre ? ` · ${sis.cpu_nombre}` : ""}`} className="ancho">
+          <Reparto usada={sis.ram_usada_mb} total={sis.ram_total_mb} programas={marcha} valor={(p) => p.ahora.memoria_mb} unidad="RAM" resto="Windows y otras apps" />
+          <div className="sensores tres">
+            <div>
+              <Cpu size={15} /> <span>CPU</span> <strong>{porcentaje(sis.cpu)}</strong>
             </div>
-          ) : (
-            <p className="tenue">Nadie tiene turno ni espera.</p>
-          )}
+            <div>
+              <MemoryStick size={15} /> <span>Archivo de paginación</span>{" "}
+              <strong>
+                {memoria(sis.swap_usada_mb)} / {memoria(sis.swap_total_mb)}
+              </strong>
+            </div>
+            <div>
+              <Gauge size={15} /> <span>Hilos</span> <strong>{sis.nucleos}</strong>
+            </div>
+          </div>
         </Panel>
 
-        <Panel titulo="Cargado en la gráfica">
-          {gpu.cargados.length ? (
-            <table className="mini-tabla">
+        <Panel titulo="Uso por programa" className="ancho">
+          {usoOrden.length === 0 ? (
+            <Vacio icono={Gauge} titulo="Nada en marcha" />
+          ) : (
+            <table className="tabla-uso">
+              <thead>
+                <tr>
+                  <th>Programa</th>
+                  <th className="num">CPU</th>
+                  <th className="num">RAM</th>
+                  <th className="num">GPU</th>
+                  <th className="num">VRAM</th>
+                  <th className="barra-col">de la VRAM total</th>
+                </tr>
+              </thead>
               <tbody>
-                {gpu.cargados.map((c) => (
-                  <tr key={c.recurso + (c.cliente ?? "")}>
-                    <td><code>{c.recurso}</code></td>
-                    <td className="tenue">{c.cliente ?? "compartido"}</td>
-                    <td className="num">{memoria(c.mib)}</td>
-                    <td className="num tenue">sin usar {duracion(c.sin_usar_s)}</td>
+                {usoOrden.map((p) => (
+                  <tr key={p.id} className="pulsable" onClick={() => ir({ pagina: "grafica" }, p.id)}>
+                    <td>
+                      <span className="celda-programa">
+                        <Avatar p={p} /> {p.nombre}
+                      </span>
+                    </td>
+                    <td className="num">{porcentaje(p.ahora.cpu, 1)}</td>
+                    <td className="num">{memoria(p.ahora.memoria_mb)}</td>
+                    <td className="num">{p.ahora.vram_mb ? porcentaje(p.ahora.gpu) : "—"}</td>
+                    <td className="num">{p.ahora.vram_mb ? memoria(p.ahora.vram_mb) : "—"}</td>
+                    <td className="barra-col">{g && p.ahora.vram_mb > 0 && <Barra valor={p.ahora.vram_mb} total={g.total} alto={5} color={colorDe(p.id)} />}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          ) : (
-            <p className="tenue">Ningún modelo cargado.</p>
+          )}
+          {ajenos.length > 0 && (
+            <>
+              <h4 className="subtitulo-panel">Fuera de K-Lab (según GPU Swap)</h4>
+              <table className="tabla-uso ajenos">
+                <tbody>
+                  {ajenos.map((x) => (
+                    <tr key={x.id}>
+                      <td>{x.nombre}</td>
+                      <td className="num">{porcentaje(x.cpu, 1)}</td>
+                      <td className="num">{memoria(x.ram)}</td>
+                      <td className="num">{x.gpu ? porcentaje(x.gpu, 1) : "—"}</td>
+                      <td className="num">{x.vram ? memoria(x.vram) : "—"}</td>
+                      <td className="barra-col">{g && x.vram > 0 && <Barra valor={x.vram} total={g.total} alto={5} color={RESTO} />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
         </Panel>
 
-        <Panel titulo="Uso por programa" className="ancho">
-          <table className="tabla-uso">
-            <thead>
-              <tr>
-                <th>Programa</th>
-                <th className="num">VRAM</th>
-                <th className="barra-col" />
-                <th className="num">RAM</th>
-                <th className="num">CPU</th>
-              </tr>
-            </thead>
-            <tbody>
-              {grupos.map((x) => (
-                <tr key={x.id}>
-                  <td>
-                    {x.nombre} {x.recurso && <code className="tenue">{x.recurso}</code>}
-                  </td>
-                  <td className="num">{x.vram ? memoria(x.vram) : "—"}</td>
-                  <td className="barra-col">{g && x.vram > 0 && <Barra valor={x.vram} total={g.total} alto={5} />}</td>
-                  <td className="num">{memoria(x.ram)}</td>
-                  <td className="num">{porcentaje(x.cpu, 1)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
+        {gpu && (
+          <>
+            <Panel titulo="Turnos">
+              <div className="dato-linea">
+                <span>Presupuesto para turnos</span>
+                <strong>{memoria(gpu.presupuesto_mib)}</strong>
+              </div>
+              <div className="dato-linea">
+                <span>En uso por turnos</span>
+                <strong>{memoria(gpu.en_uso_mib)}</strong>
+              </div>
+              <div className="dato-linea">
+                <span>Fuera de los turnos (Windows y otros)</span>
+                <strong>{memoria(gpu.ajena_mib)}</strong>
+              </div>
+              {turnos.length ? (
+                <div className="turnos">
+                  {turnos.map((t) => (
+                    <div key={t.id} className="turno">
+                      <span className={`chip ${t.estado === "esperando" ? "chip-ambar" : "chip-verde"}`}>
+                        {t.estado}
+                        {t.posicion ? ` ${t.posicion}` : ""}
+                      </span>
+                      <strong>{t.cliente}</strong>
+                      {t.necesita.map((r) => (
+                        <code key={r} className="etiqueta">
+                          {r}
+                        </code>
+                      ))}
+                      {t.lleva != null && <span className="tenue">{duracion(t.lleva)}</span>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="tenue">Nadie tiene turno ni espera.</p>
+              )}
+            </Panel>
 
-        <Panel titulo="Historial" className="ancho">
-          <ul className="actividad">
-            {gpu.historial.map((ev, i) => (
-              <li key={i}>
-                <span className="tenue">{hora(ev.t)}</span>
-                <span>{textoEvento(ev)}</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+            <Panel titulo="Cargado en la gráfica">
+              {gpu.cargados.length ? (
+                <table className="mini-tabla">
+                  <tbody>
+                    {gpu.cargados.map((c) => (
+                      <tr key={c.recurso + (c.cliente ?? "")}>
+                        <td>
+                          <code className="etiqueta">{c.recurso}</code>
+                        </td>
+                        <td className="tenue">{c.cliente ?? "compartido"}</td>
+                        <td className="num">{memoria(c.mib)}</td>
+                        <td className="num tenue">sin usar {duracion(c.sin_usar_s)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="tenue">Ningún modelo cargado por turnos.</p>
+              )}
+            </Panel>
+
+            <Panel titulo="Historial" className="ancho">
+              {gpu.historial.length ? <Actividad historial={gpu.historial} columnas /> : <p className="tenue">Sin actividad.</p>}
+            </Panel>
+          </>
+        )}
       </div>
     </div>
   );

@@ -219,7 +219,7 @@ traslada» y apuntando en `entorno.json` lo que se cree:
 
 - ComfyUI a `Imagen` y sus modelos a `Modelos\Imagen\ComfyUI` (junction desde `ComfyUI\models`). **Hecho
   (2026-12-18).**
-- Unlimited SVG a `Imagen`.
+- Unlimited SVG a `Imagen` y su modelo a `Modelos\Imagen\Unlimited SVG`. **Hecho (2026-12-18).**
 - `Pruebas` a `Zona de pruebas`.
 - Revisar con el usuario los restos de `ProjectAI` que no sean programas.
 

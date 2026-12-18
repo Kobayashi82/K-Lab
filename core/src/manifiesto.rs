@@ -30,9 +30,6 @@ pub struct Programa {
     /// Su web, si tiene (en este PC: `http://127.0.0.1:<puerto>`).
     #[serde(default)]
     pub web: Option<String>,
-    /// Su web desde fuera de casa (por KobaNet), si la tiene.
-    #[serde(default)]
-    pub web_remota: Option<String>,
     /// Su imagen: un `.png`, `.jpg`, `.svg` o `.ico`, relativo a su carpeta. Si no se dice, se usa el icono de su
     /// carpeta (`desktop.ini`); la que se elige en K-Lab manda sobre las dos.
     #[serde(default)]

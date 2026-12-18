@@ -246,11 +246,6 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
                 })}
                 {p.web && <code className="tenue">{web ?? p.web}</code>}
               </div>
-              {p.web_remota && (
-                <p className="nota-ficha">
-                  Desde fuera de casa: <code>{p.web_remota}</code>
-                </p>
-              )}
             </section>
           )}
 

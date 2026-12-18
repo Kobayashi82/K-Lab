@@ -1905,6 +1905,8 @@ dependencies = [
  "anyhow",
  "axum",
  "base64 0.22.1",
+ "hyper",
+ "hyper-util",
  "klab-core",
  "serde",
  "serde_json",

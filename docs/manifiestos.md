@@ -12,7 +12,6 @@ propio = false                           # true para los proyectos del usuario
 descripcion = "Música con ACE-Step 1.5 (Gradio)."
 carpeta = '{raiz}\Audio\ACE Step'        # obligatorio. {raiz} = E:\K-Lab; también vale %VARIABLE%
 web = "http://127.0.0.1:7860"            # si tiene web
-web_remota = "https://acestep.ejemplo.net"  # su web desde fuera de casa (KobaNet), si la tiene
 icono = "Icon.ico"                       # su imagen (png, jpg, webp, svg, gif o ico), relativa a la carpeta
 gpu = ["acestep"]                        # sus recursos en GPU Swap
 notas = ["Para quien lo lea; K-Lab no las usa."]
@@ -76,3 +75,12 @@ del manifiesto (`icono`), y esta sobre el icono de la carpeta (`desktop.ini`). S
   Administrador de tareas) y desde cuándo está en marcha (el proceso más antiguo).
 
 Un proceso que corre como administrador puede no dejar leer su línea de órdenes: en ese caso, mejor un puerto.
+
+## Su web desde fuera de casa
+
+No se escribe en el manifiesto. Desde fuera, K-Lab abre la web de cada programa en `<id>.<dirección de K-Lab>`
+(`comfyui.lab.<dominio>`) y él mismo la pasa al puerto local del programa (`app/src/pasarela.rs`), con WebSockets.
+Así esas webs quedan protegidas igual que K-Lab: con Authelia si su tarjeta de KobaNet lo tiene, y sin nada si no.
+En KobaNet, la tarjeta de K-Lab tiene «Subdominios propios» (`*.lab`, certificados al vuelo) y el DNS tiene `*.lab`.
+Solo pasa lo que tiene web en `127.0.0.1` o `localhost` en su manifiesto.
+

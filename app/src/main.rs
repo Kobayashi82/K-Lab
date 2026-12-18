@@ -5,6 +5,7 @@ mod acciones;
 mod datos;
 mod gpu;
 mod ordenes;
+mod pasarela;
 mod ventana;
 mod web;
 

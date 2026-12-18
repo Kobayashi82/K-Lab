@@ -67,7 +67,13 @@ pub fn escuchar() -> Option<std::net::TcpListener> {
 }
 
 pub async fn servir(app: AppHandle, l: std::net::TcpListener) {
-    let router = Router::new().route("/api/foto", get(foto).post(foto)).route("/api/{orden}", post(orden)).fallback(archivo).with_state(app);
+    // Delante: lo que va a `<programa>.<esta dirección>` es la web de ese programa (pasarela.rs).
+    let router = Router::new()
+        .route("/api/foto", get(foto).post(foto))
+        .route("/api/{orden}", post(orden))
+        .fallback(archivo)
+        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::pasarela::por_host))
+        .with_state(app);
     let res = match tokio::net::TcpListener::from_std(l) {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),

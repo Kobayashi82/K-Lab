@@ -25,7 +25,6 @@ export interface Ficha {
   ruta: string;
   manifiesto: string;
   web: string | null;
-  web_remota: string | null;
   icono: string | null;
   carpetas: Carpeta[];
   gpu: string[];
@@ -129,11 +128,15 @@ export const desdeFuera = !enVentana && !/^(localhost|127\.0\.0\.1|\d+\.\d+\.\d+
 
 /**
  * La web de un programa vista desde donde se está. En el PC, la suya. Desde la red, con la IP por la que se ha entrado
- * («127.0.0.1» sería el otro equipo). Desde fuera, su dirección de KobaNet si la tiene; si no, no se llega.
+ * («127.0.0.1» sería el otro equipo). Desde fuera, a través de K-Lab: `<programa>.<la dirección de K-Lab>`
+ * (`comfyui.lab.dominio`), protegida igual que K-Lab (app/src/pasarela.rs).
  */
-export function urlWeb(p: Pick<Ficha, "web" | "web_remota">): string | null {
+export function urlWeb(p: Pick<Ficha, "id" | "web">): string | null {
   if (!p.web) return null;
   if (enVentana) return p.web;
-  if (desdeFuera) return p.web_remota;
+  if (desdeFuera) {
+    const local = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(\/.*)?$/.exec(p.web);
+    return local ? `${location.protocol}//${p.id}.${location.host}${local[1] ?? "/"}` : null;
+  }
   return p.web.replace(/\/\/(127\.0\.0\.1|localhost)(?=[:/]|$)/, `//${location.hostname}`);
 }

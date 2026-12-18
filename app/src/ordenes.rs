@@ -57,6 +57,11 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
     let app = handle.state::<App>();
     match orden {
         "foto" => serde_json::to_value(app.foto()).map_err(|e| e.to_string()),
+        // Lo medido en la última hora, después de `desde` (segundos Unix; sin él, todo).
+        "historia" => {
+            let desde = a.get("desde").and_then(Value::as_f64).unwrap_or(0.0);
+            serde_json::to_value(app.historia.desde(desde)).map_err(|e| e.to_string())
+        }
         "accion" => {
             let Accion { id, que, indice } = args(a)?;
             let p = app.programa(&id).ok_or("no existe ese programa")?;

@@ -44,6 +44,8 @@ export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
 export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
 export interface Sistema { cpu_nombre: string; nucleos: number; cpu: number; ram_usada_mb: number; ram_total_mb: number; swap_usada_mb: number; swap_total_mb: number; vram_procesos_mb: number }
 export interface Direccion { nombre: string; url: string }
+/** Un punto de lo medido (app/src/historia.rs): MB, %, °C y W; `p` = cada programa, [VRAM, RAM]. */
+export interface Punto { t: number; vram: number; ram: number; cpu: number; uso: number; temp: number; w: number; p: Record<string, [number, number]> }
 
 // GPU Swap (lo que da su /estado; solo lo que se usa)
 export interface Turno { id: string; cliente: string; necesita: string[]; prioridad: string; estado: string; lleva?: number; posicion?: number; motivo?: string }
@@ -120,6 +122,7 @@ export const entornoLeer = () => orden<Record<string, unknown>>("entorno_leer");
 export const entornoGuardar = (seccion: string, indice: number | null, entrada: Record<string, unknown> | null) =>
   orden<Comprobacion[]>("entorno_guardar", { seccion, ...(indice === null ? {} : { indice }), ...(entrada ? { entrada } : {}) });
 export const recargar = () => orden("recargar");
+export const historia = (desde: number) => orden<Punto[]>("historia", { desde });
 export const autostart = (poner?: boolean) => orden<boolean>("autostart", poner === undefined ? {} : { poner });
 export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa", minutos ? { poner, minutos } : { poner });
 

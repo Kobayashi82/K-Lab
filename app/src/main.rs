@@ -5,6 +5,7 @@ mod acciones;
 mod casa;
 mod datos;
 mod gpu;
+mod historia;
 mod ordenes;
 mod pasarela;
 mod ventana;
@@ -39,6 +40,8 @@ pub struct App {
     errores: RwLock<Vec<String>>,
     sondeo: Mutex<Sondeo>,
     entorno: Mutex<Vec<Comprobacion>>,
+    /// Lo medido en la última hora (las gráficas de Rendimiento).
+    pub historia: historia::Historia,
     direcciones: Vec<Direccion>,
 }
 
@@ -134,7 +137,7 @@ impl App {
         if let Some(r) = pref.remota.filter(|r| !r.is_empty()) {
             direcciones.push(Direccion { nombre: "Desde fuera".into(), url: r });
         }
-        Foto {
+        let f = Foto {
             version: env!("CARGO_PKG_VERSION"),
             raiz: self.raiz.raiz.display().to_string(),
             repo: self.raiz.repo.display().to_string(),
@@ -146,7 +149,9 @@ impl App {
             errores: self.errores.read().unwrap().clone(),
             entorno: self.entorno.lock().unwrap().clone(),
             gpu: gpu.join().ok().flatten(),
-        }
+        };
+        self.historia.apuntar(&f);
+        f
     }
 
     pub fn revisar_entorno(&self, arreglar: bool, con_admin: bool) -> Vec<Comprobacion> {
@@ -241,10 +246,12 @@ fn main() {
                 errores: Default::default(),
                 sondeo: Mutex::new(Sondeo::new()),
                 entorno: Default::default(),
+                historia: Default::default(),
                 direcciones: direcciones(),
             };
             st.cargar();
             app.manage(st);
+            historia::vigilar(app.handle().clone());
             // Al arrancar se revisa el entorno y se rehace lo que falte (una copia de pruebas solo lo mira).
             let handle = app.handle().clone();
             std::thread::spawn(move || {

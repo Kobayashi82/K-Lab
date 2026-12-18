@@ -591,3 +591,32 @@ button.pestana-arriba { padding-right: 12px; }
   .tabla-procesos th:nth-child(5), .tabla-procesos td:nth-child(5) { display: none; }
   .ficha-barra { padding-left: 20px; }
 }
+
+/* ---------- Rendimiento: historia (áreas apiladas y líneas pequeñas) ---------- */
+.historia { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.historia-cabeza { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.segmentos { display: inline-flex; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+.segmentos button { height: 26px; padding: 0 10px; border: none; background: none; color: var(--tenue); font-size: 12px; cursor: pointer; }
+.segmentos button + button { border-left: 1px solid var(--borde); }
+.segmentos button:hover { color: var(--texto); }
+.segmentos button.activo { background: var(--superficie-3); color: var(--texto); }
+.historia-cuerpo { display: grid; grid-template-columns: 52px 1fr; gap: 8px; }
+.historia-eje-y { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: 11px; color: var(--tenue); font-variant-numeric: tabular-nums; padding: 0 0 2px; }
+.historia-lienzo { position: relative; height: 190px; border-radius: 6px; background: var(--superficie-2); overflow: visible; cursor: crosshair; }
+.historia-lienzo svg { display: block; width: 100%; height: 100%; border-radius: 6px; }
+.historia-rejilla { stroke: var(--borde); stroke-width: 1; }
+.historia-techo { stroke: var(--tenue); stroke-width: 1; stroke-dasharray: 4 4; }
+.historia-vacia { position: absolute; inset: 0; display: grid; place-items: center; color: var(--tenue); font-size: 12.5px; }
+.historia-cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--texto-2); pointer-events: none; }
+.historia-tip {
+  position: absolute; top: 8px; margin-left: 10px; z-index: 5; display: flex; flex-direction: column; gap: 3px; min-width: 170px; padding: 8px 10px;
+  border-radius: 8px; background: #262c3a; border: 1px solid var(--borde-fuerte); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); font-size: 12px; pointer-events: none; white-space: nowrap;
+}
+.historia-tip.izquierda { transform: translateX(-100%); margin-left: -10px; }
+.historia-tip b { font-weight: 600; margin-bottom: 2px; }
+.historia-tip span { display: flex; align-items: center; gap: 6px; color: var(--texto-2); }
+.historia-tip i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.historia-tip em { margin-left: auto; padding-left: 12px; font-style: normal; color: var(--texto); font-variant-numeric: tabular-nums; }
+.historia-eje-x { display: flex; justify-content: space-between; padding-left: 60px; font-size: 11px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.mini-linea { display: block; width: 100%; height: 24px; margin-top: 6px; }
+.mini-linea polyline { stroke: var(--acento); stroke-width: 1.5; stroke-linejoin: round; }

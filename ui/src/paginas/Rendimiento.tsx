@@ -2,6 +2,7 @@ import { Cpu, Fan, Gauge, MemoryStick, Pause, Play, Thermometer, Zap } from "luc
 import * as api from "../api";
 import type { Ficha, Gpu } from "../api";
 import Actividad from "../componentes/Actividad";
+import { GraficaApilada, MiniLinea, useHistoria } from "../componentes/Historia";
 import { Avatar, Barra, Boton, Menu, OpcionMenu, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { duracion, hora, memoria, porcentaje } from "../formato";
@@ -85,7 +86,9 @@ function BotonPausa({ gpu }: { gpu: Gpu }) {
 
 export default function Rendimiento() {
   const { foto } = useKLab();
+  const historia = useHistoria();
   if (!foto) return null;
+  const series = foto.programas.map((p) => ({ id: p.id, nombre: p.nombre, color: colorDe(p.id) }));
   const gpu = foto.gpu;
   const m = gpu?.medidor;
   const g = m?.gpu;
@@ -109,18 +112,22 @@ export default function Rendimiento() {
           {g ? (
             <>
               <Reparto usada={g.usada} total={g.total} programas={marcha} valor={(p) => p.ahora.vram_mb} unidad="VRAM" resto="Windows y otras apps" />
+              <GraficaApilada puntos={historia} total={(p) => p.vram} capacidad={g.total} indice={0} series={series} resto="Windows y otras apps" colorResto={RESTO} />
               <div className="sensores">
                 <div>
                   <Gauge size={15} /> <span>Uso</span> <strong>{g.uso} %</strong>
+                  <MiniLinea puntos={historia} valor={(p) => p.uso} max={100} />
                 </div>
                 <div>
                   <Thermometer size={15} /> <span>Temperatura</span> <strong>{g.temp} °C</strong>
+                  <MiniLinea puntos={historia} valor={(p) => p.temp} />
                 </div>
                 <div>
                   <Zap size={15} /> <span>Consumo</span>{" "}
                   <strong>
                     {Math.round(g.w)} / {Math.round(g.w_max)} W
                   </strong>
+                  <MiniLinea puntos={historia} valor={(p) => p.w} margen={40} />
                 </div>
                 <div>
                   <Cpu size={15} /> <span>Reloj</span> <strong>{g.reloj} MHz</strong>
@@ -140,9 +147,11 @@ export default function Rendimiento() {
 
         <Panel titulo={`Memoria del sistema${sis.cpu_nombre ? ` · ${sis.cpu_nombre}` : ""}`} className="ancho">
           <Reparto usada={sis.ram_usada_mb} total={sis.ram_total_mb} programas={marcha} valor={(p) => p.ahora.memoria_mb} unidad="RAM" resto="Windows y otras apps" />
+          <GraficaApilada puntos={historia} total={(p) => p.ram} capacidad={sis.ram_total_mb} indice={1} series={series} resto="Windows y otras apps" colorResto={RESTO} />
           <div className="sensores tres">
             <div>
               <Cpu size={15} /> <span>CPU</span> <strong>{porcentaje(sis.cpu)}</strong>
+              <MiniLinea puntos={historia} valor={(p) => p.cpu} max={100} />
             </div>
             <div>
               <MemoryStick size={15} /> <span>Archivo de paginación</span>{" "}

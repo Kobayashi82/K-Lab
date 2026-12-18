@@ -1,0 +1,12 @@
+# Notas para Claude: no van al repo
+CLAUDE.md
+
+# Compilación
+/target/
+node_modules/
+dist/
+/bin/
+
+# Datos locales
+/data/
+*.log

@@ -389,21 +389,21 @@ export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; 
     setPedida(null);
   };
 
-  const fila = (p: Ficha, clave: string, icono: React.ReactNode, texto: string, boton?: React.ReactNode, que?: string) => (
+  const fila = (p: Ficha, clave: string, texto: string, derecha?: React.ReactNode, que?: string, estado?: React.ReactNode) => (
     <li key={`${p.id}|${clave}`} className="nov-fila">
       <button type="button" className="nov-abrir" onClick={() => abrirFicha(p.id)} title={texto}>
-        {icono}
         <strong>{p.nombre}</strong>
         {que && <span>{que}</span>}
         <span className="tenue" data-cortable>
           {texto}
         </span>
+        {estado}
       </button>
-      {boton}
+      {derecha}
     </li>
   );
   const botonDe = (p: Ficha, parte: Parte, titulo: string) => (
-    <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={pedida !== null || p.mirando} onClick={() => pulsar(p, parte)} title={titulo} aria-label={titulo}>
+    <button type="button" className="btn btn-fantasma btn-icono btn-peq nov-actualizar" disabled={pedida !== null || p.mirando} onClick={() => pulsar(p, parte)} title={titulo} aria-label={titulo}>
       {pedida === `${p.id}|${parte}` ? <Loader2 size={15} className="girar" /> : <Download size={15} />}
     </button>
   );
@@ -413,23 +413,31 @@ export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; 
       <ul className="nov-lista">
         {programas.flatMap((p) => {
           const t = p.trabajo;
-          if (t?.fin === null) return [fila(p, "trabajo", <Loader2 size={15} className="girar" />, t.paso)];
+          if (t?.fin === null) return [fila(
+                p,
+                "trabajo",
+                t.paso,
+                <span className="nov-girando">
+                  <Loader2 size={15} className="girar" />
+                </span>,
+              )];
           const filas = [];
           if (t)
             filas.push(
               fila(
                 p,
                 "trabajo",
-                t.bien ? <CheckCircle2 size={15} className="verde" /> : <XCircle size={15} className="rojo" />,
                 t.bien ? t.mensaje : `Ha fallado: ${t.mensaje}`,
                 <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => hacer("No se pudo quitar", () => api.actualizarVisto(p.id)).then(refrescar)} title="Quitar de la lista" aria-label="Quitar de la lista">
                   <X size={15} />
                 </button>,
+                undefined,
+                t.bien ? <CheckCircle2 size={15} className="verde" /> : <XCircle size={15} className="rojo" />,
               ),
             );
           if (p.nuevo?.avisar)
-            filas.push(fila(p, "programa", <Download size={15} />, [p.nuevo.ultima, p.nuevo.bytes ? bytes(p.nuevo.bytes) : null].filter(Boolean).join(" · "), p.actualizar && botonDe(p, "programa", `Actualizar ${p.nombre}`)));
-          if (p.nuevo?.nodos) filas.push(fila(p, "nodos", <Download size={15} />, plural(p.nuevo.nodos, "con versión nueva", "con versión nueva"), botonDe(p, "nodos", `Actualizar ${plural(p.nuevo.nodos, "nodo", "nodos")} de ${p.nombre}`), "nodos"));
+            filas.push(fila(p, "programa", [p.nuevo.ultima, p.nuevo.bytes ? bytes(p.nuevo.bytes) : null].filter(Boolean).join(" · "), p.actualizar && botonDe(p, "programa", `Actualizar ${p.nombre}`)));
+          if (p.nuevo?.nodos) filas.push(fila(p, "nodos", plural(p.nuevo.nodos, "con versión nueva", "con versión nueva"), botonDe(p, "nodos", `Actualizar ${plural(p.nuevo.nodos, "nodo", "nodos")} de ${p.nombre}`), "nodos"));
           return filas;
         })}
       </ul>

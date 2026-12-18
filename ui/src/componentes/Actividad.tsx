@@ -101,7 +101,7 @@ export default function Actividad({ historial, max, columnas = false }: { histor
               </div>
               {(e.veces > 1 || e.alMomento || e.lleva !== undefined || (e.motivo && !juego) || e.prioridad === "rapida") && (
                 <small>
-                  {[e.alMomento ? "sin esperar" : null, e.lleva !== undefined ? `duró ${duracion(e.lleva)}` : null, e.prioridad === "rapida" ? "prioridad rápida" : null, !juego ? e.motivo : null, e.veces > 1 ? `desde las ${hora(e.desde)}` : null].filter(Boolean).join(" · ")}
+                  {[e.alMomento ? "sin esperar" : null, e.lleva !== undefined ? `duró ${duracion(e.lleva)}` : null, e.prioridad === "rapida" ? "prioridad rápida" : null, !juego ? e.motivo : null, e.veces > 1 ? `la primera, ${hora(e.desde)}` : null].filter(Boolean).join(" · ")}
                 </small>
               )}
             </div>

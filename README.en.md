@@ -42,4 +42,4 @@ shared properly and a lab to decide with data which model stays.
 
 ## Status
 
-In development: tidying up the folders, no code yet. The phases are in [plan.md](plan.md) (in Spanish).
+In development: first version of the program (catalog with status, start and stop, environment). The phases are in [plan.md](plan.md) (in Spanish).

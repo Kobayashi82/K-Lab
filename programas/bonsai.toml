@@ -1,0 +1,20 @@
+nombre = "Llama-CPP (Bonsai)"
+categoria = "Texto"
+descripcion = "El fork de llama.cpp de PrismML para Bonsai. Lo usa Llama-Swap; también tiene su propio servidor en el 8081."
+carpeta = '{raiz}\Texto\Llama-CPP (Bonsai)'
+web = "http://127.0.0.1:8081"
+gpu = ["bonsai"]
+
+[[arrancar]]
+nombre = "Servidor propio (8081)"
+lanzador = "Bonsai.vbs"
+
+[cerrar]
+lanzador = "Bonsai - Close.vbs"
+
+[actualizar]
+lanzador = "Bonsai - Update.ps1"
+
+[estado]
+puertos = [8081]
+procesos = [{ exe = "llama-server.exe", contiene = "Llama-CPP (Bonsai)" }]

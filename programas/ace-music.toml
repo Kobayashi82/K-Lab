@@ -1,0 +1,20 @@
+nombre = "ACE Music"
+categoria = "Audio"
+descripcion = "Música con ACE Music v1 Flash. El puente abre la web a la red y pasa las canciones a MP3."
+carpeta = '{raiz}\Audio\ACE Music'
+web = "http://127.0.0.1:23765"
+gpu = ["acemusic"]
+
+[[arrancar]]
+lanzador = "ACE Music - Start.vbs"
+argumentos = ["/noweb"]
+
+[cerrar]
+lanzador = "ACE Music - Close.vbs"
+
+[actualizar]
+lanzador = "ACE Music - Update.vbs"
+
+[estado]
+puertos = [23766, 23765]
+procesos = [{ exe = "acemusic.exe" }, { exe = "pythonw.exe", contiene = "puente.py" }]

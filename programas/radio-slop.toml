@@ -1,0 +1,16 @@
+nombre = "Radio Slop"
+categoria = "Mis Proyectos"
+propio = true
+descripcion = "Emisora de radio generada por IA (canciones con ACE Music y ACE Step), con app Android."
+carpeta = 'E:\ProjectAI\Radio Slop'
+gpu = ["letras", "acemusic", "acestep"]
+
+[[arrancar]]
+lanzador = "Radio Slop.vbs"
+
+[cerrar]
+lanzador = "Radio Slop - Close.vbs"
+
+[estado]
+puertos = [23790]
+procesos = [{ exe = "python.exe", contiene = "-m radio " }]

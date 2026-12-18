@@ -41,4 +41,4 @@ laboratorio para decidir con datos qué modelo se queda.
 
 ## Estado
 
-En desarrollo: ordenando las carpetas, todavía sin código. Las fases están en [plan.md](plan.md).
+En desarrollo: primera versión del programa (catálogo con estado, arrancar y cerrar, entorno). Las fases están en [plan.md](plan.md).

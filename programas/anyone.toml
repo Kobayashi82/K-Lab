@@ -1,0 +1,16 @@
+nombre = "Anyone"
+categoria = "Mis Proyectos"
+propio = true
+descripcion = "Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12."
+carpeta = 'E:\ProjectAI\Anyone'
+
+[[arrancar]]
+nombre = "Worker"
+lanzador = "Anyone Worker.vbs"
+
+[cerrar]
+lanzador = "Anyone Worker - Close.vbs"
+
+[estado]
+puertos = [8098]
+procesos = [{ exe = "python.exe", contiene = "-m pc.worker" }]

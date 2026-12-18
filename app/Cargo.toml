@@ -1,0 +1,19 @@
+[package]
+name = "klab"
+description = "K-Lab"
+version.workspace = true
+edition.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+klab-core = { path = "../core" }
+tauri = { version = "2.13.1", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-autostart = "2.7.0"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1.54.2", features = ["net", "rt", "macros", "time"] }

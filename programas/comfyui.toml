@@ -1,0 +1,24 @@
+nombre = "ComfyUI"
+categoria = "Imagen"
+descripcion = "Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito."
+carpeta = 'E:\ProjectAI\ComfyUI'
+web = "http://127.0.0.1:8188"
+gpu = ["comfyui"]
+notas = ["Aún en ProjectAI: se traslada en la fase 2b."]
+
+[[arrancar]]
+lanzador = "ComfyUI.vbs"
+
+[[arrancar]]
+nombre = "Con terminal"
+lanzador = "ComfyUI - Terminal.vbs"
+
+[cerrar]
+lanzador = "ComfyUI - Close.vbs"
+
+[actualizar]
+lanzador = "ComfyUI - Update.vbs"
+
+[estado]
+puertos = [8188]
+procesos = [{ exe = "python.exe", contiene = 'ComfyUI\main.py' }]

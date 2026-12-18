@@ -1,0 +1,18 @@
+[package]
+name = "klab-core"
+description = "K-Lab: manifiestos, estado de los programas y entorno"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+junction = "2.1.0"
+serde.workspace = true
+serde_json.workspace = true
+sysinfo = "0.40.5"
+toml = "1.2.3"
+windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+winreg = "0.56.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"

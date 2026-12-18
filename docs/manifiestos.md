@@ -1,0 +1,62 @@
+# Manifiestos de los programas
+
+Cada programa es un archivo `programas\<id>.toml`. Para añadir uno se escribe su manifiesto: no hace falta tocar
+código. K-Lab los lee al arrancar (y con «recargar»), y avisa en la tarjeta de lo que no cuadra: una carpeta o un
+lanzador que no existen, una categoría desconocida o un programa sin forma de saber si está encendido. Un campo mal
+escrito hace que el manifiesto entero no se lea, y el error sale arriba en la ventana.
+
+```toml
+nombre = "ACE Step"                      # obligatorio
+categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz o Mis Proyectos
+propio = false                           # true para los proyectos del usuario
+descripcion = "Música con ACE-Step 1.5 (Gradio)."
+carpeta = '{raiz}\Audio\ACE Step'        # obligatorio. {raiz} = E:\K-Lab; también vale %VARIABLE%
+web = "http://127.0.0.1:7860"            # si tiene web
+gpu = ["acestep"]                        # sus recursos en GPU Swap
+notas = ["Para quien lo lea; K-Lab no las usa."]
+
+# Formas de arrancarlo: la primera es la normal. Con varias, la tarjeta deja elegir.
+[[arrancar]]
+nombre = "Turbo (vLLM, rápido)"          # opcional
+lanzador = "ACE Step - Start.vbs"        # relativo a la carpeta
+argumentos = []                          # opcional
+
+[[arrancar]]
+nombre = "Turbo, poca VRAM"
+lanzador = "ACE Step - Start (Low VRAM).vbs"
+
+[cerrar]
+lanzador = "ACE Step - Close.vbs"
+
+[actualizar]
+lanzador = "ACE Step - Update.vbs"
+
+# Cómo se sabe si está encendido: algún puerto que responde o algún proceso que coincide.
+[estado]
+puertos = [7860]
+procesos = [
+  { exe = "python.exe", contiene = "acestep" },   # nombre del exe y texto de su línea de órdenes
+  # { exe = "llama-server.exe", contiene = '{carpeta}\llama-server.exe' }   # {carpeta} = la del programa
+]
+```
+
+## Lanzadores
+
+K-Lab no arranca nada por su cuenta: usa los lanzadores de cada programa, desde su carpeta.
+
+| Tipo | Cómo se lanza |
+|---|---|
+| `.vbs` | `wscript.exe` (ya van sin ventana) |
+| `.ps1` | PowerShell; con ventana si es «actualizar» (suelen pedir Enter al acabar), sin ella si no |
+| `.bat`, `.cmd` | en su propia consola |
+| `.exe` | tal cual |
+
+## Estado
+
+- **Puertos**: se prueba a conectar a `127.0.0.1:<puerto>`.
+- **Procesos**: coincide si el ejecutable se llama `exe` (sin distinguir mayúsculas) y su línea de órdenes contiene
+  `contiene`. Con solo `exe`, cualquier proceso con ese nombre; con solo `contiene`, cualquier proceso con ese texto.
+- Encendido = algún puerto responde o algún proceso coincide. La tarjeta enseña también los PID, la memoria y desde
+  cuándo está en marcha (el proceso más antiguo).
+
+Un proceso que corre como administrador puede no dejar leer su línea de órdenes: en ese caso, mejor un puerto.

@@ -1,0 +1,194 @@
+//! Un manifiesto por programa (`programas\<id>.toml`): dónde está, cómo se arranca, se cierra y se actualiza, cómo se
+//! sabe si está encendido, su web y su recurso de GPU. Para añadir un programa se escribe un manifiesto, no código.
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::rutas::Raiz;
+
+/// Las categorías, en el orden en que se enseñan. Son las mismas que las carpetas de `E:\K-Lab`.
+pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Mis Proyectos"];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Programa {
+    /// El nombre del archivo, sin `.toml`.
+    #[serde(default)]
+    pub id: String,
+    pub nombre: String,
+    pub categoria: String,
+    /// Propio (del usuario) o de terceros.
+    #[serde(default)]
+    pub propio: bool,
+    #[serde(default)]
+    pub descripcion: String,
+    /// La carpeta del programa (`{raiz}\...`, o la de `ProjectAI` mientras no se traslade).
+    pub carpeta: String,
+    /// Su web, si tiene.
+    #[serde(default)]
+    pub web: Option<String>,
+    /// Sus recursos en GPU Swap.
+    #[serde(default)]
+    pub gpu: Vec<String>,
+    /// Las formas de arrancarlo; la primera es la normal.
+    #[serde(default)]
+    pub arrancar: Vec<Accion>,
+    #[serde(default)]
+    pub cerrar: Option<Accion>,
+    #[serde(default)]
+    pub actualizar: Option<Accion>,
+    #[serde(default)]
+    pub estado: Sondas,
+    /// Notas para quien lo lea (no se usan).
+    #[serde(default)]
+    pub notas: Vec<String>,
+}
+
+/// Un lanzador del propio programa (`.vbs`, `.ps1`, `.bat` o `.exe`), relativo a su carpeta.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Accion {
+    #[serde(default)]
+    pub nombre: Option<String>,
+    pub lanzador: String,
+    #[serde(default)]
+    pub argumentos: Vec<String>,
+}
+
+/// Cómo se sabe si está encendido: un puerto que responde o un proceso que coincide.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sondas {
+    #[serde(default)]
+    pub puertos: Vec<u16>,
+    #[serde(default)]
+    pub procesos: Vec<Proceso>,
+}
+
+/// Coincide si el ejecutable se llama `exe` y su línea de órdenes contiene `contiene` (los dos opcionales, sin
+/// distinguir mayúsculas; `contiene` admite `{raiz}`, `{carpeta}` y `%VARIABLES%`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proceso {
+    #[serde(default)]
+    pub exe: Option<String>,
+    #[serde(default)]
+    pub contiene: Option<String>,
+}
+
+impl Programa {
+    pub fn carpeta(&self, r: &Raiz) -> std::path::PathBuf {
+        r.ruta(&self.carpeta)
+    }
+
+    /// Lo que no cuadra del manifiesto con lo que hay en el disco: no impide usarlo, pero se enseña.
+    pub fn avisos(&self, r: &Raiz) -> Vec<String> {
+        let mut v = Vec::new();
+        if !CATEGORIAS.contains(&self.categoria.as_str()) {
+            v.push(format!("categoría desconocida: {}", self.categoria));
+        }
+        let carpeta = self.carpeta(r);
+        if !carpeta.is_dir() {
+            v.push(format!("no existe la carpeta {}", carpeta.display()));
+            return v;
+        }
+        let acciones = self.arrancar.iter().chain(&self.cerrar).chain(&self.actualizar);
+        for a in acciones {
+            if !carpeta.join(&a.lanzador).is_file() {
+                v.push(format!("no existe el lanzador {}", a.lanzador));
+            }
+        }
+        if self.estado.puertos.is_empty() && self.estado.procesos.is_empty() {
+            v.push("sin puertos ni procesos: no se puede saber si está encendido".into());
+        }
+        for p in &self.estado.procesos {
+            if p.exe.is_none() && p.contiene.is_none() {
+                v.push("un proceso sin «exe» ni «contiene» coincide con todo".into());
+            }
+        }
+        v
+    }
+}
+
+pub fn leer(ruta: &Path) -> Result<Programa> {
+    let texto = std::fs::read_to_string(ruta).with_context(|| format!("no se puede leer {}", ruta.display()))?;
+    let mut p: Programa = toml::from_str(&texto).with_context(|| format!("{} no es un manifiesto válido", ruta.display()))?;
+    p.id = ruta.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    Ok(p)
+}
+
+/// Todos los manifiestos de `programas`, por categoría y nombre. Los que no se pueden leer van a la lista de errores.
+pub fn cargar(r: &Raiz) -> (Vec<Programa>, Vec<String>) {
+    let (mut ok, mut errores) = (Vec::new(), Vec::new());
+    let dir = r.repo.join("programas");
+    match std::fs::read_dir(&dir) {
+        Ok(it) => {
+            for e in it.flatten() {
+                let ruta = e.path();
+                if ruta.extension().is_some_and(|x| x == "toml") {
+                    match leer(&ruta) {
+                        Ok(p) => ok.push(p),
+                        Err(e) => errores.push(format!("{e:#}")),
+                    }
+                }
+            }
+        }
+        Err(e) => errores.push(format!("no se puede leer {}: {e}", dir.display())),
+    }
+    let orden = |c: &str| CATEGORIAS.iter().position(|x| *x == c).unwrap_or(CATEGORIAS.len());
+    ok.sort_by(|a, b| orden(&a.categoria).cmp(&orden(&b.categoria)).then_with(|| a.nombre.to_lowercase().cmp(&b.nombre.to_lowercase())));
+    (ok, errores)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EJEMPLO: &str = r#"
+nombre = "ACE Music"
+categoria = "Audio"
+carpeta = '{raiz}\Audio\ACE Music'
+web = "http://127.0.0.1:23765"
+gpu = ["acemusic"]
+
+[[arrancar]]
+lanzador = "ACE Music - Start.vbs"
+argumentos = ["/noweb"]
+
+[cerrar]
+lanzador = "ACE Music - Close.vbs"
+
+[estado]
+puertos = [23766, 23765]
+procesos = [{ exe = "acemusic.exe" }]
+"#;
+
+    #[test]
+    fn lee_un_manifiesto() {
+        let p: Programa = toml::from_str(EJEMPLO).unwrap();
+        assert_eq!(p.nombre, "ACE Music");
+        assert!(!p.propio);
+        assert_eq!(p.arrancar[0].argumentos, ["/noweb"]);
+        assert_eq!(p.estado.puertos, [23766, 23765]);
+        assert_eq!(p.estado.procesos[0].exe.as_deref(), Some("acemusic.exe"));
+    }
+
+    #[test]
+    fn un_campo_mal_escrito_es_un_error() {
+        assert!(toml::from_str::<Programa>(&EJEMPLO.replace("gpu =", "gpus =")).is_err());
+    }
+
+    #[test]
+    fn los_manifiestos_del_repo_son_validos() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+        let r = Raiz::de_repo(repo).unwrap();
+        let (programas, errores) = cargar(&r);
+        assert!(errores.is_empty(), "{errores:#?}");
+        assert!(!programas.is_empty());
+        for p in &programas {
+            assert!(CATEGORIAS.contains(&p.categoria.as_str()), "{}: {}", p.id, p.categoria);
+        }
+    }
+}

@@ -1,0 +1,16 @@
+nombre = "GPU Swap"
+categoria = "Mis Proyectos"
+propio = true
+descripcion = "Turnos de la gráfica entre programas. Arranca con Windows. Se absorbe en K-Lab en la fase 5."
+carpeta = 'E:\ProjectAI\GPU Swap'
+web = "http://127.0.0.1:8095"
+
+[[arrancar]]
+lanzador = "GPU Swap.vbs"
+
+[cerrar]
+lanzador = "GPU Swap - Close.vbs"
+
+[estado]
+puertos = [8095]
+procesos = [{ exe = "python.exe", contiene = "-m gpuswap" }]

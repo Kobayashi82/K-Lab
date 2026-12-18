@@ -1,0 +1,32 @@
+nombre = "ACE Step"
+categoria = "Audio"
+descripcion = "Música con ACE-Step 1.5 (Gradio). Turbo o XL, con el modelo de letras en vLLM o en PyTorch."
+carpeta = '{raiz}\Audio\ACE Step'
+web = "http://127.0.0.1:7860"
+gpu = ["acestep"]
+
+[[arrancar]]
+nombre = "Turbo (vLLM, rápido)"
+lanzador = "ACE Step - Start.vbs"
+
+[[arrancar]]
+nombre = "Turbo, poca VRAM"
+lanzador = "ACE Step - Start (Low VRAM).vbs"
+
+[[arrancar]]
+nombre = "XL (vLLM)"
+lanzador = "ACE Step - Start XL.vbs"
+
+[[arrancar]]
+nombre = "XL, poca VRAM"
+lanzador = "ACE Step - Start XL (Low VRAM).vbs"
+
+[cerrar]
+lanzador = "ACE Step - Close.vbs"
+
+[actualizar]
+lanzador = "ACE Step - Update.vbs"
+
+[estado]
+puertos = [7860]
+procesos = [{ exe = "python.exe", contiene = "acestep" }]

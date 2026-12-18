@@ -1,0 +1,14 @@
+nombre = "Echo"
+categoria = "Mis Proyectos"
+propio = true
+descripcion = "Compañera de IA con cara y voz (Libra, Parakeet v3, Qwen4)."
+carpeta = 'E:\ProjectAI\Echo'
+
+[[arrancar]]
+lanzador = "Echo.vbs"
+
+[cerrar]
+lanzador = "Echo Close.vbs"
+
+[estado]
+procesos = [{ exe = "electron.exe", contiene = '{carpeta}\app' }]

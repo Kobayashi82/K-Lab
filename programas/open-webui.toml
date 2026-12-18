@@ -1,0 +1,18 @@
+nombre = "Open WebUI"
+categoria = "Texto"
+descripcion = "Chat en el navegador con los modelos de Llama-Swap."
+carpeta = '{raiz}\Texto\Open WebUI'
+web = "http://127.0.0.1:8093"
+
+[[arrancar]]
+lanzador = "OpenWebUI.vbs"
+
+[cerrar]
+lanzador = "OpenWebUI - Close.vbs"
+
+[actualizar]
+lanzador = "OpenWebUI - Update.ps1"
+
+[estado]
+puertos = [8093]
+procesos = [{ exe = "python.exe", contiene = "open_webui" }]

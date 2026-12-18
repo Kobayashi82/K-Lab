@@ -1,0 +1,19 @@
+nombre = "Llama-Swap"
+categoria = "Texto"
+descripcion = "Sirve los modelos de lenguaje (Qwen4 sobre Strata, Bonsai, Qwen 3.5) por la API de OpenAI y los cambia según se piden."
+carpeta = '{raiz}\Texto\Llama-Swap'
+web = "http://127.0.0.1:8082/ui"
+gpu = ["qwen4", "bonsai"]
+
+[[arrancar]]
+lanzador = "Llama-Swap.vbs"
+
+[cerrar]
+lanzador = "Llama-Swap - Close.vbs"
+
+[actualizar]
+lanzador = "Llama-Swap - Update.ps1"
+
+[estado]
+puertos = [8082]
+procesos = [{ exe = "llama-swap.exe" }]

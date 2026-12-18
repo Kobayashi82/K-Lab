@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "La ventana principal",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

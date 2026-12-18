@@ -3,8 +3,8 @@
 > Este documento es el plan. Cuando empiece el código, el diseño vivo pasará a `docs/` y aquí solo quedarán las fases
 > y su estado.
 >
-> **Estado (2026-12-18):** fases 0 y 1 hechas: pila de LLM y ACE trasladadas y probadas, y `entorno.json` para
-> rehacer lo creado. Lo siguiente es la fase 2 (el programa). El resto del traslado, después y de uno en uno (2b).
+> **Estado (2026-12-18):** fases 0 y 1 hechas. Fase 2 en marcha: primera versión del programa (núcleo con
+> manifiestos, estado y entorno; ventana, bandeja y web de solo lectura en el 8090). Falta usarlo y pulirlo.
 
 ## La idea
 

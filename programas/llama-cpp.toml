@@ -1,0 +1,10 @@
+nombre = "Llama-CPP"
+categoria = "Texto"
+descripcion = "llama.cpp oficial (CUDA 12.4): el motor de los modelos .gguf. Lo arranca Llama-Swap, no se abre solo."
+carpeta = '{raiz}\Texto\Llama-CPP'
+
+[actualizar]
+lanzador = "Llama-CPP - Update.ps1"
+
+[estado]
+procesos = [{ exe = "llama-server.exe", contiene = '{carpeta}\llama-server.exe' }]

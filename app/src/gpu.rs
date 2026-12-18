@@ -12,12 +12,10 @@ fn agente() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_millis(1500))).http_status_as_error(false).build().into()
 }
 
-/// Su estado, con el historial recortado a lo último. `None` si no está en marcha.
+/// Su estado, con el historial del más nuevo al más viejo (GPU Swap guarda los 50 últimos). `None` si no está en marcha.
 pub fn estado() -> Option<Value> {
     let mut v: Value = agente().get(&format!("{URL}/estado")).call().ok()?.body_mut().read_json().ok()?;
     if let Some(h) = v.get_mut("historial").and_then(Value::as_array_mut) {
-        let n = h.len();
-        h.drain(..n.saturating_sub(25));
         h.reverse();
     }
     Some(v)

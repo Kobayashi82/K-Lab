@@ -18,6 +18,7 @@ export default function ListaProgramas({ programas, ruta, conCategoria = false }
         <span className="num">RAM</span>
         <span className="num">GPU</span>
         <span className="num">VRAM</span>
+        <span className="num">Tiempo</span>
         <span />
       </div>
       {programas.map((p) => (
@@ -27,11 +28,9 @@ export default function ListaProgramas({ programas, ruta, conCategoria = false }
   );
 }
 
-/** Debajo del estado: los puertos (estén abiertos o no) y desde cuándo está en marcha. */
+/** Debajo del estado: sus puertos, estén abiertos o no. */
 function lineaEstado(p: Ficha): string {
-  const a = p.ahora;
-  const puertos = p.estado.puertos.length ? `:${p.estado.puertos.join(" :")}` : "";
-  return [puertos, a.encendido ? hace(a.desde) : ""].filter(Boolean).join(" · ");
+  return p.estado.puertos.length ? `:${p.estado.puertos.join(" :")}` : "";
 }
 
 function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: boolean }) {
@@ -74,6 +73,7 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
       {cifra(a.encendido && a.memoria_mb ? memoria(a.memoria_mb) : null)}
       {cifra(a.encendido && a.vram_mb ? porcentaje(a.gpu) : null)}
       {cifra(a.vram_mb ? memoria(a.vram_mb) : null)}
+      {cifra(a.encendido && a.desde ? hace(a.desde) : null)}
       <div className="acciones" onClick={(e) => e.stopPropagation()}>
         <BotonMarcha p={p} pequeno />
         {p.web ? (

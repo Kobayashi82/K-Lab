@@ -395,7 +395,9 @@ export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; 
         {icono}
         <strong>{p.nombre}</strong>
         {que && <span>{que}</span>}
-        <span className="tenue">{texto}</span>
+        <span className="tenue" data-cortable>
+          {texto}
+        </span>
       </button>
       {boton}
     </li>

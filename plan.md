@@ -278,6 +278,9 @@ GPU Swap y los junctions que ellos usan.
   - ComfyUI carga al generar, no al arrancar: K-Lab vigila la VRAM y hace hueco a tiempo.
   - Juegos: Telegram no bloquea la gráfica (usuario, 2026-12-18). GPU Swap lo trae en `juegos_solo_delante` y
     pausa los turnos cuando está a pantalla completa; en K-Lab no va en esa lista.
+  - No descargar por falta de sitio si nadie ha pedido turno. GPU Swap lo hace: si lo aprendido de un programa pasa
+    del presupuesto (ComfyUI: 11.405 MB de 11.300), se lo pide cada 3 s aunque esté solo. Se arregla aquí, no allí
+    (usuario, 2026-12-19).
 - 5.5 Retirar GPU Swap, su arranque con Windows y la categoría «Servicios»; dejar su repo archivado con una nota. `ProjectAI` queda vacío.
 
 **Hecho cuando:** solo queda un proceso en segundo plano, y Echo y Radio Slop siguen pidiendo turno igual que antes.

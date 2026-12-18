@@ -333,6 +333,7 @@ button.pestana-arriba { padding-right: 12px; }
 .evento + .evento { border-top: 1px solid var(--borde); }
 .evento time { color: var(--tenue); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 1px; white-space: nowrap; }
 .evento-punto { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--t); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t) 18%, transparent); }
+.evento-veces { padding: 0 7px; border-radius: 99px; background: var(--superficie-2); color: var(--tenue); font-size: 12px; }
 .evento-cuerpo { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .evento-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
 .evento-linea strong { font-weight: 550; }

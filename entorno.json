@@ -26,6 +26,9 @@
     { "nombre": "STRATA_COMPONENTS_DIR", "valor": "{raiz}\\Texto\\Strata\\components", "motivo": "el motor de Strata dentro de K-Lab (también va en el env de Llama-Swap)" },
     { "nombre": "OLLAMA_MODELS", "valor": null, "motivo": "Ollama se quitó: no debe existir" }
   ],
+  "cortafuegos": [
+    { "nombre": "K-Lab (TCP 8090)", "puerto": 8090, "perfil": "private", "motivo": "la web de K-Lab desde la red de casa; crearla pide permiso de administrador, así que al arrancar solo se comprueba" }
+  ],
   "ajustes_json": [
     { "archivo": "%APPDATA%\\Strata\\settings.json", "clave": "data_dir", "valor": "{raiz}\\Modelos\\Texto\\Strata", "motivo": "carpeta de datos de Strata (packs y modelos preparados)" },
     { "archivo": "%USERPROFILE%\\.config\\acemusic\\settings.json", "clave": "models", "valor": "{raiz}\\Modelos\\Audio\\ACE Music", "motivo": "carpeta de modelos de ACE Music" }

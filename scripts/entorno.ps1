@@ -67,6 +67,15 @@ foreach ($a in $cfg.ajustes_json) {
     Informe ARREGLADO "$archivo : $($a.clave) = $quiero"
 }
 
+foreach ($c in $cfg.cortafuegos) {
+    netsh advfirewall firewall show rule name="$($c.nombre)" | Out-Null
+    if ($LASTEXITCODE -eq 0) { Informe OK "cortafuegos: $($c.nombre)"; continue }
+    if (-not $Arreglar) { Informe MAL "cortafuegos: falta $($c.nombre) (con -Arreglar se crea, pide administrador)"; continue }
+    Start-Process netsh -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList "advfirewall firewall add rule name=`"$($c.nombre)`" dir=in action=allow protocol=TCP localport=$($c.puerto) profile=$($c.perfil)"
+    netsh advfirewall firewall show rule name="$($c.nombre)" | Out-Null
+    if ($LASTEXITCODE -eq 0) { Informe ARREGLADO "cortafuegos: $($c.nombre)" } else { Informe MAL "cortafuegos: no se pudo crear $($c.nombre)" }
+}
+
 Write-Host ''
 if ($mal) { Write-Host "$mal cosas no cuadran$(if (-not $Arreglar) { ' (con -Arreglar se rehace lo que se pueda)' })." -ForegroundColor Red; exit 1 }
 Write-Host 'Todo en orden.' -ForegroundColor Green

@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acciones;
+mod gpu;
+mod ordenes;
 mod web;
 
 use std::sync::{Mutex, RwLock};
@@ -13,6 +15,7 @@ use klab_core::{
     manifiesto,
 };
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
     menu::{Menu, MenuItem},
@@ -31,16 +34,23 @@ pub struct App {
     errores: RwLock<Vec<String>>,
     sondeo: Mutex<Sondeo>,
     entorno: Mutex<Vec<Comprobacion>>,
+    ip_lan: Option<String>,
 }
 
-/// Lo que enseña la interfaz: cada programa con su estado y sus avisos, y cómo está el entorno.
+/// Todo lo que enseña la interfaz, de una vez.
 #[derive(Serialize)]
 pub struct Foto {
+    version: &'static str,
     raiz: String,
+    repo: String,
+    /// La dirección de la web en la red de casa.
+    web_lan: Option<String>,
     categorias: &'static [&'static str],
     programas: Vec<Ficha>,
     errores: Vec<String>,
     entorno: Vec<Comprobacion>,
+    /// El estado de GPU Swap, si está en marcha.
+    gpu: Option<Value>,
 }
 
 #[derive(Serialize)]
@@ -49,12 +59,14 @@ struct Ficha {
     programa: Programa,
     /// La carpeta ya expandida.
     ruta: String,
-    estado: Estado,
+    /// El manifiesto, relativo al repo.
+    manifiesto: String,
+    ahora: Estado,
     avisos: Vec<String>,
 }
 
 impl App {
-    fn cargar(&self) {
+    pub fn cargar(&self) {
         let (p, e) = manifiesto::cargar(&self.raiz);
         *self.programas.write().unwrap() = p;
         *self.errores.write().unwrap() = e;
@@ -65,6 +77,7 @@ impl App {
     }
 
     pub fn foto(&self) -> Foto {
+        let gpu = std::thread::spawn(gpu::estado);
         let mut s = self.sondeo.lock().unwrap();
         s.refrescar();
         let programas = self
@@ -72,13 +85,30 @@ impl App {
             .read()
             .unwrap()
             .iter()
-            .map(|p| Ficha { programa: p.clone(), ruta: p.carpeta(&self.raiz).display().to_string(), estado: s.estado(p, &self.raiz), avisos: p.avisos(&self.raiz) })
+            .map(|p| Ficha {
+                programa: p.clone(),
+                ruta: p.carpeta(&self.raiz).display().to_string(),
+                manifiesto: format!("programas\\{}.toml", p.id),
+                ahora: s.estado(p, &self.raiz),
+                avisos: p.avisos(&self.raiz),
+            })
             .collect();
-        Foto { raiz: self.raiz.raiz.display().to_string(), categorias: klab_core::CATEGORIAS, programas, errores: self.errores.read().unwrap().clone(), entorno: self.entorno.lock().unwrap().clone() }
+        drop(s);
+        Foto {
+            version: env!("CARGO_PKG_VERSION"),
+            raiz: self.raiz.raiz.display().to_string(),
+            repo: self.raiz.repo.display().to_string(),
+            web_lan: self.ip_lan.as_ref().map(|ip| format!("http://{ip}:{}", web::puerto())),
+            categorias: klab_core::CATEGORIAS,
+            programas,
+            errores: self.errores.read().unwrap().clone(),
+            entorno: self.entorno.lock().unwrap().clone(),
+            gpu: gpu.join().ok().flatten(),
+        }
     }
 
-    fn revisar_entorno(&self, arreglar: bool) -> Vec<Comprobacion> {
-        let r = entorno::revisar(&self.raiz, arreglar).unwrap_or_else(|e| {
+    pub fn revisar_entorno(&self, arreglar: bool, con_admin: bool) -> Vec<Comprobacion> {
+        let r = entorno::revisar(&self.raiz, arreglar, con_admin).unwrap_or_else(|e| {
             vec![Comprobacion { grupo: "Entorno", que: "entorno.json".into(), resultado: entorno::Resultado::Mal, detalle: format!("{e:#}"), motivo: String::new() }]
         });
         *self.entorno.lock().unwrap() = r.clone();
@@ -86,72 +116,21 @@ impl App {
     }
 }
 
-type Cmd<T> = Result<T, String>;
-
-fn err(e: impl std::fmt::Display) -> String {
-    e.to_string()
+/// La IP de este PC en la red de casa: la de la salida hacia fuera (no se envía nada).
+fn ip_lan() -> Option<String> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.168.1.1:80").ok()?;
+    Some(s.local_addr().ok()?.ip().to_string())
 }
 
+/// La misma puerta para todo lo de la ventana: ver `ordenes.rs`.
 #[tauri::command]
-async fn foto(handle: AppHandle) -> Cmd<Foto> {
-    tauri::async_runtime::spawn_blocking(move || handle.state::<App>().foto()).await.map_err(err)
-}
-
-/// Arranca (con la variante `indice`), cierra o actualiza un programa con su propio lanzador.
-#[tauri::command]
-fn accion(handle: AppHandle, id: String, que: String, indice: Option<usize>) -> Cmd<()> {
-    let app = handle.state::<App>();
-    let p = app.programa(&id).ok_or("no existe ese programa")?;
-    let a = match que.as_str() {
-        "arrancar" => p.arrancar.get(indice.unwrap_or(0)).cloned(),
-        "cerrar" => p.cerrar.clone(),
-        "actualizar" => p.actualizar.clone(),
-        _ => None,
-    }
-    .ok_or("ese programa no tiene esa acción")?;
-    acciones::lanzar(&p.carpeta(&app.raiz), &a, que == "actualizar").map_err(|e| format!("{e:#}"))
-}
-
-/// Abre su web en el navegador o su carpeta en el Explorador.
-#[tauri::command]
-fn abrir(handle: AppHandle, id: String, que: String) -> Cmd<()> {
-    let app = handle.state::<App>();
-    let p = app.programa(&id).ok_or("no existe ese programa")?;
-    let destino = match que.as_str() {
-        "web" => p.web.clone().ok_or("no tiene web")?,
-        "carpeta" => p.carpeta(&app.raiz).display().to_string(),
-        _ => return Err("¿abrir qué?".into()),
-    };
-    acciones::abrir(&destino).map_err(|e| format!("{e:#}"))
-}
-
-#[tauri::command]
-async fn entorno(handle: AppHandle, arreglar: bool) -> Cmd<Vec<Comprobacion>> {
-    tauri::async_runtime::spawn_blocking(move || handle.state::<App>().revisar_entorno(arreglar)).await.map_err(err)
-}
-
-/// Vuelve a leer los manifiestos (después de editarlos).
-#[tauri::command]
-fn recargar(handle: AppHandle) {
-    handle.state::<App>().cargar();
-}
-
-#[tauri::command]
-fn get_autostart(handle: AppHandle) -> Cmd<bool> {
-    handle.autolaunch().is_enabled().map_err(err)
-}
-
-#[tauri::command]
-fn set_autostart(handle: AppHandle, on: bool) -> Cmd<()> {
-    if copia_de_pruebas() {
-        return Err("es una copia de pruebas: no cambia el arranque con Windows".into());
-    }
-    let a = handle.autolaunch();
-    if on { a.enable() } else { a.disable() }.map_err(err)
+async fn api(handle: AppHandle, orden: String, args: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || ordenes::ejecutar(&handle, &orden, &args)).await.map_err(|e| e.to_string())?
 }
 
 /// Una copia de pruebas (`KLAB_PORT` puesto) no toca el arranque con Windows ni se queda como única instancia.
-fn copia_de_pruebas() -> bool {
+pub fn copia_de_pruebas() -> bool {
     std::env::var_os("KLAB_PORT").is_some()
 }
 
@@ -164,10 +143,10 @@ fn mostrar(app: &AppHandle) {
     }
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("K-Lab")
-        .inner_size(1280.0, 860.0)
-        .min_inner_size(720.0, 520.0)
+        .inner_size(1400.0, 900.0)
+        .min_inner_size(800.0, 560.0)
         .additional_browser_args(BROWSER_ARGS)
-        .background_color(tauri::window::Color(17, 19, 24, 255))
+        .background_color(tauri::window::Color(13, 15, 20, 255))
         .center()
         .build();
     if let Err(e) = w {
@@ -188,13 +167,13 @@ fn main() {
     builder
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![OCULTO])))
         .setup(move |app| {
-            let st = App { raiz, programas: Default::default(), errores: Default::default(), sondeo: Mutex::new(Sondeo::new()), entorno: Default::default() };
+            let st = App { raiz, programas: Default::default(), errores: Default::default(), sondeo: Mutex::new(Sondeo::new()), entorno: Default::default(), ip_lan: ip_lan() };
             st.cargar();
             app.manage(st);
             // Al arrancar se revisa el entorno y se rehace lo que falte (una copia de pruebas solo lo mira).
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                let r = handle.state::<App>().revisar_entorno(!copia_de_pruebas());
+                let r = handle.state::<App>().revisar_entorno(!copia_de_pruebas(), false);
                 for c in r.iter().filter(|c| c.resultado != entorno::Resultado::Bien) {
                     eprintln!("entorno: {:?} {} {}", c.resultado, c.que, c.detalle);
                 }
@@ -244,7 +223,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![foto, accion, abrir, entorno, recargar, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![api])
         .build(tauri::generate_context!())
         .expect("error al arrancar K-Lab")
         .run(|_, e| {

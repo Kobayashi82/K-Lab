@@ -11,8 +11,11 @@ anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# Mientras se desarrolla, que compile rápido. Para la versión terminada: codegen-units = 1, lto = true y sin incremental.
+# Mientras se desarrolla (decisión del usuario): sin optimizar, para que compile rápido. Es el perfil «release» para que
+# el exe no abra consola. Para la versión terminada: opt-level = 3, codegen-units = 1, lto = true, sin incremental.
 [profile.release]
-codegen-units = 16
+opt-level = 0
+codegen-units = 256
 incremental = true
+debug = false
 strip = true

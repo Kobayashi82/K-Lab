@@ -1,0 +1,84 @@
+//! Todas las órdenes de la interfaz, las mismas en la ventana (comando `api` de Tauri) y en la web de la red de casa
+//! (`POST /api/<orden>`, en JSON). Decisión del usuario (2026-12-18): desde la red se puede hacer lo mismo que en el PC.
+//! Solo se ejecutan los lanzadores que dicen los manifiestos: nada de rutas ni órdenes que vengan de fuera.
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::{App, acciones, gpu};
+
+#[derive(Deserialize)]
+struct Accion {
+    id: String,
+    que: String,
+    #[serde(default)]
+    indice: Option<usize>,
+}
+
+#[derive(Deserialize)]
+struct Abrir {
+    id: String,
+    que: String,
+}
+
+fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
+    serde_json::from_value(v.clone()).map_err(|e| format!("datos no válidos: {e}"))
+}
+
+pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, String> {
+    let app = handle.state::<App>();
+    match orden {
+        "foto" => serde_json::to_value(app.foto()).map_err(|e| e.to_string()),
+        "accion" => {
+            let Accion { id, que, indice } = args(a)?;
+            let p = app.programa(&id).ok_or("no existe ese programa")?;
+            let acc = match que.as_str() {
+                "arrancar" => p.arrancar.get(indice.unwrap_or(0)).cloned(),
+                "cerrar" => p.cerrar.clone(),
+                "actualizar" => p.actualizar.clone(),
+                _ => None,
+            }
+            .ok_or("ese programa no tiene esa acción")?;
+            acciones::lanzar(&p.carpeta(&app.raiz), &acc, que == "actualizar").map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "abrir" => {
+            let Abrir { id, que } = args(a)?;
+            let p = app.programa(&id).ok_or("no existe ese programa")?;
+            let destino = match que.as_str() {
+                "web" => p.web.clone().ok_or("no tiene web")?,
+                "carpeta" => p.carpeta(&app.raiz).display().to_string(),
+                _ => return Err("¿abrir qué?".into()),
+            };
+            acciones::abrir(&destino).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "entorno" => {
+            let arreglar = a.get("arreglar").and_then(Value::as_bool).unwrap_or(false);
+            serde_json::to_value(app.revisar_entorno(arreglar, arreglar)).map_err(|e| e.to_string())
+        }
+        "recargar" => {
+            app.cargar();
+            Ok(Value::Null)
+        }
+        "autostart" => {
+            if let Some(on) = a.get("poner").and_then(Value::as_bool) {
+                if crate::copia_de_pruebas() {
+                    return Err("es una copia de pruebas: no cambia el arranque con Windows".into());
+                }
+                let al = handle.autolaunch();
+                if on { al.enable() } else { al.disable() }.map_err(|e| e.to_string())?;
+            }
+            Ok(json!(handle.autolaunch().is_enabled().unwrap_or(false)))
+        }
+        "gpu_pausa" => {
+            let poner = a.get("poner").and_then(Value::as_bool).unwrap_or(true);
+            let minutos = a.get("minutos").and_then(Value::as_u64).map(|m| m as u32);
+            gpu::pausa(poner, minutos).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        _ => Err(format!("orden desconocida: {orden}")),
+    }
+}

@@ -1,22 +1,38 @@
-//! La misma interfaz en el navegador, servida desde el PC para la red de casa (y el VPS por WireGuard).
+//! La misma interfaz en el navegador, para la red de casa (y el VPS por WireGuard): se puede hacer lo mismo que en la
+//! ventana del PC (decisión del usuario, 2026-12-18).
 //!
-//! Solo enseña: arrancar, cerrar o cambiar cosas va únicamente por la ventana del PC (comandos de Tauri). Por eso aquí
-//! no hay más que `GET`.
+//! Sin contraseña, como K-Fitness: la red de casa está detrás de CG-NAT y desde fuera se entra por el VPS con
+//! Authelia delante. Las órdenes van siempre por POST y en JSON: otra página no puede enviarlas sin permiso del
+//! navegador (no hay CORS).
 
 use std::net::Ipv4Addr;
 
 use axum::{
     Json, Router,
     body::Body,
-    extract::State,
+    extract::{Path, State},
     http::{StatusCode, Uri, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
+use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 pub const PUERTO: u16 = 8090;
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'";
+
+/// KLAB_PORT: para una copia de pruebas, con la de verdad abierta.
+pub fn puerto() -> u16 {
+    std::env::var("KLAB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PUERTO)
+}
+
+async fn orden(State(app): State<AppHandle>, Path(orden): Path<String>, Json(args): Json<Value>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::ordenes::ejecutar(&app, &orden, &args)).await {
+        Ok(Ok(v)) => ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, e).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
 
 async fn foto(State(app): State<AppHandle>) -> Response {
     match tokio::task::spawn_blocking(move || app.state::<crate::App>().foto()).await {
@@ -43,10 +59,8 @@ async fn archivo(State(app): State<AppHandle>, uri: Uri) -> Response {
 }
 
 pub async fn servir(app: AppHandle) {
-    let router = Router::new().route("/api/foto", get(foto)).fallback(archivo).with_state(app);
-    // KLAB_PORT: para una copia de pruebas, con la de verdad abierta.
-    let puerto = std::env::var("KLAB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PUERTO);
-    let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto)).await {
+    let router = Router::new().route("/api/foto", get(foto).post(foto)).route("/api/{orden}", post(orden)).fallback(archivo).with_state(app);
+    let res = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto())).await {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),
     };

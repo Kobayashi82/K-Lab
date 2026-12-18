@@ -134,8 +134,8 @@ mismos, y entonces se trasladan a `Mis Proyectos`.
 - **Antes de borrar, confirmar.** Nada se borra sin que el usuario lo confirme.
 - **Las claves no van al repo.** Los tokens (Hugging Face, GitHub, Civitai) van al Administrador de credenciales de
   Windows, o donde los lea cada herramienta (`HF_HOME\token`).
-- **Se ve desde fuera.** La web se puede abrir desde la LAN, el VPS y KobaNet; lo que ejecuta cosas, solo en la
-  ventana del PC.
+- **Se usa desde fuera.** La web se abre desde la LAN, el VPS y KobaNet, con el mismo control que la ventana del PC
+  (decisión del usuario, 2026-12-18): las órdenes van por POST en JSON y solo ejecutan lo que dicen los manifiestos.
 
 ## Arquitectura
 
@@ -157,8 +157,8 @@ está resuelto allí se copia.
 
 - **Núcleo en Rust (Tauri 2)**: catálogo, estado, acciones, actualizaciones, pasarelas, gráfica y pruebas. Sirve la
   API y la web en la LAN. Arranca con Windows con `--oculto` (solo el icono de la bandeja).
-- **Interfaz en React + TypeScript (Vite)**. La misma en la ventana y en la web; lo que no debe hacerse desde la red
-  queda solo en la ventana del PC, con comandos de Tauri.
+- **Interfaz en React + TypeScript (Vite)**. La misma en la ventana y en la web, con el mismo control: un panel
+  lateral con las categorías, un resumen con lo que está en marcha y la gráfica, y la ficha de cada programa.
 - **Pasarela de LLM**: K-Lab escucha en el **8082** y Llama-Swap pasa a otro puerto interno. Junta los modelos en
   `/v1/models`, reenvía cada petición (con streaming) al motor que la sirve y, antes de cargar un modelo, pide turno
   de gráfica él mismo. Los programas dejan de pedir turno para el LLM.

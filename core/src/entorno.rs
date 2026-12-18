@@ -21,6 +21,19 @@ pub struct Entorno {
     pub variables_usuario: Vec<Variable>,
     #[serde(default)]
     pub ajustes_json: Vec<Ajuste>,
+    #[serde(default)]
+    pub cortafuegos: Vec<Regla>,
+}
+
+/// Una regla de entrada del cortafuegos de Windows para un puerto TCP.
+#[derive(Debug, Deserialize)]
+pub struct Regla {
+    pub nombre: String,
+    pub puerto: u16,
+    /// `private`, `public`, `domain` o varios separados por comas.
+    pub perfil: String,
+    #[serde(default)]
+    pub motivo: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -85,8 +98,9 @@ pub fn leer(r: &Raiz) -> Result<Entorno> {
     serde_json::from_str(&texto).with_context(|| format!("{} no es válido", ruta.display()))
 }
 
-/// Revisa todo; con `arreglar`, rehace lo que falte.
-pub fn revisar(r: &Raiz, arreglar: bool) -> Result<Vec<Comprobacion>> {
+/// Revisa todo; con `arreglar`, rehace lo que falte. Lo que pide ser administrador (el cortafuegos) solo se rehace con
+/// `con_admin`, porque saca el aviso de Windows: al arrancar solo se comprueba.
+pub fn revisar(r: &Raiz, arreglar: bool, con_admin: bool) -> Result<Vec<Comprobacion>> {
     let e = leer(r)?;
     let mut out = Vec::new();
     for j in &e.junctions {
@@ -106,6 +120,9 @@ pub fn revisar(r: &Raiz, arreglar: bool) -> Result<Vec<Comprobacion>> {
     }
     for a in &e.ajustes_json {
         out.push(ajuste(r, a, arreglar));
+    }
+    for c in &e.cortafuegos {
+        out.push(regla(c, arreglar && con_admin));
     }
     Ok(out)
 }
@@ -234,6 +251,43 @@ fn ajuste(r: &Raiz, a: &Ajuste, arreglar: bool) -> Comprobacion {
     }
 }
 
+fn existe_regla(nombre: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("netsh")
+        .args(["advfirewall", "firewall", "show", "rule"])
+        .arg(format!("name={nombre}"))
+        .creation_flags(0x0800_0000)
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn regla(c: &Regla, arreglar: bool) -> Comprobacion {
+    let grupo = "Cortafuegos";
+    let que = format!("{} (entrada TCP {}, perfil {})", c.nombre, c.puerto, c.perfil);
+    if existe_regla(&c.nombre) {
+        return hecho(grupo, que, Resultado::Bien, "existe".into(), &c.motivo);
+    }
+    if !arreglar {
+        return hecho(grupo, que, Resultado::Mal, "no existe: «Revisar y arreglar» la crea (pide permiso de administrador)".into(), &c.motivo);
+    }
+    // netsh como administrador: Windows enseña su aviso y se espera a que acabe.
+    let orden = format!(
+        "advfirewall firewall add rule name=\"{}\" dir=in action=allow protocol=TCP localport={} profile={}",
+        c.nombre.replace('"', ""),
+        c.puerto,
+        c.perfil
+    );
+    let res = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &format!("Start-Process netsh -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{}'", orden.replace('\'', "''"))])
+        .output();
+    if existe_regla(&c.nombre) {
+        hecho(grupo, que, Resultado::Arreglado, "creada".into(), &c.motivo)
+    } else {
+        let por = res.map_or_else(|e| e.to_string(), |_| "se canceló el permiso de administrador".into());
+        hecho(grupo, que, Resultado::Mal, format!("no se pudo crear: {por}"), &c.motivo)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,14 +313,14 @@ mod tests {
                 { "ruta": "{raiz}\\Real", "destino": "{raiz}\\Modelos\\Bonsai" } ] }"#,
         )
         .unwrap();
-        let antes = revisar(&r, false).unwrap();
+        let antes = revisar(&r, false, false).unwrap();
         assert_eq!(antes[0].resultado, Resultado::Mal);
-        let hecho = revisar(&r, true).unwrap();
+        let hecho = revisar(&r, true, false).unwrap();
         assert_eq!(hecho[0].resultado, Resultado::Arreglado, "{}", hecho[0].detalle);
         assert!(r.raiz.join("Texto").join("Bonsai").join("models").join("m.gguf").is_file());
         assert_eq!(hecho[1].resultado, Resultado::Mal);
         assert!(r.raiz.join("Real").is_dir());
-        assert_eq!(revisar(&r, true).unwrap()[0].resultado, Resultado::Bien);
+        assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Bien);
     }
 
     #[test]
@@ -275,7 +329,7 @@ mod tests {
         let ajustes = r.raiz.join("settings.json");
         std::fs::write(&ajustes, r#"{ "data_dir": "E:\\viejo", "otro": 1 }"#).unwrap();
         std::fs::write(r.repo.join("entorno.json"), r#"{ "ajustes_json": [ { "archivo": "{raiz}\\settings.json", "clave": "data_dir", "valor": "{raiz}\\Modelos" } ] }"#).unwrap();
-        let c = &revisar(&r, true).unwrap()[0];
+        let c = &revisar(&r, true, false).unwrap()[0];
         assert_eq!(c.resultado, Resultado::Arreglado);
         let j: Value = serde_json::from_str(&std::fs::read_to_string(&ajustes).unwrap()).unwrap();
         assert_eq!(j["data_dir"], r.raiz.join("Modelos").to_string_lossy().as_ref());

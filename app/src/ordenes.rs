@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::{App, acciones, gpu};
+use crate::{App, acciones, detalle, gpu};
 
 #[derive(Deserialize)]
 struct Accion {
@@ -47,6 +47,26 @@ struct EntornoGuardar {
     indice: Option<usize>,
     #[serde(default)]
     entrada: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct Configuracion {
+    id: String,
+    indice: usize,
+    /// Leer: una copia, en vez del archivo.
+    #[serde(default)]
+    copia: Option<String>,
+    /// Guardar: el texto nuevo y la marca del que se leyó.
+    #[serde(default)]
+    texto: Option<String>,
+    #[serde(default)]
+    marca: Option<String>,
+}
+
+/// Las órdenes que no se aceptan desde internet (por KobaNet), aunque K-Lab no tenga contraseña allí: una configuración
+/// puede llevar claves, y la de Llama-Swap dice qué programas se ejecutan.
+pub fn solo_en_casa(orden: &str) -> bool {
+    matches!(orden, "configuracion" | "configuracion_guardar")
 }
 
 fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
@@ -119,6 +139,43 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 return Ok(Value::Null);
             }
             serde_json::to_value(klab_core::registro::leer(std::path::Path::new(&r.ruta), desde).map_err(|e| format!("{e:#}"))?).map_err(|e| e.to_string())
+        }
+        // Versión, dependencias y disco. Con `de_nuevo`, se vuelve a mirar y a medir.
+        "detalle" => {
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
+            let de_nuevo = a.get("de_nuevo").and_then(Value::as_bool).unwrap_or(false);
+            let p = app.programa(id).ok_or("no existe ese programa")?;
+            serde_json::to_value(app.detalles.de(handle, &p, &app.raiz, app.datos.dir(), de_nuevo)).map_err(|e| e.to_string())
+        }
+        "modelos" => {
+            let de_nuevo = a.get("de_nuevo").and_then(Value::as_bool).unwrap_or(false);
+            serde_json::to_value(app.detalles.modelos(&app.manifiestos(), &app.raiz, de_nuevo)).map_err(|e| e.to_string())
+        }
+        // La carpeta de un modelo de la lista, en el Explorador.
+        "abrir_modelo" => {
+            let ruta = a.get("ruta").and_then(Value::as_str).ok_or("falta el modelo")?;
+            let lista = app.detalles.modelos(&app.manifiestos(), &app.raiz, false);
+            let m = lista.iter().find(|m| m.ruta == ruta).ok_or("no existe ese modelo")?;
+            let r = std::path::Path::new(&m.ruta);
+            let carpeta = if r.is_dir() { r } else { r.parent().unwrap_or(r) };
+            acciones::abrir(&carpeta.display().to_string()).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "configuracion" | "configuracion_guardar" => {
+            let c: Configuracion = args(a)?;
+            let p = app.programa(&c.id).ok_or("no existe ese programa")?;
+            let archivo = p.configuracion.get(c.indice).ok_or("no tiene esa configuración")?;
+            let ruta = p.carpeta_extra(&app.raiz, archivo);
+            let copias = detalle::copias(app.datos.dir(), &c.id, &archivo.ruta);
+            let mal = |e: anyhow::Error| format!("{e:#}");
+            if orden == "configuracion_guardar" {
+                let (texto, marca) = (c.texto.ok_or("falta el texto")?, c.marca.ok_or("falta la marca")?);
+                klab_core::configuracion::guardar(&ruta, &copias, &texto, &marca, &detalle::fecha()).map_err(mal)?;
+                app.detalles.olvidar();
+            } else if let Some(x) = c.copia {
+                return Ok(json!(klab_core::configuracion::leer_copia(&copias, &x).map_err(mal)?));
+            }
+            serde_json::to_value(klab_core::configuracion::leer(&ruta, &copias).map_err(mal)?).map_err(|e| e.to_string())
         }
         "elegir" => {
             let Elegir { id, indice } = args(a)?;

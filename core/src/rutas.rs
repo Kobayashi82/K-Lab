@@ -38,6 +38,21 @@ impl Raiz {
     }
 }
 
+/// Las carpetas que hay para una ruta en la que algún tramo es `*` (cualquier carpeta). Sin `*`, ella misma si existe.
+pub fn con_comodin(ruta: &Path) -> Vec<PathBuf> {
+    let mut v = vec![PathBuf::new()];
+    for c in ruta.components() {
+        if c.as_os_str() == "*" {
+            v = v.iter().flat_map(|b| std::fs::read_dir(b).into_iter().flatten().flatten().map(|e| e.path())).filter(|p| p.is_dir()).collect();
+        } else {
+            v.iter_mut().for_each(|b| b.push(c));
+        }
+    }
+    v.retain(|p| p.is_dir());
+    v.sort();
+    v
+}
+
 /// `%NOMBRE%` por el valor de la variable; si no existe, se deja como está.
 pub fn expandir_variables(s: &str) -> String {
     let mut out = String::with_capacity(s.len());

@@ -4,6 +4,17 @@ descripcion = "El motor de Qwen4 35B A3B"
 notas = ["El motor de Qwen4 35B A3B. Lo arranca Llama-Swap con sus perfiles (qwen4-shared, qwen4-code64k)."]
 carpeta = '{raiz}\Motores\Strata'
 gpu = ["qwen4"]
+version = { tipo = "enlace", ruta = 'terminal\current' }
+modelos = ['{raiz}\Modelos\Texto\Strata']
+modelos_en = ["qwen4-shared.json", "qwen4-code64k.json"]
+disco = [
+  { nombre = "Motor", ruta = "components" },
+  { nombre = "Conversaciones volcadas", ruta = '{raiz}\Cache\Strata' },
+]
+configuracion = [
+  { nombre = "Qwen4 compartido", ruta = "qwen4-shared.json" },
+  { nombre = "Qwen4 para código (64k)", ruta = "qwen4-code64k.json" },
+]
 
 [estado]
 procesos = [{ exe = "strata.exe" }, { exe = "python.exe", contiene = "strata.py" }]

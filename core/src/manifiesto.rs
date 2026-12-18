@@ -11,7 +11,7 @@ use crate::rutas::Raiz;
 /// Las categorías, en el orden en que se enseñan. Las de programas son las carpetas de `E:\K-Lab`; «Motores» es lo que
 /// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap) y «Servicios», lo que funciona por debajo
 /// (GPU Swap, hasta que K-Lab lo absorba); las dos van con el sistema.
-pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Motores", "Servicios"];
+pub const CATEGORIAS: &[&str] = &["Audio", "Imagen", "Texto", "Voz", "Motores", "Servicios"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +41,24 @@ pub struct Programa {
     /// Los registros que escribe él mismo: K-Lab los enseña en vivo, lo haya arrancado quien sea.
     #[serde(default)]
     pub registros: Vec<Carpeta>,
+    /// De dónde sale su versión.
+    #[serde(default)]
+    pub version: Option<Version>,
+    /// Sus entornos de Python, relativos a su carpeta. Un tramo puede ser `*` (`runtime\*\venv`).
+    #[serde(default)]
+    pub python: Vec<String>,
+    /// Los modelos que usa: carpetas o archivos enteros, o un repo de la caché de Hugging Face (`autor/modelo`).
+    #[serde(default)]
+    pub modelos: Vec<String>,
+    /// Archivos suyos que nombran modelos: usa los que salgan en una línea que no sea un comentario.
+    #[serde(default)]
+    pub modelos_en: Vec<String>,
+    /// Partes suyas que se cuentan aparte al medir el disco (salida, cachés...). Los entornos y `.git` ya se separan.
+    #[serde(default)]
+    pub disco: Vec<Carpeta>,
+    /// Los archivos de configuración que se ven y se editan en la ficha.
+    #[serde(default)]
+    pub configuracion: Vec<Carpeta>,
     /// Sus recursos en GPU Swap.
     #[serde(default)]
     pub gpu: Vec<String>,
@@ -56,6 +74,23 @@ pub struct Programa {
     /// Notas para quien lo lea (no se usan).
     #[serde(default)]
     pub notas: Vec<String>,
+}
+
+/// Cómo se sabe la versión instalada.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Version {
+    /// Un repo de git: la etiqueta más cercana, el commit y su fecha.
+    Git {
+        #[serde(default)]
+        ruta: String,
+    },
+    /// Lo que dice el ejecutable con `--version`; `patron` es una expresión regular y su primer grupo, la versión.
+    Exe { ruta: String, patron: String },
+    /// Un paquete de su entorno de Python.
+    Paquete { nombre: String },
+    /// El nombre de la carpeta a la que apunta un junction (`terminal\current` → `0.1.78`).
+    Enlace { ruta: String },
 }
 
 /// Una carpeta con nombre: relativa a la del programa, o con `{raiz}` o `%VARIABLES%`.
@@ -158,6 +193,16 @@ impl Programa {
         for c in &self.carpetas {
             if !self.carpeta_extra(r, c).is_dir() {
                 v.push(format!("no existe la carpeta «{}» ({})", c.nombre, c.ruta));
+            }
+        }
+        for c in &self.configuracion {
+            if !self.carpeta_extra(r, c).is_file() {
+                v.push(format!("no existe la configuración «{}» ({})", c.nombre, c.ruta));
+            }
+        }
+        for p in &self.python {
+            if crate::rutas::con_comodin(&carpeta.join(r.expandir(p))).is_empty() {
+                v.push(format!("no existe el entorno de Python {p}"));
             }
         }
         if let Some(i) = &self.icono

@@ -5,6 +5,9 @@ descripcion = "Turnos de la gráfica entre programas"
 notas = ["Turnos de la gráfica entre programas. Arranca con Windows. Se absorbe en K-Lab en la fase 5."]
 carpeta = 'E:\ProjectAI\GPU Swap'
 web = "http://127.0.0.1:8095"
+version = { tipo = "git" }
+python = [".venv"]
+disco = [{ nombre = "Datos", ruta = "data" }]
 
 [[registros]]
 nombre = "GPU Swap"

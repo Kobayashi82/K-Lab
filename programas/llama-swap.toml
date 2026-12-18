@@ -5,6 +5,9 @@ notas = ["Sirve los modelos de lenguaje (Qwen4 sobre Strata, Bonsai, Qwen 3.5) p
 carpeta = '{raiz}\Motores\Llama-Swap'
 web = "http://127.0.0.1:8082/ui"
 gpu = ["qwen4", "bonsai"]
+version = { tipo = "exe", ruta = "llama-swap.exe", patron = 'version: (v?\d+)' }
+modelos_en = ["config.yaml"]
+configuracion = [{ nombre = "Modelos (config.yaml)", ruta = "config.yaml" }]
 
 [[arrancar]]
 lanzador = "Llama-Swap.vbs"

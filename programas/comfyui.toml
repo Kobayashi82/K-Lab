@@ -5,6 +5,16 @@ carpeta = '{raiz}\Imagen\ComfyUI'
 web = "http://127.0.0.1:8188"
 gpu = ["comfyui"]
 notas = ["Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito.", "Sus modelos están en Modelos\\Imagen\\ComfyUI (ComfyUI\\models es un junction)."]
+version = { tipo = "git", ruta = "ComfyUI" }
+python = ["python_embeded"]
+modelos = ['{raiz}\Modelos\Imagen\ComfyUI']
+disco = [
+  { nombre = "Salida", ruta = 'ComfyUI\output' },
+  { nombre = "Entrada", ruta = 'ComfyUI\input' },
+  { nombre = "Nodos", ruta = 'ComfyUI\custom_nodes' },
+  { nombre = "Temporales", ruta = 'ComfyUI\temp' },
+]
+configuracion = [{ nombre = "Ajustes de la interfaz", ruta = 'ComfyUI\user\default\comfy.settings.json' }]
 
 [[carpetas]]
 nombre = "Salida"

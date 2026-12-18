@@ -2,13 +2,18 @@
 //! ajustes que K-Lab necesita fuera de los programas). Lo usa el programa (`app`) y se prueba sin él.
 
 pub mod atributos;
+pub mod configuracion;
+pub mod dependencias;
+pub mod disco;
 pub mod entorno;
 pub mod estado;
 pub mod grafica;
 pub mod manifiesto;
+pub mod modelos;
 pub mod red;
 pub mod registro;
 pub mod rutas;
+pub mod version;
 
 pub use manifiesto::{CATEGORIAS, Programa};
 pub use rutas::Raiz;

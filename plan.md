@@ -233,13 +233,15 @@ GPU Swap y los junctions que ellos usan.
 
 ### Fase 3: ficha completa
 
-- 3.1 Versión instalada (según el tipo: git, pip, ejecutable, archivo de versión).
-- 3.2 Espacio en disco desglosado: entorno, salida, cachés (calculado en segundo plano y guardado).
-- 3.3 Dependencias: Python, torch, CUDA y paquetes clave, con avisos.
-- 3.4 Modelos: los de `Modelos`, qué ocupan, quién los usa y su variante; los que no usa nadie.
+- 3.1 Versión instalada, según el tipo (git, ejecutable, paquete de Python, enlace). **Hecho (2026-12-18).**
+- 3.2 Espacio en disco desglosado (entorno, salida, cachés...), medido en segundo plano y guardado. **Hecho.**
+- 3.3 Dependencias: Python, CUDA y paquetes de cada entorno, con avisos (`uv pip check`). **Hecho.**
+- 3.4 Modelos: sección propia, con lo que ocupan, su variante, quién los usa y los que no tienen dueño. **Hecho.**
+  De ComfyUI se sabe que son suyos, no qué workflows usan cada uno.
 - 3.5 Logs: los últimos, en vivo y con búsqueda. **Hecho** con la consola (2.8).
-- 3.6 Configuración: ver y editar con copia previa; formularios para los ajustes importantes de los más usados.
-- 3.7 Abrir sus carpetas en el Explorador.
+- 3.6 Configuración: ver y editar con copia previa. **Hecho**, como texto y solo desde el PC o desde casa (nunca desde
+  internet: la de Llama-Swap dice qué se ejecuta). Faltan los formularios para los ajustes importantes.
+- 3.7 Abrir sus carpetas en el Explorador. **Hecho.**
 
 **Hecho cuando:** la ficha de cada programa responde a «qué versión es, qué ocupa, qué usa y dónde está».
 

@@ -1,7 +1,7 @@
 import { Check, ChevronDown, Loader2, Play, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Ficha, Pid } from "../api";
+import type { Modelo, Ficha, Pid } from "../api";
 import { categoria } from "../categorias";
 import { estadoVisible, useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
@@ -312,4 +312,15 @@ export function Panel({ titulo, accion, children, className }: { titulo?: ReactN
       {children}
     </section>
   );
+}
+
+/** El nombre de un modelo. `model` o `weights` no dicen nada: se usa el de su carpeta. */
+export function nombreModelo(m: Modelo): string {
+  const carpeta = m.carpeta.split("\\").pop();
+  return carpeta && /^(model|weights|pytorch_model|diffusion_pytorch_model)$/i.test(m.nombre) ? carpeta : m.nombre;
+}
+
+/** Su cuantización o tipo, si se sabe por el nombre. */
+export function ChipVariante({ m }: { m: Modelo }) {
+  return m.variante ? <span className="chip chip-gris">{m.variante}</span> : null;
 }

@@ -1,4 +1,4 @@
-import { Copy, ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
+import { Boxes, Copy, ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
 import { urlWeb } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { categoria } from "./categorias";
@@ -15,6 +15,7 @@ import { plural } from "./formato";
 import Ajustes from "./paginas/Ajustes";
 import Categoria from "./paginas/Categoria";
 import Entorno from "./paginas/Entorno";
+import Modelos from "./paginas/Modelos";
 import Rendimiento from "./paginas/Rendimiento";
 import Resumen from "./paginas/Resumen";
 import { ir, useRuta, type Ruta } from "./ruta";
@@ -60,6 +61,7 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
     const g = foto?.gpu?.medidor?.gpu;
     return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Rendimiento" icono={caja(Gauge, "#f59e5b")} subtitulo={g ? `CPU, RAM y ${g.nombre}` : "CPU, RAM y gráfica"} />;
   }
+  if (ruta.pagina === "modelos") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Modelos" icono={caja(Boxes, "#2dd4bf")} subtitulo="Cuáles hay, qué ocupan y quién los usa" />;
   if (ruta.pagina === "entorno") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Entorno" icono={caja(ShieldCheck, "#34d399")} subtitulo="Junctions, variables, ajustes de otros programas y cortafuegos" />;
   if (ruta.pagina === "ajustes") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Ajustes" icono={caja(Settings, "#94a3b8")} />;
   const marcha = foto?.programas.filter((p) => p.ahora.encendido).length ?? 0;
@@ -76,7 +78,7 @@ function Contenido() {
 
   useEffect(() => {
     const titulo =
-      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", rendimiento: "Rendimiento", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
+      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", rendimiento: "Rendimiento", modelos: "Modelos", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
     document.title = `${titulo} · K-Lab`;
   }, [ruta, foto]);
 
@@ -88,7 +90,14 @@ function Contenido() {
         <BarraPestanas ruta={ruta} volver={volver.current} />
         <Encabezado ruta={ruta} abrirLateral={() => setLateral(true)} />
         {error && <div className="banda-error">{error} Se reintenta solo.</div>}
-        {foto?.errores.length ? <div className="banda-error">{foto.errores.join(" · ")}</div> : null}
+        {foto?.errores.length ? (
+          <details className="banda-error">
+            <summary>{foto.errores.length === 1 ? "Un manifiesto no se puede leer" : `${foto.errores.length} manifiestos no se pueden leer`}: esos programas no salen</summary>
+            {foto.errores.map((e) => (
+              <pre key={e}>{e.trim()}</pre>
+            ))}
+          </details>
+        ) : null}
         <Pestanas activa={ruta.pagina === "web" ? ruta.id : null} />
         <main className="contenido" hidden={ruta.pagina === "web"}>
           {!foto ? (
@@ -99,6 +108,8 @@ function Contenido() {
             <Categoria ruta={ruta} />
           ) : ruta.pagina === "rendimiento" ? (
             <Rendimiento />
+          ) : ruta.pagina === "modelos" ? (
+            <Modelos ruta={ruta} />
           ) : ruta.pagina === "entorno" ? (
             <Entorno />
           ) : ruta.pagina === "web" ? null : ruta.pagina === "ajustes" ? (

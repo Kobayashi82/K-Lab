@@ -4,6 +4,7 @@
 mod acciones;
 mod casa;
 mod datos;
+mod detalle;
 mod gpu;
 mod historia;
 mod ordenes;
@@ -42,6 +43,8 @@ pub struct App {
     entorno: Mutex<Vec<Comprobacion>>,
     /// Lo medido en la última hora (las gráficas de Rendimiento).
     pub historia: historia::Historia,
+    /// Versión, dependencias, disco y modelos: lo que tarda en saberse.
+    pub detalles: detalle::Detalles,
     direcciones: Vec<Direccion>,
 }
 
@@ -113,6 +116,12 @@ impl App {
         let (p, e) = manifiesto::cargar(&self.raiz);
         *self.programas.write().unwrap() = p;
         *self.errores.write().unwrap() = e;
+        self.detalles.olvidar();
+    }
+
+    /// Los manifiestos, tal cual.
+    pub fn manifiestos(&self) -> Vec<Programa> {
+        self.programas.read().unwrap().clone()
     }
 
     /// Un programa, con lo cambiado desde K-Lab encima de su manifiesto.
@@ -284,6 +293,7 @@ fn main() {
                 sondeo: Mutex::new(Sondeo::new()),
                 entorno: Default::default(),
                 historia: Default::default(),
+                detalles: Default::default(),
                 direcciones: direcciones(),
             };
             st.cargar();

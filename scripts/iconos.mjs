@@ -21,7 +21,7 @@ const ICONOS = {
   audio: ["Music", "#ec6fa8"],
   imagen: ["Image", "#f59e5b"],
   voz: ["AudioLines", "#38bdf8"],
-  motores: ["Cpu", "#a3b1c6"],
+  motores: ["Cpu", "#a3e635"],
   modelos: ["Boxes", "#2dd4bf"],
   cache: ["Zap", "#facc15"],
   sandbox: ["FlaskConical", "#34d399"],

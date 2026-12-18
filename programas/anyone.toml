@@ -4,6 +4,10 @@ propio = true
 descripcion = "Juego narrativo por mensajes (aparcado)"
 notas = ["Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12."]
 carpeta = 'E:\ProjectAI\Anyone'
+version = { tipo = "git" }
+python = [".venv"]
+modelos = ['{raiz}\Modelos\Texto\Traductores\Hy-MT2-30B-A3B-Q4_K_M.gguf']
+disco = [{ nombre = "Datos", ruta = "data" }]
 
 [[registros]]
 nombre = "Worker"

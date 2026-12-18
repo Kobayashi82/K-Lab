@@ -4,6 +4,11 @@ descripcion = "Chat con los modelos de Llama-Swap"
 notas = ["Chat en el navegador con los modelos de Llama-Swap."]
 carpeta = '{raiz}\Texto\Open WebUI'
 web = "http://127.0.0.1:8093"
+version = { tipo = "paquete", nombre = "open-webui" }
+python = ["venv"]
+modelos = ["sentence-transformers/all-MiniLM-L6-v2"]
+# Está dentro del venv, pero son sus datos (conversaciones, archivos subidos).
+disco = [{ nombre = "Datos", ruta = 'venv\Lib\site-packages\open_webui\data' }]
 
 [[arrancar]]
 lanzador = "OpenWebUI.vbs"

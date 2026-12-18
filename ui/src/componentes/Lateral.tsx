@@ -1,4 +1,4 @@
-import { Gauge, Globe, LayoutDashboard, Monitor, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
+import { Boxes, Gauge, Globe, LayoutDashboard, Monitor, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
 import { categoria, DE_SISTEMA } from "../categorias";
 import { useKLab } from "../estado";
@@ -85,9 +85,12 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
         {cats.filter((c) => !DE_SISTEMA.includes(c)).map(enlaceCategoria)}
 
         <div className="nav-grupo">Sistema</div>
-        {cats.filter((c) => DE_SISTEMA.includes(c)).map(enlaceCategoria)}
         <Enlace activo={ruta.pagina === "rendimiento"} onClick={() => ve({ pagina: "rendimiento" })} icono={Gauge} color="#f59e5b" cuenta={pausa ? "pausa" : undefined} alerta={!!pausa}>
           Rendimiento
+        </Enlace>
+        {foto && enlaceCategoria("Motores")}
+        <Enlace activo={ruta.pagina === "modelos"} onClick={() => ve({ pagina: "modelos" })} icono={Boxes} color="#2dd4bf">
+          Modelos
         </Enlace>
         <Enlace activo={ruta.pagina === "entorno"} onClick={() => ve({ pagina: "entorno" })} icono={ShieldCheck} color="#34d399" cuenta={malEntorno ? String(malEntorno) : undefined} alerta={malEntorno > 0}>
           Entorno

@@ -16,6 +16,18 @@ icono = "Icon.ico"                       # su imagen (png, jpg, webp, svg, gif o
 gpu = ["acestep"]                        # sus recursos en GPU Swap
 notas = ["Para quien lo lea; K-Lab no las usa."]
 
+# De dónde sale la versión instalada (opcional). Uno de estos:
+version = { tipo = "git", ruta = "ACE Step" }                              # etiqueta, commit y fecha del repo
+# version = { tipo = "exe", ruta = "x.exe", patron = 'version: (v\d+)' }    # lo que dice con --version
+# version = { tipo = "paquete", nombre = "open-webui" }                    # un paquete de su entorno de Python
+# version = { tipo = "enlace", ruta = 'terminal\current' }                 # el nombre de la carpeta a la que apunta
+
+python = ['ACE Step\.venv']              # sus entornos de Python; un tramo puede ser * (runtime\*\venv)
+modelos = ['{raiz}\Modelos\Audio\ACE Step']   # carpetas o archivos, o un repo de la caché de HF ("autor/modelo")
+modelos_en = []                          # archivos suyos que nombran modelos (config.yaml): usa los que salgan
+disco = [{ nombre = "Canciones", ruta = 'ACE Step\gradio_outputs' }]    # partes que se cuentan aparte al medir
+configuracion = [{ nombre = ".env", ruta = 'ACE Step\.env' }]           # se ven y se editan en la ficha
+
 # Carpetas suyas que se abren a menudo (salida, entrada...), relativas a la suya o con {raiz}.
 [[carpetas]]
 nombre = "Canciones"

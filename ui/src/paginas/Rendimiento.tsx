@@ -102,7 +102,15 @@ export default function Rendimiento() {
   return (
     <div className="pagina">
       <div className="columnas">
-        <Panel titulo={g ? `Gráfica · ${g.nombre}` : "Gráfica"} className="ancho" accion={gpu && <BotonPausa gpu={gpu} />}>
+        <Panel titulo={g ? `Gráfica · ${g.nombre}` : "Gráfica"} className="ancho" accion={
+            <span className="panel-acciones">
+              <button type="button" className="enlace" onClick={() => ir({ pagina: "rendimiento" }, "gpu-swap")}>
+                GPU Swap
+              </button>
+              {gpu && <BotonPausa gpu={gpu} />}
+            </span>
+          }
+        >
           {gpu?.bloqueo && (
             <div className="banda-aviso">
               <Pause size={15} /> Turnos en pausa ({gpu.bloqueo}){gpu.juego_exe ? ` por ${gpu.juego_exe}` : ""}
@@ -141,7 +149,7 @@ export default function Rendimiento() {
               </div>
             </>
           ) : (
-            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde Servicios." />
+            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde su ficha, en el enlace «GPU Swap» de arriba." />
           )}
         </Panel>
 

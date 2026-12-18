@@ -645,3 +645,74 @@ button.pestana-arriba { padding-right: 12px; }
 .reg-pie { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 2px 10px; border-top: 1px solid var(--borde); color: var(--tenue); font-size: 11.5px; }
 .reg-pie .rojo { color: var(--rojo); }
 @media (max-width: 700px) { .velo-registro { padding: 0; } }
+
+/* ---------- Versión, disco, dependencias y modelos ---------- */
+.h-accion { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.rojo { color: var(--rojo); }
+.version-fila { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.version-n { font-size: 17px; font-variant-numeric: tabular-nums; }
+.disco-cabeza { display: flex; align-items: baseline; gap: 10px; }
+.disco-cabeza span { font-size: 12.5px; }
+.disco-barra { display: flex; gap: 2px; height: 8px; margin: 8px 0 10px; border-radius: 4px; overflow: hidden; background: var(--superficie-2); }
+.disco-barra span { min-width: 2px; flex-basis: 0; }
+.disco-partes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.disco-partes li { display: grid; grid-template-columns: 8px 1fr auto 76px; align-items: center; gap: 9px; }
+.disco-partes i { width: 8px; height: 8px; border-radius: 2px; }
+.disco-partes small { color: var(--tenue); font-size: 12px; }
+.disco-partes strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.py-entorno { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.py-entorno + .py-entorno { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--borde); }
+.py-claves { display: flex; flex-wrap: wrap; gap: 6px; }
+.py-dato { padding: 3px 9px; border-radius: 6px; background: var(--superficie-2); color: var(--tenue); font-size: 12.5px; }
+.py-dato strong { color: var(--texto); font-weight: 600; }
+.desplegar { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: none; background: none; color: var(--texto-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.desplegar:hover { color: var(--texto); }
+.desplegar[aria-expanded="true"] svg { transform: rotate(180deg); }
+.py-todos { width: 100%; }
+.py-todos input { width: 100%; margin-bottom: 6px; }
+.py-todos ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+.py-todos li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--borde); font-size: 12.5px; }
+.mod-ficha ul { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mod-ficha li { display: flex; align-items: center; gap: 9px; }
+.mod-ficha li svg { color: #2dd4bf; flex: none; }
+.mod-ficha li strong { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mod-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtros { flex-wrap: wrap; }
+.mod-barra { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
+.mod-barra input { width: min(340px, 100%); }
+.mod-barra .hueco { flex: 1; }
+.mod-grupo { margin-bottom: 22px; }
+.mod-grupo header { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.mod-grupo header > svg { color: var(--c); }
+.mod-grupo h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.mod-grupo .hueco { flex: 1; }
+.mod-lista { border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); overflow: hidden; }
+.mod-fila { display: grid; grid-template-columns: minmax(0, 1fr) 150px 80px 230px 28px; align-items: center; gap: 14px; padding: 8px 14px; }
+.mod-fila + .mod-fila { border-top: 1px solid var(--borde); }
+.mod-fila:hover { background: var(--superficie-2); }
+.mod-fila small { color: var(--tenue); font-size: 12px; }
+.mod-quien { display: flex; flex-direction: column; min-width: 0; }
+.mod-quien strong, .mod-quien small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-quien strong { font-weight: 600; }
+.mod-tipo { display: flex; align-items: center; gap: 8px; }
+.mod-fila .num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mod-usan { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.mod-dueno { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; border: 1px solid var(--borde); border-radius: 7px; background: none; color: var(--texto-2); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.mod-dueno:hover { border-color: var(--borde-fuerte); color: var(--texto); }
+.mod-dueno .avatar { width: 18px; height: 18px; border-radius: 5px; }
+.mod-dueno .avatar svg { width: 11px; height: 11px; }
+.editor .reg-barra { gap: 8px; padding: 8px 10px; }
+.editor-error { padding: 8px 14px; background: var(--rojo-suave); color: var(--rojo); white-space: pre-wrap; }
+.editor-texto { flex: 1; min-height: 0; width: 100%; padding: 12px 14px; border: none; border-radius: 0; outline: none; resize: none; background: var(--fondo); color: var(--texto); font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.55; tab-size: 2; }
+@media (max-width: 900px) {
+  .mod-fila { grid-template-columns: minmax(0, 1fr) auto 28px; }
+  .mod-tipo { display: none; }
+  .mod-usan { grid-column: 1 / -1; grid-row: 2; }
+}
+.panel-acciones { display: inline-flex; align-items: center; gap: 12px; }
+details.banda-error { max-height: 45vh; overflow: auto; }
+.banda-error summary { cursor: pointer; }
+.banda-error pre { margin: 8px 0 0; white-space: pre-wrap; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+.mod-barra input, .py-todos input, .reg-buscar input { padding: 6px 10px; border: 1px solid var(--borde); border-radius: var(--radio-peq); background: var(--superficie); color: var(--texto); font: inherit; font-size: 13px; outline: none; }
+.mod-barra input:focus, .py-todos input:focus, .reg-buscar input:focus { border-color: var(--acento); }
+.reg-buscar input { padding: 2px 7px; font-size: 12px; }

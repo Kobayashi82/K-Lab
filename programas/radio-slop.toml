@@ -5,6 +5,11 @@ descripcion = "Emisora de radio generada por IA"
 notas = ["Emisora de radio generada por IA (canciones con ACE Music y ACE Step), con app Android."]
 carpeta = 'E:\ProjectAI\Radio Slop'
 gpu = ["letras", "acemusic", "acestep"]
+version = { tipo = "git" }
+python = [".venv", 'letras\.venv', 'data\tts\env-libra']
+modelos = ['data\tts\models', '{raiz}\Modelos\Texto\Bonsai\Bonsai 2.5 27B\Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf']
+disco = [{ nombre = "Canciones y datos", ruta = "data" }, { nombre = "App Android", ruta = "android" }]
+configuracion = [{ nombre = "config.toml", ruta = "config.toml" }]
 
 [[registros]]
 nombre = "Emitir"

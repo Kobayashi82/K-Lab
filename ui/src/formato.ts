@@ -31,6 +31,7 @@ export function memoria(mb: number | null | undefined): string {
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1048576) return `${Math.round(n / 1024)} KB`;
+  if (n < 10485760) return `${nf(1).format(n / 1048576)} MB`;
   return memoria(n / 1048576);
 }
 

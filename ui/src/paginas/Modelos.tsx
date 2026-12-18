@@ -1,0 +1,146 @@
+import { ArrowDownWideNarrow, Boxes, FolderOpen, HardDrive, RefreshCw, SearchX, Unlink } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import * as api from "../api";
+import type { Modelo } from "../api";
+import { categoria } from "../categorias";
+import { Avatar, Boton, ChipVariante, nombreModelo, Vacio } from "../componentes/comunes";
+import { useKLab } from "../estado";
+import { bytes, plural } from "../formato";
+import { ir, type Ruta } from "../ruta";
+
+const suma = (l: Modelo[]) => l.reduce((s, m) => s + m.bytes, 0);
+
+/** Todos los modelos del disco: qué son, qué ocupan y qué programas los usan. */
+export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "modelos" }> }) {
+  const { foto, hacer } = useKLab();
+  const [lista, setLista] = useState<Modelo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [buscar, setBuscar] = useState("");
+  const [porTamano, setPorTamano] = useState(false);
+
+  const cargar = useCallback(async (deNuevo: boolean) => {
+    setCargando(true);
+    try {
+      setLista(await api.modelos(deNuevo));
+      setError(null);
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+    setCargando(false);
+  }, []);
+  useEffect(() => {
+    cargar(false);
+  }, [cargar]);
+
+  const de = ruta.de ?? null;
+  const vistos = useMemo(() => {
+    const t = buscar.trim().toLowerCase();
+    return (lista ?? []).filter((m) => (!de || (de === "nadie" ? !m.usan.length : m.usan.includes(de))) && (!t || `${m.grupo} ${m.carpeta} ${m.nombre} ${m.variante ?? ""}`.toLowerCase().includes(t)));
+  }, [lista, de, buscar]);
+  const grupos = useMemo(() => {
+    const g = new Map<string, Modelo[]>();
+    for (const m of vistos) g.set(m.grupo, [...(g.get(m.grupo) ?? []), m]);
+    if (porTamano) g.forEach((l) => l.sort((a, b) => b.bytes - a.bytes));
+    return [...g];
+  }, [vistos, porTamano]);
+
+  if (!foto) return null;
+  if (!lista) return error ? <Vacio icono={Boxes} titulo="No se pudo leer la lista" texto={error} /> : <Vacio icono={Boxes} titulo="Buscando modelos…" />;
+
+  const filtro = (clave: string | null, texto: React.ReactNode, l: Modelo[]) => (
+    <button key={clave ?? "todos"} type="button" className={de === clave ? "filtro activo" : "filtro"} onClick={() => ir(clave ? { pagina: "modelos", de: clave } : { pagina: "modelos" }, null, true)}>
+      {texto} · {bytes(suma(l))}
+    </button>
+  );
+  const sueltos = lista.filter((m) => !m.usan.length);
+
+  return (
+    <div className="pagina">
+      <p className="pagina-texto tenue">
+        Los archivos de modelo de <code>Modelos</code>, los que guardan los programas en su carpeta y la caché de Hugging Face. Quién usa cada uno sale de los manifiestos y de las configuraciones que los nombran.
+      </p>
+      <div className="filtros">
+        {filtro(null, `Todos (${lista.length})`, lista)}
+        {foto.programas
+          .map((p) => ({ p, l: lista.filter((m) => m.usan.includes(p.id)) }))
+          .filter((x) => x.l.length)
+          .map((x) => filtro(x.p.id, x.p.nombre, x.l))}
+        {sueltos.length > 0 && filtro("nadie", `Sin dueño (${sueltos.length})`, sueltos)}
+      </div>
+      <div className="mod-barra">
+        <input type="search" value={buscar} placeholder="Buscar por nombre, carpeta o variante" spellCheck={false} onChange={(e) => setBuscar(e.target.value)} />
+        <span className="tenue">
+          {plural(vistos.length, "modelo", "modelos")} · {bytes(suma(vistos))}
+        </span>
+        <span className="hueco" />
+        <Boton icono={ArrowDownWideNarrow} pequeno tipo={porTamano ? "normal" : "fantasma"} onClick={() => setPorTamano(!porTamano)} title={porTamano ? "Ordenar por carpeta" : "Ordenar por tamaño"}>
+          Por tamaño
+        </Boton>
+        <Boton icono={RefreshCw} pequeno tipo="fantasma" disabled={cargando} onClick={() => cargar(true)} title="Volver a buscar en el disco" />
+      </div>
+      {error && <p className="rojo">{error}</p>}
+      {de === "nadie" && sueltos.length > 0 && (
+        <div className="banda-aviso">
+          <Unlink size={15} /> K-Lab no sabe que los use ningún programa. Antes de borrar uno, comprueba que no lo usas a mano.
+        </div>
+      )}
+      {!vistos.length && <Vacio icono={SearchX} titulo="Ningún modelo coincide" />}
+      {grupos.map(([g, l]) => {
+        const programa = foto.programas.find((p) => p.nombre === g);
+        const meta = g === "Hugging Face" ? { icono: HardDrive, color: "#facc15" } : categoria(programa?.categoria ?? g);
+        const Icono = meta.icono;
+        return (
+          <section key={g} className="mod-grupo" style={{ "--c": meta.color } as React.CSSProperties}>
+            <header>
+              <Icono size={16} />
+              <h3>{g}</h3>
+              {programa && <span className="tenue">en su carpeta</span>}
+              {g === "Hugging Face" && <span className="tenue">caché: lo que bajan los programas por su cuenta</span>}
+              <span className="hueco" />
+              <span className="tenue">
+                {l.length} · {bytes(suma(l))}
+              </span>
+            </header>
+            <div className="mod-lista">
+              {l.map((m) => (
+                <div key={m.ruta} className="mod-fila">
+                  <span className="mod-quien" title={m.ruta}>
+                    <strong>{nombreModelo(m)}</strong>
+                    <small>
+                      {m.carpeta || "—"}
+                      {m.partes > 1 && ` · ${m.partes} partes`}
+                    </small>
+                  </span>
+                  <span className="mod-tipo">
+                    <ChipVariante m={m} />
+                    <small>{m.formato}</small>
+                  </span>
+                  <strong className="num">{bytes(m.bytes)}</strong>
+                  <span className="mod-usan">
+                    {m.usan.length
+                      ? m.usan.map((id) => {
+                          const p = foto.programas.find((x) => x.id === id);
+                          return (
+                            p && (
+                              <button key={id} type="button" className="mod-dueno" onClick={() => ir(ruta, id)} title={`Ficha de ${p.nombre}`}>
+                                <Avatar p={p} />
+                                {p.nombre}
+                              </button>
+                            )
+                          );
+                        })
+                      : <span className="chip chip-ambar">sin dueño</span>}
+                  </span>
+                  <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => hacer("No se pudo abrir la carpeta", () => api.abrirModelo(m.ruta))} title="Abrir su carpeta (en el PC)">
+                    <FolderOpen size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

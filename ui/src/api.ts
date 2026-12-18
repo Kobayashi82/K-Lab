@@ -14,6 +14,14 @@ export interface Accion { nombre?: string; lanzador: string; argumentos: string[
 export interface Proceso { exe?: string; contiene?: string }
 export interface Carpeta { nombre: string; ruta: string }
 /** Un registro que se ve en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa. */
+/** Lo que tarda en saberse de un programa. */
+export interface Instalada { version: string; detalle: string; fecha: string | null; origen: string | null }
+export interface Paquete { nombre: string; version: string; clave: boolean }
+export interface EntornoPython { ruta: string; python: string | null; cuda: string | null; paquetes: Paquete[]; avisos: string[] }
+export interface Medida { cuando: number; partes: { nombre: string; bytes: number; archivos: number }[] }
+export interface Detalle { version: Instalada | null; version_error: string | null; entornos: EntornoPython[]; disco: Medida | null; midiendo: boolean }
+export interface Modelo { grupo: string; carpeta: string; nombre: string; ruta: string; bytes: number; partes: number; formato: string; variante: string | null; usan: string[] }
+export interface ArchivoConfiguracion { texto: string; marca: string; formato: string; copias: string[] }
 export interface Registro { nombre: string; ruta: string; existe: boolean; consola: boolean }
 /** Un trozo de un registro: con `nuevo`, sustituye a lo que se tenía; si no, va a continuación. */
 export interface Trozo { texto: string; fin: number; tamano: number; nuevo: boolean; omitido: number; modificado: number | null }
@@ -44,6 +52,7 @@ export interface Ficha {
   /** Lo cambiado desde K-Lab encima del manifiesto. */
   cambiado: { descripcion: boolean; carpetas: boolean };
   registros: Registro[];
+  configuracion: Carpeta[];
 }
 export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
 export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
@@ -116,6 +125,12 @@ export const foto = () => orden<Foto>("foto");
 export const accion = (id: string, que: "arrancar" | "cerrar" | "actualizar", indice?: number) => orden("accion", indice === undefined ? { id, que } : { id, que, indice });
 export const abrir = (id: string, que: "web" | "carpeta" | "registro", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
 export const registro = (id: string, indice: number, desde?: number) => orden<Trozo | null>("registro", desde === undefined ? { id, indice } : { id, indice, desde });
+export const detalle = (id: string, deNuevo = false) => orden<Detalle>("detalle", { id, de_nuevo: deNuevo });
+export const modelos = (deNuevo = false) => orden<Modelo[]>("modelos", { de_nuevo: deNuevo });
+export const abrirModelo = (ruta: string) => orden("abrir_modelo", { ruta });
+export const configuracion = (id: string, indice: number) => orden<ArchivoConfiguracion>("configuracion", { id, indice });
+export const configuracionCopia = (id: string, indice: number, copia: string) => orden<string>("configuracion", { id, indice, copia });
+export const configuracionGuardar = (id: string, indice: number, texto: string, marca: string) => orden<ArchivoConfiguracion>("configuracion_guardar", { id, indice, texto, marca });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });

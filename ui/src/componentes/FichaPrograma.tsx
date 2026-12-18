@@ -7,6 +7,7 @@ import { useKLab } from "../estado";
 import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Avatar, Boton, BotonMarcha, Confirmar, EstadoPill, FormasArranque, Menu, OpcionMenu, Procesos } from "./comunes";
+import DetallePrograma from "./Detalle";
 import Editable from "./Editable";
 import Registros from "./Registro";
 
@@ -231,6 +232,8 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
               <Registros key={p.id} p={p} />
             </section>
           )}
+
+          <DetallePrograma key={`detalle-${p.id}`} p={p} />
 
           {p.arrancar.length > 1 && (
             <section>

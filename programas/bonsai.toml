@@ -5,6 +5,10 @@ notas = ["El fork de llama.cpp de PrismML para Bonsai. Lo usa Llama-Swap; tambi√
 carpeta = '{raiz}\Motores\Llama-CPP (Bonsai)'
 web = "http://127.0.0.1:8081"
 gpu = ["bonsai"]
+version = { tipo = "exe", ruta = 'bin\cuda\llama-server.exe', patron = 'build (\d+)' }
+python = [".venv"]
+modelos_en = ["Bonsai.ini"]
+configuracion = [{ nombre = "Servidor propio (Bonsai.ini)", ruta = "Bonsai.ini" }]
 
 [[arrancar]]
 nombre = "Servidor propio (8081)"

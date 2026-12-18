@@ -4,6 +4,9 @@ descripcion = "De imagen a SVG"
 carpeta = '{raiz}\Imagen\Unlimited SVG'
 web = "http://127.0.0.1:7791"
 notas = ["De imagen a SVG, con web propia.", "Su modelo está en Modelos\\Imagen\\Unlimited SVG (model es un junction).", "No tiene lanzador para cerrarlo: arrancado con el .bat, se cierra su ventana; desde K-Lab, «Cerrar» termina sus procesos."]
+python = [".venv"]
+modelos = ['{raiz}\Modelos\Imagen\Unlimited SVG']
+disco = [{ nombre = "Salidas", ruta = "salidas" }, { nombre = "Pruebas", ruta = "pruebas" }]
 
 [[arrancar]]
 lanzador = "Unlimited SVG.bat"

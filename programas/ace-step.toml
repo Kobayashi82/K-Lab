@@ -5,6 +5,15 @@ notas = ["Música con ACE-Step 1.5 (Gradio). Turbo o XL, con el modelo de letras
 carpeta = '{raiz}\Audio\ACE Step'
 web = "http://127.0.0.1:7860"
 gpu = ["acestep"]
+version = { tipo = "git", ruta = "ACE Step" }
+python = ['ACE Step\.venv']
+modelos = ['{raiz}\Modelos\Audio\ACE Step']
+disco = [
+  { nombre = "Canciones", ruta = 'ACE Step\gradio_outputs' },
+  { nombre = "Voces", ruta = "Voces" },
+  { nombre = "Caché", ruta = 'ACE Step\.cache' },
+]
+configuracion = [{ nombre = ".env", ruta = 'ACE Step\.env' }]
 
 [[carpetas]]
 nombre = "Canciones"

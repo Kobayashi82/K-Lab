@@ -7,6 +7,8 @@ export type Ruta =
   | { pagina: "categoria"; categoria: string }
   | { pagina: "rendimiento" }
   | { pagina: "entorno" }
+  /** `de`: solo los de un programa, o «nadie». */
+  | { pagina: "modelos"; de?: string }
   | { pagina: "ajustes" }
   | { pagina: "web"; id: string }
   | { pagina: "buscar"; texto: string };
@@ -19,6 +21,7 @@ export function leerRuta(hash = location.hash): { ruta: Ruta; programa: string |
   if (partes[0] === "categoria" && partes[1]) ruta = { pagina: "categoria", categoria: partes[1] };
   else if (partes[0] === "buscar") ruta = { pagina: "buscar", texto: partes[1] ?? "" };
   else if (partes[0] === "web" && partes[1]) ruta = { pagina: "web", id: partes[1] };
+  else if (partes[0] === "modelos") ruta = partes[1] ? { pagina: "modelos", de: partes[1] } : { pagina: "modelos" };
   else if (partes[0] === "grafica") ruta = { pagina: "rendimiento" }; // el nombre de antes
   else if (partes[0] === "rendimiento" || partes[0] === "entorno" || partes[0] === "ajustes") ruta = { pagina: partes[0] };
   return { ruta, programa };
@@ -29,6 +32,7 @@ export function hashDe(r: Ruta, programa?: string | null): string {
   if (r.pagina === "categoria") h = `#/categoria/${encodeURIComponent(r.categoria)}`;
   else if (r.pagina === "buscar") h = `#/buscar/${encodeURIComponent(r.texto)}`;
   else if (r.pagina === "web") h = `#/web/${encodeURIComponent(r.id)}`;
+  else if (r.pagina === "modelos" && r.de) h = `#/modelos/${encodeURIComponent(r.de)}`;
   else if (r.pagina !== "resumen") h = `#/${r.pagina}`;
   return programa ? `${h}?p=${encodeURIComponent(programa)}` : h;
 }

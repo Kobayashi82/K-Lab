@@ -5,6 +5,14 @@ notas = ["Música con ACE Music v1 Flash. El puente abre la web a la red y pasa 
 carpeta = '{raiz}\Audio\ACE Music'
 web = "http://127.0.0.1:23765"
 gpu = ["acemusic"]
+version = { tipo = "exe", ruta = 'ACE Music\acemusic.exe', patron = 'acemusic ([\d.]+)' }
+python = ['ACE Music\runtime\*\venv']
+modelos = ['{raiz}\Modelos\Audio\ACE Music']
+disco = [
+  { nombre = "Canciones", ruta = "Output" },
+  { nombre = "Python y herramientas", ruta = 'ACE Music\runtime' },
+  { nombre = "Copia de los venvs (2026-12-18)", ruta = "copia-venvs-2026-12-18" },
+]
 
 [[carpetas]]
 nombre = "Canciones"

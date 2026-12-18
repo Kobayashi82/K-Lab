@@ -14,7 +14,7 @@
 | Llama-Swap | Texto | servidor de modelos | < 0,1 GB | `Llama-Swap.vbs`, `Close` (mata también todos los `llama-server` y Strata), `Unload` (también Ollama), `Update.ps1` (GitHub) | 8082 | `qwen4`, `bonsai` (en `config.yaml`) | `llama-swap.exe --version`; `mostlygeek/llama-swap` | — |
 | Llama-CPP | Texto | motor (binarios) | 1,4 GB | lo lanza Llama-Swap; `Update.ps1` (build CUDA 12.4 de `ggml-org/llama.cpp`) | — | — | `llama-server.exe --version` (build bNNNN) | — |
 | Llama-CPP (Bonsai) | Texto | motor (fork de PrismML) | 24,5 GB | `Bonsai.vbs` (router propio en 8081), `Close`, `Unload`, `Update.ps1` (versión que fija `PrismML-Eng/Bonsai-demo`) | 8081 | vía Llama-Swap | `bin\cuda\.llama_release` (`prism-b12368-cefef7c`, CUDA 13.3) | venv 3.11.9 (solo para bajar modelos) |
-| Strata | Texto | motor (lo lanza Llama-Swap) | 0,2 GB + 0,8 GB de packs + 22,8 GB de `conversation-spill` | perfiles `qwen4-shared.json`, `qwen4-code64k.json` | — | `qwen4` | carpeta `terminal\<versión>` (0.1.78), `current` es un junction | Python propio en `terminal\current\python` |
+| Strata | Texto | motor (lo lanza Llama-Swap) | 0,2 GB + 0,8 GB de packs | perfiles `qwen4-shared.json`, `qwen4-code64k.json` | — | `qwen4` | carpeta `terminal\<versión>` (0.1.78), `current` es un junction | Python propio en `terminal\current\python` |
 | Ollama | (se quita) | servidor de modelos | 2,4 GB | `Ollama.vbs`, `Close`, `Unload`, `Update.ps1` (GitHub), `Añadir modelo.ps1` (enlace duro al .gguf) | 11434 (0.0.0.0) | — | `ollama.exe --version` | — |
 | Open WebUI | Texto | venv (pip) | 3,0 GB | `OpenWebUI.vbs`, `Close`, `Update.ps1` (pip + parche `/tmp`), `Rebuild venv.ps1` | 8093 | — | paquete `open_webui` (0.14.2) | 3.11.9 (Python del sistema), torch 2.13.0 (CPU) |
 | Modelos LLM | Modelos\Texto | datos | 101,5 GB | — | — | — | — | — |
@@ -31,8 +31,8 @@
 **Total: unos 527 GB.** Lo más grande: ComfyUI (257 GB), modelos LLM (101,5 GB), ACE Step (38,4 GB). Los modelos de
 Ollama son enlaces duros a los .gguf de `Models` (se cuentan una vez; mover dentro de E: los conserva).
 
-**`LLM\conversation-spill`** (22,8 GB): sesiones de conversación que Strata vuelca a disco (`conv-*.session`, del
-2026-12-17, carpeta con el PID 13308). Parece un resto de un proceso ya cerrado: revisar con el usuario si se borra.
+**`LLM\conversation-spill`** (22,8 GB): conversaciones de Strata volcadas de la RAM al disco, de un proceso ya
+cerrado. Borrado el 2026-12-18 con el visto bueno del usuario; en K-Lab irá a `Cache\Strata`.
 
 ## Tipos (para los adaptadores)
 
@@ -59,6 +59,8 @@ Ollama son enlaces duros a los .gguf de `Models` (se cuentan una vez; mover dent
 | Venvs de uv (ACE Step, Echo, Radio Slop, Anyone, GPU Swap, Unlimited SVG, Bonsai) | sus `Scripts\*.exe` llevan la ruta del venv | `uv sync` (Unlimited SVG y Bonsai: rehacer con uv/pip) |
 | `LLM\Strata\terminal\current` (junction) | `E:\ProjectAI\LLM\Strata\terminal\0.1.78` | rehacer el junction |
 | `LLM\Strata\qwen4-shared.json`, `qwen4-code64k.json` | packs, modelos, `cwd`, tokenizer, logs | editar (copia antes) |
+| Motor de Strata | está fuera, en `%LOCALAPPDATA%\Strata` (1,4 GB); los perfiles lo piden como `component:strata-q4-lite` | se queda donde está (no depende de la ruta de `ProjectAI`) |
+| Volcado de conversaciones de Strata | por defecto, junto a la carpeta `packs` (`LLM\conversation-spill`) | `--conversation-spill-dir` a `Cache\Strata` |
 | `LLM\packs\…\compat-bf16.json` | `trunk40.gguf` | editar |
 | `LLM\Llama-Swap\config.yaml` (fuera de git) | `llama-server.exe` de Llama-CPP y Bonsai, `Models`, modelos de Bonsai, Strata | editar (copia antes) |
 | `LLM\Ollama\Ollama.ps1`, `Añadir modelo.ps1`, `Modelfile` | `E:\ProjectAI\LLM\Models\Ollama` y un .gguf | editar |

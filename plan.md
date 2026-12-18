@@ -43,6 +43,7 @@ E:\K-Lab\
   Voz\                los motores de TTS y STT del servicio de voz
   Mis Proyectos\      Echo, Radio Slop, Anyone
   Modelos\            todos los modelos, por categoría (ver abajo)
+  Cache\              lo que se rehace solo y se puede vaciar sin perder nada (ver abajo)
   Zona de pruebas\    candidatos aún sin adoptar, pruebas y resultados de las comparaciones (lo de ProjectAI\Pruebas)
 ```
 
@@ -72,6 +73,18 @@ E:\K-Lab\Modelos\
   archivo (`config.yaml` de Llama-Swap, `extra_model_paths.yaml` de ComfyUI) o, si no hay otra forma, un junction.
   En el manifiesto de cada programa consta qué modelos usa.
 - Borrar un programa ya no borra sus modelos: K-Lab avisa de los modelos que no usa nadie.
+
+### Cache
+
+`E:\K-Lab\Cache\<programa>`: lo que cada programa guarda para ir más rápido y puede volver a crear. Regla: **vaciar
+`Cache` nunca pierde nada**, solo tiempo. K-Lab enseña lo que ocupa cada una y permite vaciarla.
+
+- **Strata** (`Cache\Strata`): las conversaciones que vuelca de la RAM al disco (hasta 32 GB). Se le indica con
+  `--conversation-spill-dir` en sus perfiles; sin ella las crea junto a la carpeta `packs`.
+- Más adelante, las cachés de compilación (triton, torchinductor) y otras por el estilo.
+- La caché de Hugging Face **no** va aquí: guarda modelos que se usan, va en `Modelos\HuggingFace`.
+
+Mismo disco que el resto (E:, NVMe): el volcado de Strata pide un SSD, y moverlo a otro disco no aporta nada.
 
 ## Cómo se traslada un programa
 
@@ -160,7 +173,8 @@ Cada fase termina con algo que ya se puede usar. «Hecho cuando» es la prueba d
 Antes de escribir el programa, para que el orden exista ya. Cada traslado sigue los pasos de «Cómo se traslada».
 
 - 1.1 **Pila de LLM** a `Texto` y `Modelos\Texto`: Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata y sus packs, y
-  la caché de Hugging Face a `Modelos\HuggingFace` (`HF_HOME`). **Quitar Ollama** (no tiene modelos; quitar también
+  la caché de Hugging Face a `Modelos\HuggingFace` (`HF_HOME`). El volcado de conversaciones de Strata, a
+  `Cache\Strata` (`--conversation-spill-dir` en sus dos perfiles). **Quitar Ollama** (no tiene modelos; quitar también
   `OLLAMA_MODELS`, sus comandos de K-Desktop y su línea en `Llama-Swap - Unload.ps1`). Open WebUI a `Texto`.
   Antes, sacar la ruta de Llama-Swap de K-Fitness (`app\src\ia.rs`) a su configuración.
 - 1.2 ACE Step y ACE Music a `Audio`, con sus modelos en `Modelos\Audio`.

@@ -1,4 +1,4 @@
-import { AlertTriangle, AppWindow, Copy, Download, ExternalLink, FileCode2, FolderOpen, ImagePlus, Pencil, Plus, RotateCcw, StickyNote, Trash2, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Copy, ExternalLink, FileCode2, FolderOpen, ImagePlus, Pencil, Plus, RotateCcw, StickyNote, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { enVentana, urlWeb, type Carpeta, type Ficha } from "../api";
@@ -6,7 +6,9 @@ import { categoria } from "../categorias";
 import { useKLab } from "../estado";
 import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
-import { Avatar, Boton, BotonMarcha, Confirmar, EstadoPill, FormasArranque, Menu, OpcionMenu, Procesos } from "./comunes";
+import { Avatar, Boton, BotonMarcha, EstadoPill, FormasArranque, Menu, OpcionMenu, Procesos } from "./comunes";
+import Actualizaciones from "./Actualizaciones";
+import CajaTexto from "./CajaTexto";
 import DetallePrograma from "./Detalle";
 import Editable from "./Editable";
 import Registros from "./Registro";
@@ -52,8 +54,8 @@ function Carpetas({ p }: { p: Ficha }) {
       >
         {lista.map((c, i) => (
           <div key={i} className="carpeta-fila">
-            <input value={c.nombre} placeholder="Nombre" required onChange={(e) => setLista(lista.map((x, j) => (j === i ? { ...x, nombre: e.target.value } : x)))} />
-            <input value={c.ruta} placeholder="Ruta: Output, o {raiz}\…" required spellCheck={false} onChange={(e) => setLista(lista.map((x, j) => (j === i ? { ...x, ruta: e.target.value } : x)))} />
+            <CajaTexto valor={c.nombre} placeholder="Nombre" required onValor={(v) => setLista(lista.map((x, j) => (j === i ? { ...x, nombre: v } : x)))} />
+            <CajaTexto valor={c.ruta} placeholder="Ruta: Output, o {raiz}\…" required spellCheck={false} onValor={(v) => setLista(lista.map((x, j) => (j === i ? { ...x, ruta: v } : x)))} />
             <button type="button" className="btn btn-fantasma btn-icono btn-peq" title="Quitar" onClick={() => setLista(lista.filter((_, j) => j !== i))}>
               <Trash2 size={14} />
             </button>
@@ -109,13 +111,12 @@ function Carpetas({ p }: { p: Ficha }) {
 }
 
 export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) {
-  const { foto, abrirWeb, abrirCarpeta, abrirPestana, actualizar, avisar, hacer, refrescar, imagenes } = useKLab();
-  const [confirmar, setConfirmar] = useState(false);
+  const { foto, abrirWeb, abrirCarpeta, abrirPestana, avisar, hacer, refrescar, imagenes } = useKLab();
   const archivo = useRef<HTMLInputElement>(null);
   const cerrarFicha = () => ir(ruta, null);
 
   useEffect(() => {
-    const t = (e: KeyboardEvent) => e.key === "Escape" && !confirmar && !(e.target as HTMLElement)?.closest("input, textarea") && cerrarFicha();
+    const t = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".velo") && !(e.target as HTMLElement)?.closest("input, textarea") && cerrarFicha();
     document.addEventListener("keydown", t);
     return () => document.removeEventListener("keydown", t);
   });
@@ -203,7 +204,6 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
             </>
           )}
           <Boton icono={FolderOpen} tipo="fantasma" onClick={() => abrirCarpeta(p)} title={enVentana ? `Abrir la carpeta: ${p.ruta}` : "Abrir la carpeta (en el PC)"} />
-          {p.actualizar && <Boton icono={Download} tipo="fantasma" onClick={() => setConfirmar(true)} title={`Actualizar (${p.actualizar.lanzador})`} />}
         </div>
 
         <Editable className="ficha-desc" valor={p.descripcion} vacio="Sin descripción" largo guardar={(d) => descripcion(d)} restablecer={p.cambiado.descripcion ? () => descripcion(null) : undefined} />
@@ -232,6 +232,8 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
               <Registros key={p.id} p={p} />
             </section>
           )}
+
+          <Actualizaciones key={`nuevo-${p.id}`} p={p} />
 
           <DetallePrograma key={`detalle-${p.id}`} p={p} />
 
@@ -328,23 +330,6 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
             </div>
           </section>
         </div>
-
-        {confirmar && (
-          <Confirmar
-            titulo={`Actualizar ${p.nombre}`}
-            texto={
-              <>
-                Se abrirá en el PC su actualizador (<code>{p.actualizar!.lanzador}</code>), en una ventana que dice qué baja y cuánto. {a.encendido && <strong>Está en marcha: ciérralo antes si el actualizador lo pide.</strong>}
-              </>
-            }
-            aceptar="Actualizar"
-            onCancelar={() => setConfirmar(false)}
-            onAceptar={() => {
-              setConfirmar(false);
-              actualizar(p);
-            }}
-          />
-        )}
       </aside>
     </div>
   );

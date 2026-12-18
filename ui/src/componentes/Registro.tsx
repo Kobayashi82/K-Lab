@@ -1,8 +1,9 @@
-import { ArrowDownToLine, Copy, ExternalLink, Maximize2, Minimize2, Search, TerminalSquare, X } from "lucide-react";
+import { ArrowDownToLine, Copy, ExternalLink, Maximize2, Minimize2, Search, TerminalSquare } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import type { Ficha, Trozo } from "../api";
 import { useKLab } from "../estado";
+import CajaTexto from "./CajaTexto";
 import { bytes, hace } from "../formato";
 
 /** Las líneas que se guardan como mucho (las más viejas se van). */
@@ -172,6 +173,12 @@ export default function Registros({ p }: { p: Ficha }) {
   const [buscando, setBuscando] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
   const f = fuentes[Math.min(indice, fuentes.length - 1)];
+  // Al empezar una actualización, se enseña su registro.
+  const actualizando = p.trabajo?.fin === null;
+  useEffect(() => {
+    const i = fuentes.findIndex((x) => x.nombre === "Actualización");
+    if (actualizando && i >= 0) (setIndice(i), setSeguir(true));
+  }, [actualizando, fuentes.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const l = useRegistro(p.id, Math.min(indice, fuentes.length - 1), !!f);
 
   const todas = useMemo(() => (l.pendiente ? l.lineas.concat(comoTerminal(l.pendiente)) : l.lineas), [l.lineas, l.pendiente]);
@@ -235,13 +242,17 @@ export default function Registros({ p }: { p: Ficha }) {
         </div>
         <span className="hueco" />
         {buscando ? (
-          <label className="reg-buscar">
-            <Search size={13} />
-            <input autoFocus value={buscar} placeholder="Buscar" spellCheck={false} onChange={(e) => setBuscar(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setBuscar(""), setBuscando(false))} />
-            <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => (setBuscar(""), setBuscando(false))} title="Dejar de buscar">
-              <X size={13} />
-            </button>
-          </label>
+          <CajaTexto
+            className="reg-buscar"
+            autoFocus
+            icono={Search}
+            valor={buscar}
+            onValor={setBuscar}
+            placeholder="Buscar"
+            spellCheck={false}
+            onBlur={() => !buscar && setBuscando(false)}
+            onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setBuscar(""), setBuscando(false))}
+          />
         ) : (
           <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => setBuscando(true)} title="Buscar (solo las líneas que lo contienen)">
             <Search size={14} />

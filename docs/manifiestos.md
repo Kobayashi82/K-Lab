@@ -28,6 +28,16 @@ modelos_en = []                          # archivos suyos que nombran modelos (c
 disco = [{ nombre = "Canciones", ruta = 'ACE Step\gradio_outputs' }]    # partes que se cuentan aparte al medir
 configuracion = [{ nombre = ".env", ruta = 'ACE Step\.env' }]           # se ven y se editan en la ficha
 
+# Dónde se mira si hay versión nueva (opcional). Uno de estos:
+novedades = { tipo = "commits" }                                         # lo que le falta a su repo de GitHub
+# novedades = { tipo = "github", repo = "autor/repo", archivos = ['win.*\.zip$'] }   # la última release con esos archivos
+# novedades = { tipo = "pypi", paquete = "open-webui", repo = "open-webui/open-webui" }
+# Con calma = 7 (github y commits) solo avisa si la más antigua que falta tiene ya 7 días: para los que publican a diario.
+nodos = 'ComfyUI\custom_nodes'           # sus nodos, que se actualizan aparte (solo ComfyUI)
+paquetes_sueltos = false                 # true: sus paquetes de Python se pueden subir de uno en uno
+fijados = []                             # con lo anterior: los que no se tocan nunca (torch...)
+requisitos = []                          # con lo anterior: sus requirements.txt
+
 # Carpetas suyas que se abren a menudo (salida, entrada...), relativas a la suya o con {raiz}.
 [[carpetas]]
 nombre = "Canciones"
@@ -62,6 +72,19 @@ ruta = 'Output\logs\audio.log'
 
 [actualizar]
 lanzador = "ACE Step - Update.vbs"
+consola = { ejecutar = "ACE Step - Update.ps1" }   # si el lanzador es un .vbs: el .ps1 que ejecuta K-Lab
+copia = []                               # lo que se guarda antes: archivos, carpetas o *.dll (el commit, siempre)
+en_marcha = false                        # true: se puede actualizar sin cerrarlo
+aviso = "Lo que conviene saber antes."
+
+# Los ajustes importantes, con formulario. patron: expresión regular con un grupo, el valor (se cambian todas las veces).
+[[ajustes]]
+en = 'ACE Step\.env'                     # la ruta de una de sus configuraciones
+titulo = "Accesible desde la red"
+patron = '(?m)^SERVER_NAME=(\S+)'
+tipo = "si"                              # o "numero" (minimo, maximo, unidad) u "opciones" (opciones = [{ valor, texto }])
+si = "0.0.0.0"
+no = "127.0.0.1"
 
 # Cómo se sabe si está encendido: algún puerto que responde o algún proceso que coincide.
 [estado]
@@ -130,3 +153,8 @@ lo trae por SSH (`ssh VPS cat klab-tls/…`) al arrancar y cada 6 horas, y lo ca
 enseña dentro la «dirección desde casa» de la tarjeta si es `https://` (`https://home.<dominio>/`). Chromium pide una
 vez permiso de «red local» a la página de KobaNet.
 
+## Actualizaciones
+
+K-Lab ejecuta el actualizador (`.ps1`) sin ventana y sin nadie que conteste: un `Read-Host` sigue solo. La salida va a
+`datos\consolas\<id>.actualizar.log`. Se da por fallida si acaba con un código distinto de 0 o escribe una línea que
+empieza por `ERROR:`. Las copias (una por programa y una por nodo) están en `datos\copias\<id>`.

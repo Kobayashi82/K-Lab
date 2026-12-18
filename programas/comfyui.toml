@@ -6,6 +6,11 @@ web = "http://127.0.0.1:8188"
 gpu = ["comfyui"]
 notas = ["Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito.", "Sus modelos están en Modelos\\Imagen\\ComfyUI (ComfyUI\\models es un junction)."]
 version = { tipo = "git", ruta = "ComfyUI" }
+novedades = { tipo = "commits", calma = 7 }
+nodos = 'ComfyUI\custom_nodes'
+requisitos = ['ComfyUI\requirements.txt']
+paquetes_sueltos = true
+fijados = ["torch", "torchvision", "torchaudio", "triton-windows", "triton", "sageattention", "xformers"]
 python = ["python_embeded"]
 modelos = ['{raiz}\Modelos\Imagen\ComfyUI']
 disco = [
@@ -52,7 +57,43 @@ lanzador = "ComfyUI - Close.vbs"
 
 [actualizar]
 lanzador = "ComfyUI - Update.vbs"
+consola = { ejecutar = "ComfyUI - Update.ps1" }
+aviso = "Actualiza ComfyUI y lo que pide su lista de paquetes; no toca PyTorch. Los nodos van aparte."
 
 [estado]
 puertos = [8188]
 procesos = [{ exe = "python.exe", contiene = 'ComfyUI\main.py' }]
+
+[[ajustes]]
+en = 'ComfyUI\user\default\comfy.settings.json'
+titulo = "Idioma"
+patron = '"Comfy\.Locale": "([\w-]+)"'
+tipo = "opciones"
+opciones = [{ valor = "en", texto = "Inglés" }, { valor = "es", texto = "Español" }]
+
+[[ajustes]]
+en = 'ComfyUI\user\default\comfy.settings.json'
+titulo = "Nodos nuevos (Vue)"
+ayuda = "El diseño nuevo de los nodos; algunos nodos de terceros no lo llevan bien."
+patron = '"Comfy\.VueNodes\.Enabled": (true|false)'
+tipo = "si"
+
+[[ajustes]]
+en = 'ComfyUI\user\default\comfy.settings.json'
+titulo = "Minimapa"
+patron = '"Comfy\.Minimap\.Visible": (true|false)'
+tipo = "si"
+
+[[ajustes]]
+en = 'ComfyUI\user\default\comfy.settings.json'
+titulo = "Avisar al cerrar sin guardar"
+patron = '"Comfy\.Window\.UnloadConfirmation": (true|false)'
+tipo = "si"
+
+[[ajustes]]
+en = 'ComfyUI\user\default\comfy.settings.json'
+titulo = "Máximo de repeticiones en cola"
+patron = '"Comfy\.QueueButton\.BatchCountLimit": (\d+)'
+tipo = "numero"
+minimo = 1
+maximo = 1000

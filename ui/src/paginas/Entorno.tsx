@@ -2,6 +2,7 @@ import { CheckCircle2, CircleAlert, Pencil, Plus, RefreshCcw, RotateCw, Trash2, 
 import { useState } from "react";
 import * as api from "../api";
 import type { Comprobacion, Resultado } from "../api";
+import CajaTexto from "../componentes/CajaTexto";
 import { Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 
@@ -132,9 +133,9 @@ function Formulario({ seccion, indice, inicial, onCerrar }: { seccion: (typeof S
                     <option value="private,public">Privada y pública</option>
                   </select>
                 ) : c.tipo === "nulo" && v === null ? (
-                  <input value="(no debe existir)" disabled />
+                  <CajaTexto valor="(no debe existir)" onValor={() => {}} disabled />
                 ) : (
-                  <input type={c.tipo === "numero" ? "number" : "text"} value={v === null || v === undefined ? "" : String(v)} onChange={(x) => poner(c.clave, x.target.value)} spellCheck={false} required={!c.opcional} />
+                  <CajaTexto type={c.tipo === "numero" ? "number" : "text"} valor={v === null || v === undefined ? "" : String(v)} onValor={(x) => poner(c.clave, x)} spellCheck={false} required={!c.opcional} />
                 )}
                 {c.tipo === "nulo" && (
                   <label className="casilla pequena">

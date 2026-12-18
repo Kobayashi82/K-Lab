@@ -6,6 +6,7 @@ carpeta = '{raiz}\Motores\Llama-Swap'
 web = "http://127.0.0.1:8082/ui"
 gpu = ["qwen4", "bonsai"]
 version = { tipo = "exe", ruta = "llama-swap.exe", patron = 'version: (v?\d+)' }
+novedades = { tipo = "github", repo = "mostlygeek/llama-swap", archivos = ['windows_amd64\.zip$'] }
 modelos_en = ["config.yaml"]
 configuracion = [{ nombre = "Modelos (config.yaml)", ruta = "config.yaml" }]
 
@@ -19,7 +20,59 @@ lanzador = "Llama-Swap - Close.vbs"
 
 [actualizar]
 lanzador = "Llama-Swap - Update.ps1"
+en_marcha = true
+copia = ["llama-swap.exe"]
+aviso = "Para los modelos que tenga cargados y lo vuelve a arrancar."
 
 [estado]
 puertos = [8082]
 procesos = [{ exe = "llama-swap.exe" }]
+
+[[ajustes]]
+en = 'config.yaml'
+titulo = "Descargar un modelo sin usar tras"
+ayuda = "Vale para todos los modelos."
+patron = '(?m)^    ttl: (\d+)'
+tipo = "numero"
+minimo = 0
+maximo = 86400
+unidad = "s"
+
+[[ajustes]]
+en = 'config.yaml'
+titulo = "Contexto de Qwen 3.5 4B"
+ayuda = "Más contexto, más VRAM."
+patron = '-m "\$\{models\}\\Qwen 3\.5 4B\\[^\n]+\n(?:\s+(?:--mmproj|\$\{common\}|-ngl)[^\n]*\n)*\s+-c (\d+)'
+tipo = "numero"
+minimo = 2048
+maximo = 262144
+unidad = "tokens"
+
+[[ajustes]]
+en = 'config.yaml'
+titulo = "Contexto de Bonsai 2.5 compartido"
+ayuda = "El de reserva de Echo, Radio Slop y Anyone, a repartir entre los tres."
+patron = '(?s)ptq1-shared:.*?-c (\d+)'
+tipo = "numero"
+minimo = 4096
+maximo = 262144
+unidad = "tokens"
+
+[[ajustes]]
+en = 'config.yaml'
+titulo = "Tope para pensar de Bonsai"
+patron = '--reasoning-budget (\d+)'
+tipo = "numero"
+minimo = 0
+maximo = 32768
+unidad = "tokens"
+
+[[ajustes]]
+en = 'config.yaml'
+titulo = "Tope para pensar de Qwen4 compartido"
+ayuda = "Sin tope puede comerse la respuesta entera."
+patron = '(?s)qwen4-35b-a3b-shared:.*?reasoning_budget_tokens: (\d+)'
+tipo = "numero"
+minimo = 0
+maximo = 32768
+unidad = "tokens"

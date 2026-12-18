@@ -1,0 +1,380 @@
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, ExternalLink, Loader2, RefreshCw, Square, Undo2, X, XCircle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import * as api from "../api";
+import type { Ficha, Novedad, NovedadesDe, PaqueteViejo, Pedido } from "../api";
+import { useKLab } from "../estado";
+import { bytes, duracion, hace, hora, plural } from "../formato";
+import { Boton, Confirmar } from "./comunes";
+
+/** Lo que espera la confirmación. */
+interface Pendiente { titulo: string; texto: React.ReactNode; aceptar: string; pedido: Pedido }
+
+const cuando = (f: string | null) => (f ? new Date(f).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : null);
+const abrir = (url: string) => window.open(url, "_blank", "noopener");
+
+/** Las notas de lo que cambia, plegadas. */
+function Cambios({ n }: { n: Novedad }) {
+  const [abierto, setAbierto] = useState(false);
+  if (!n.cambios.length) return null;
+  return (
+    <>
+      <button type="button" className="desplegar" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>
+        <ChevronDown size={14} /> Qué cambia ({n.cambios.length})
+      </button>
+      {abierto && (
+        <ul className="act-cambios">
+          {n.cambios.map((c, i) => (
+            <li key={i}>
+              <strong>{c.titulo}</strong>
+              {cuando(c.fecha) && <small>{cuando(c.fecha)}</small>}
+              {c.texto && <p>{c.texto}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** La actualización en marcha o cómo acabó la última. */
+export function Trabajo({ p }: { p: Ficha }) {
+  const { hacer, refrescar } = useKLab();
+  const [parar, setParar] = useState(false);
+  const t = p.trabajo;
+  if (!t) return null;
+  if (t.fin === null)
+    return (
+      <div className="act-trabajo">
+        <Loader2 size={16} className="girar" />
+        <span>
+          <strong>{t.que}</strong>
+          <small>
+            {t.paso} · {duracion(Date.now() / 1000 - t.inicio)}
+          </small>
+        </span>
+        <Boton icono={Square} pequeno tipo="fantasma" onClick={() => setParar(true)} title="Parar">
+          Parar
+        </Boton>
+        {parar && (
+          <Confirmar
+            titulo="¿Parar la actualización?"
+            texto={`${p.nombre} puede quedar a medias. Si pasa, se arregla volviendo a actualizar o volviendo a la versión anterior.`}
+            aceptar="Parar"
+            onCancelar={() => setParar(false)}
+            onAceptar={() => (setParar(false), hacer("No se pudo parar", () => api.actualizarParar(p.id)))}
+          />
+        )}
+      </div>
+    );
+  return (
+    <div className={t.bien ? "act-trabajo bien" : "act-trabajo mal"}>
+      {t.bien ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+      <span>
+        <strong>{t.bien ? t.mensaje : `${t.que}: no ha podido ser`}</strong>
+        <small>{t.bien ? `${hora(t.fin)} · ${duracion(t.fin - t.inicio)}` : t.mensaje}</small>
+      </span>
+      <button type="button" className="btn btn-fantasma btn-icono btn-peq" title="Quitar este aviso" onClick={() => api.actualizarVisto(p.id).then(refrescar)}>
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
+const MAX_RETENIDOS = 200;
+
+function Paquetes({ p, lista, pedir, ocupado }: { p: Ficha; lista: PaqueteViejo[]; pedir: (x: Pendiente) => void; ocupado: boolean }) {
+  const [abierto, setAbierto] = useState(false);
+  const [retenidos, setRetenidos] = useState(false);
+  const [elegidos, setElegidos] = useState<string[]>([]);
+  const entornos = [...new Set(lista.map((x) => x.entorno))];
+  const libres = lista.filter((x) => !x.retenido.length);
+  const fijos = lista.filter((x) => x.retenido.length);
+  if (!lista.length) return <p className="tenue act-nota">Todos sus paquetes de Python están al día.</p>;
+  if (!p.paquetes_sueltos)
+    return (
+      <p className="tenue act-nota">
+        {plural(lista.length, "paquete de Python tiene", "paquetes de Python tienen")} versión más nueva, pero las versiones las elige {p.nombre}: cambian cuando se actualiza él.
+      </p>
+    );
+  const subir = (entorno: string, nombres: string[]) =>
+    pedir({
+      titulo: nombres.length === 1 ? `Actualizar ${nombres[0]}` : `Actualizar ${nombres.length} paquetes`,
+      texto: (
+        <>
+          Se instalan en el Python de {p.nombre} sin tocar PyTorch. Si algo deja de encajar con lo demás, K-Lab lo deja todo como estaba.
+          <span className="act-lista-nombres">{libres.filter((x) => x.entorno === entorno && nombres.includes(x.nombre)).map((x) => `${x.nombre} ${x.instalada} → ${x.ultima}`).join("\n")}</span>
+        </>
+      ),
+      aceptar: "Actualizar",
+      pedido: { que: "paquetes", entorno, nombres },
+    });
+  const fila = (x: PaqueteViejo) => {
+    const clave = `${x.entorno}|${x.nombre}`;
+    const libre = !x.retenido.length;
+    return (
+      <li key={clave} title={libre ? undefined : x.retenido.join("\n")}>
+        {libre && <input type="checkbox" aria-label={x.nombre} checked={elegidos.includes(clave)} onChange={() => setElegidos((e) => (e.includes(clave) ? e.filter((y) => y !== clave) : [...e, clave]))} />}
+        <span>{x.nombre}</span>
+        <code>
+          {x.instalada} → {x.ultima}
+        </code>
+        {!libre && <small>{x.retenido[0] + (x.retenido.length > 1 ? ` y ${x.retenido.length - 1} más` : "")}</small>}
+      </li>
+    );
+  };
+  return (
+    <div className="act-paquetes">
+      <button type="button" className="desplegar" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>
+        <ChevronDown size={14} /> Paquetes de Python: {libres.length} se pueden actualizar, {fijos.length} retenidos
+      </button>
+      {abierto && (
+        <>
+          <p className="tenue act-nota">Subirlos no suele hacer falta: {p.nombre} funciona con los que tiene. Sirve si un nodo pide uno más nuevo.</p>
+          {entornos.map((e) => {
+            const suyos = libres.filter((x) => x.entorno === e);
+            const marcados = suyos.filter((x) => elegidos.includes(`${e}|${x.nombre}`)).map((x) => x.nombre);
+            return (
+              <div key={e}>
+                {entornos.length > 1 && <code className="tenue">{e}</code>}
+                <ul className="act-tabla">{suyos.map(fila)}</ul>
+                {suyos.length > 0 && (
+                  <Boton icono={Download} pequeno disabled={ocupado || !marcados.length} onClick={() => subir(e, marcados)}>
+                    {marcados.length ? `Actualizar ${marcados.length === 1 ? marcados[0] : `los ${marcados.length} marcados`}` : "Marca los que quieras actualizar"}
+                  </Boton>
+                )}
+              </div>
+            );
+          })}
+          {fijos.length > 0 && (
+            <>
+              <button type="button" className="desplegar" aria-expanded={retenidos} onClick={() => setRetenidos(!retenidos)}>
+                <ChevronDown size={14} /> Los {fijos.length} retenidos, y por quién
+              </button>
+              {retenidos && <ul className="act-tabla">{fijos.slice(0, MAX_RETENIDOS).map(fila)}</ul>}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Qué hay nuevo de un programa, de sus nodos y de sus paquetes, y los botones para ponerlo. */
+export default function Actualizaciones({ p }: { p: Ficha }) {
+  const { hacer, refrescar } = useKLab();
+  const [d, setD] = useState<NovedadesDe | null>(null);
+  const [pendiente, setPendiente] = useState<Pendiente | null>(null);
+  const marca = `${p.nuevo?.cuando ?? 0}|${p.trabajo?.fin ?? 0}`;
+
+  const cargar = useCallback(() => api.novedades(p.id).then(setD, () => {}), [p.id]);
+  useEffect(() => {
+    cargar();
+  }, [cargar, marca]);
+
+  const ocupado = p.trabajo?.fin === null || p.mirando;
+  const n = d?.programa;
+  const nodos = d?.nodos.filter((x) => x.hay) ?? [];
+  const todos = nodos.filter((x) => !x.grande);
+  const fallos = d?.nodos.filter((x) => x.error) ?? [];
+  const cerrarAntes = p.ahora.encendido && !p.actualizar?.en_marcha;
+  const notaCerrar = (siempre: boolean) => p.ahora.encendido && (siempre || cerrarAntes) && <strong> Está en marcha: se cierra y, al acabar, se vuelve a arrancar.</strong>;
+
+  const pedirPrograma = () =>
+    setPendiente({
+      titulo: `Actualizar ${p.nombre}`,
+      texto: (
+        <>
+          {n?.hay && (
+            <>
+              De <code>{n.instalada}</code> a <code>{n.ultima}</code>.{" "}
+            </>
+          )}
+          {n?.bytes ? `Descarga: ${bytes(n.bytes)}. ` : "No se sabe cuánto hay que bajar. "}
+          {p.actualizar?.aviso} Antes se guarda una copia para poder volver.
+          {notaCerrar(false)}
+        </>
+      ),
+      aceptar: "Actualizar",
+      pedido: { que: "programa" },
+    });
+  const pedirNodos = (l: Novedad[]) =>
+    setPendiente({
+      titulo: l.length === 1 ? `Actualizar ${l[0].nombre}` : `Actualizar ${l.length} nodos`,
+      texto: (
+        <>
+          De cada uno se guarda la versión de ahora. Si piden otros paquetes, se instalan sin tocar PyTorch.
+          {notaCerrar(true)}
+          {l.some((x) => x.aviso && !x.grande) && (
+            <span className="act-aviso">
+              <AlertTriangle size={14} />
+              <span>El registro de ComfyUI tiene marcados para revisar: {l.filter((x) => x.aviso && !x.grande).map((x) => x.nombre).join(", ")}.</span>
+            </span>
+          )}
+          {l.filter((x) => x.grande).map((x) => (
+            <span key={x.nombre} className="act-aviso">
+              <AlertTriangle size={14} /> {x.aviso}.
+            </span>
+          ))}
+        </>
+      ),
+      aceptar: "Actualizar",
+      pedido: { que: "nodos", nombres: l.map((x) => x.nombre) },
+    });
+  const volver = () =>
+    setPendiente({
+      titulo: `Volver a ${p.anterior}`,
+      texto: (
+        <>
+          Se recupera la copia que se guardó antes de la última actualización, con sus paquetes.
+          {p.actualizar?.copia.some((c) => c.includes("%")) && " Vuelven también sus datos (conversaciones) de aquel momento; los de ahora se apartan en las copias de K-Lab."}
+          {notaCerrar(true)}
+        </>
+      ),
+      aceptar: "Volver",
+      pedido: { que: "volver" },
+    });
+
+  if (!p.nuevo && !p.actualizar && !p.mirando) return null;
+  return (
+    <section>
+      <h4 className="h-accion">
+        Actualizaciones
+        <span className="act-cuando">
+          {p.mirando ? "mirando…" : p.nuevo ? `mirado hace ${hace(p.nuevo.cuando)}` : "sin mirar todavía"}
+          <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={ocupado} onClick={() => hacer("No se pudo mirar", () => api.novedadesMirar(p.id)).then(() => (refrescar(), cargar()))} title="Mirar ahora si hay versiones nuevas">
+            <RefreshCw size={13} className={p.mirando ? "girar" : undefined} />
+          </button>
+        </span>
+      </h4>
+      <Trabajo p={p} />
+
+      {n?.error ? (
+        <p className="rojo">No se ha podido mirar: {n.error}</p>
+      ) : n?.hay ? (
+        <div className="act-nueva">
+          <div className="act-nueva-cabeza">
+            <span>
+              <strong>{n.ultima}</strong>
+              <small>{[`tienes ${n.instalada}`, cuando(n.fecha), n.bytes ? bytes(n.bytes) : null].filter(Boolean).join(" · ")}</small>
+            </span>
+            {n.url && <Boton icono={ExternalLink} pequeno tipo="fantasma" onClick={() => abrir(n.url!)} title="Verla en su página" />}
+            {p.actualizar && (
+              <Boton icono={Download} pequeno tipo="primario" disabled={ocupado} onClick={pedirPrograma}>
+                Actualizar
+              </Boton>
+            )}
+          </div>
+          <Cambios n={n} />
+        </div>
+      ) : (
+        n && (
+          <p className="act-al-dia">
+            <CheckCircle2 size={15} /> {p.nombre} está al día ({n.instalada}).
+          </p>
+        )
+      )}
+      {p.anterior && (
+        <Boton icono={Undo2} pequeno tipo="fantasma" disabled={ocupado} onClick={volver}>
+          Volver a {p.anterior}
+        </Boton>
+      )}
+
+      {d && d.nodos.length > 0 && (
+        <div className="act-nodos">
+          <div className="act-sub">
+            <strong>Nodos</strong>
+            <span className="tenue">{nodos.length ? `${nodos.length} de ${d.nodos.length} con versión nueva` : `los ${d.nodos.length}, al día`}</span>
+            <span className="hueco" />
+            {todos.length > 1 && (
+              <Boton icono={Download} pequeno disabled={ocupado} onClick={() => pedirNodos(todos)} title={todos.length < nodos.length ? "Menos los que dan un salto grande: esos, de uno en uno" : undefined}>
+                Actualizar {todos.length}
+              </Boton>
+            )}
+          </div>
+          <ul className="act-tabla">
+            {nodos.map((x) => (
+              <li key={x.nombre} className="act-nodo">
+                <span>
+                  {x.nombre}
+                  {x.aviso && (
+                    <i title={x.aviso}>
+                      <AlertTriangle size={13} />
+                    </i>
+                  )}
+                </span>
+                <code>
+                  {x.instalada} → {x.ultima}
+                </code>
+                {x.url && (
+                  <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => abrir(x.url!)} title="Ver en su página">
+                    <ExternalLink size={13} />
+                  </button>
+                )}
+                <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={ocupado} onClick={() => pedirNodos([x])} title={`Actualizar ${x.nombre}`}>
+                  <Download size={14} />
+                </button>
+              </li>
+            ))}
+            {d.nodos_con_copia.map((x) => (
+              <li key={`volver-${x}`} className="act-nodo">
+                <span className="tenue">{x}, actualizado</span>
+                <Boton
+                  icono={Undo2}
+                  pequeno
+                  tipo="fantasma"
+                  disabled={ocupado}
+                  onClick={() => setPendiente({ titulo: `Volver a la versión anterior de ${x}`, texto: <>Se recupera el nodo como estaba antes de actualizarlo.{notaCerrar(true)}</>, aceptar: "Volver", pedido: { que: "volver_nodo", nombre: x } })}
+                >
+                  Volver a la anterior
+                </Boton>
+              </li>
+            ))}
+          </ul>
+          {fallos.length > 0 && (
+            <p className="tenue act-nota" title={fallos.map((x) => `${x.nombre}: ${x.error}`).join("\n")}>
+              No se ha podido mirar {plural(fallos.length, "nodo", "nodos")}: {fallos.map((x) => x.nombre).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+
+      {d && p.python.length > 0 && p.nuevo && <Paquetes p={p} lista={d.paquetes} pedir={setPendiente} ocupado={ocupado} />}
+
+      {pendiente && (
+        <Confirmar
+          titulo={pendiente.titulo}
+          texto={pendiente.texto}
+          aceptar={pendiente.aceptar}
+          onCancelar={() => setPendiente(null)}
+          onAceptar={() => {
+            setPendiente(null);
+            hacer("No se pudo empezar", () => api.actualizar(p.id, pendiente.pedido));
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** El panel del Resumen: todo lo que tiene versión nueva, y lo que se está actualizando. */
+export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; abrirFicha: (id: string) => void }) {
+  const con = programas.filter((p) => p.trabajo || p.nuevo?.avisar || p.nuevo?.nodos);
+  return (
+    <div className="nov-lista">
+      {con.map((p) => (
+        <button key={p.id} type="button" className="nov-fila" onClick={() => abrirFicha(p.id)}>
+          {p.trabajo?.fin === null ? <Loader2 size={15} className="girar" /> : <Download size={15} />}
+          <strong>{p.nombre}</strong>
+          <span className="tenue">
+            {p.trabajo?.fin === null
+              ? p.trabajo.paso
+              : [p.nuevo?.avisar && `${p.nuevo.ultima}${p.nuevo.bytes ? ` · ${bytes(p.nuevo.bytes)}` : ""}`, p.nuevo?.nodos ? plural(p.nuevo.nodos, "nodo", "nodos") : null, p.trabajo?.fin && !p.trabajo.bien ? "la última actualización falló" : null].filter(Boolean).join(" · ") || "actualizado"}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Cuántos programas tienen algo que avisar (la versión o sus nodos). */
+export const conNovedades = (l: Ficha[]) => l.filter((p) => p.nuevo?.avisar || p.nuevo?.nodos).length;

@@ -1,12 +1,9 @@
 import { Check, Copy, FileCode2, Globe, Monitor, Network, Pencil, Power, RefreshCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
-import { Boton, Panel } from "../componentes/comunes";
+import CajaTexto from "../componentes/CajaTexto";
+import { Interruptor, Boton, Panel } from "../componentes/comunes";
 import { useKLab } from "../estado";
-
-function Interruptor({ encendido, onClick, disabled }: { encendido: boolean; onClick: () => void; disabled?: boolean }) {
-  return <button type="button" role="switch" aria-checked={encendido} className={encendido ? "interruptor si" : "interruptor"} onClick={onClick} disabled={disabled} />;
-}
 
 function Linea({ icono: Icono, titulo, texto, children }: { icono: React.ComponentType<{ size?: number }>; titulo: string; texto: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -44,7 +41,7 @@ function Remota({ actual }: { actual: string }) {
         }
       }}
     >
-      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://klab.ejemplo.net" spellCheck={false} autoFocus />
+      <CajaTexto valor={url} onValor={setUrl} placeholder="https://klab.ejemplo.net" spellCheck={false} autoFocus />
       <button type="submit" className="btn btn-primario btn-icono btn-peq" title="Guardar">
         <Check size={14} />
       </button>

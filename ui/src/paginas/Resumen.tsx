@@ -1,9 +1,11 @@
 import { Activity, AlertTriangle, CircleCheck, Cpu, Gauge, MemoryStick, MonitorCog, PauseCircle, Power, ShieldAlert } from "lucide-react";
 import Actividad from "../componentes/Actividad";
 import { Avatar, Barra, Panel, Vacio } from "../componentes/comunes";
+import { conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
-import { memoria, porcentaje } from "../formato";
+import * as api from "../api";
+import { hace, memoria, porcentaje } from "../formato";
 import { ir } from "../ruta";
 
 function Indicador({ icono: Icono, titulo, valor, detalle, barra, onClick, color }: { icono: React.ComponentType<{ size?: number }>; titulo: string; valor: React.ReactNode; detalle?: React.ReactNode; barra?: React.ReactNode; onClick?: () => void; color?: string }) {
@@ -23,13 +25,15 @@ function Indicador({ icono: Icono, titulo, valor, detalle, barra, onClick, color
 }
 
 export default function Resumen() {
-  const { foto } = useKLab();
+  const { foto, hacer } = useKLab();
   if (!foto) return null;
   const marcha = foto.programas.filter((p) => p.ahora.encendido);
   const g = foto.gpu?.medidor?.gpu;
   const sis = foto.sistema;
   const entornoMal = foto.entorno.filter((c) => c.resultado === "Mal");
   const avisosProg = foto.programas.filter((p) => p.avisos.length);
+  const mirando = foto.programas.some((p) => p.mirando);
+  const ultima = Math.min(...foto.programas.map((p) => p.nuevo?.cuando ?? 0));
   const turnos = [...(foto.gpu?.activos ?? []), ...(foto.gpu?.avisando ?? []), ...(foto.gpu?.cola ?? [])];
   // Quien usa la gráfica de verdad (la VRAM medida), pida turno a GPU Swap o no (la web de ACE Step no lo pide).
   const usando = marcha.filter((p) => p.ahora.vram_mb >= 200).sort((a, b) => b.ahora.vram_mb - a.ahora.vram_mb);
@@ -111,6 +115,21 @@ export default function Resumen() {
                 </div>
               )}
             </div>
+          )}
+        </Panel>
+
+        <Panel
+          titulo="Actualizaciones"
+          accion={
+            <button type="button" className="enlace" disabled={mirando} onClick={() => hacer("No se pudo mirar", () => api.novedadesMirar())}>
+              {mirando ? "Mirando…" : "Mirar ahora"}
+            </button>
+          }
+        >
+          {conNovedades(foto.programas) || foto.programas.some((p) => p.trabajo) ? (
+            <PanelNovedades programas={foto.programas} abrirFicha={(id) => ir({ pagina: "resumen" }, id)} />
+          ) : (
+            <Vacio icono={CircleCheck} titulo="Todo al día" texto={ultima ? `Mirado hace ${hace(ultima)}` : "Aún no se ha mirado."} />
           )}
         </Panel>
 

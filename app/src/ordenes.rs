@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::{App, acciones, detalle, gpu};
+use crate::{App, acciones, actualizar, detalle, gpu, novedades};
 
 #[derive(Deserialize)]
 struct Accion {
@@ -63,12 +63,6 @@ struct Configuracion {
     marca: Option<String>,
 }
 
-/// Las órdenes que no se aceptan desde internet (por KobaNet), aunque K-Lab no tenga contraseña allí: una configuración
-/// puede llevar claves, y la de Llama-Swap dice qué programas se ejecutan.
-pub fn solo_en_casa(orden: &str) -> bool {
-    matches!(orden, "configuracion" | "configuracion_guardar")
-}
-
 fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("datos no válidos: {e}"))
 }
@@ -100,7 +94,6 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             let acc = match que.as_str() {
                 "arrancar" => p.arrancar.get(forma).cloned(),
                 "cerrar" => p.cerrar.clone(),
-                "actualizar" => p.actualizar.clone(),
                 _ => None,
             }
             .ok_or("ese programa no tiene esa acción")?;
@@ -111,7 +104,7 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;
                 return Ok(Value::Null);
             }
-            acciones::lanzar(&p.carpeta(&app.raiz), &acc, que == "actualizar").map_err(|e| format!("{e:#}"))?;
+            acciones::lanzar(&p.carpeta(&app.raiz), &acc).map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
         "abrir" => {
@@ -176,6 +169,68 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 return Ok(json!(klab_core::configuracion::leer_copia(&copias, &x).map_err(mal)?));
             }
             serde_json::to_value(klab_core::configuracion::leer(&ruta, &copias).map_err(mal)?).map_err(|e| e.to_string())
+        }
+        // Lo que hay nuevo de un programa, con sus nodos y paquetes.
+        "novedades" => {
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
+            let d = app.novedades.de(app.datos.dir(), id).unwrap_or_default();
+            let mut v = serde_json::to_value(d).map_err(|e| e.to_string())?;
+            v["nodos_con_copia"] = json!(actualizar::nodos_con_copia(app.datos.dir(), id));
+            Ok(v)
+        }
+        // Vuelve a mirar si hay versiones nuevas: de uno, o de todos en segundo plano.
+        "novedades_mirar" => {
+            match a.get("id").and_then(Value::as_str) {
+                Some(id) => app.novedades.mirar(handle, &app.programa(id).ok_or("no existe ese programa")?),
+                None => novedades::mirar_todos(handle),
+            }
+            Ok(Value::Null)
+        }
+        // `que`: programa, nodos, paquetes, volver o volver_nodo. Con `cerrar`, se cierra antes si está en marcha.
+        "actualizar" => {
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
+            let p = app.programa(id).ok_or("no existe ese programa")?;
+            let cerrar = a.get("cerrar").and_then(Value::as_bool).unwrap_or(false);
+            actualizar::empezar(handle, p, args(a)?, cerrar).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "actualizar_parar" => {
+            app.trabajos.parar(a.get("id").and_then(Value::as_str).ok_or("falta el programa")?).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "actualizar_visto" => {
+            app.trabajos.visto(a.get("id").and_then(Value::as_str).ok_or("falta el programa")?);
+            Ok(Value::Null)
+        }
+        // El valor de cada ajuste del manifiesto, en su orden (`null`: el archivo no lo lleva). Con `valores`
+        // (`{ "<posición>": "<valor>" }`), antes los cambia: una copia y una escritura por archivo.
+        "ajustes" => {
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
+            let p = app.programa(id).ok_or("no existe ese programa")?;
+            let nuevos: std::collections::BTreeMap<usize, String> = a.get("valores").map(args).transpose()?.unwrap_or_default();
+            let mal = |e: anyhow::Error| format!("{e:#}");
+            let mut valores = vec![Value::Null; p.ajustes.len()];
+            for c in &p.configuracion {
+                let suyos: Vec<_> = p.ajustes.iter().enumerate().filter(|(_, x)| x.en == c.ruta).collect();
+                if suyos.is_empty() {
+                    continue;
+                }
+                let (ruta, copias) = (p.carpeta_extra(&app.raiz, c), detalle::copias(app.datos.dir(), id, &c.ruta));
+                let archivo = klab_core::configuracion::leer(&ruta, &copias).map_err(mal)?;
+                let mut texto = archivo.texto.clone();
+                for (i, x) in &suyos {
+                    if let Some(v) = nuevos.get(i) {
+                        texto = klab_core::ajustes::poner(x, &texto, v).map_err(mal)?;
+                    }
+                }
+                if texto != archivo.texto {
+                    klab_core::configuracion::guardar(&ruta, &copias, &texto, &archivo.marca, &detalle::fecha()).map_err(mal)?;
+                }
+                for (i, x) in suyos {
+                    valores[i] = klab_core::ajustes::leer(x, &texto).map_err(mal)?.map_or(Value::Null, Value::String);
+                }
+            }
+            Ok(json!(valores))
         }
         "elegir" => {
             let Elegir { id, indice } = args(a)?;

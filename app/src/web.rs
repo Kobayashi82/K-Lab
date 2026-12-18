@@ -40,15 +40,7 @@ pub fn puerto() -> u16 {
     std::env::var("KLAB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PUERTO)
 }
 
-/// Si llega de internet: Caddy, en el VPS, siempre pone `X-Forwarded-For`. En casa no hay ningún proxy delante.
-fn desde_internet(h: &axum::http::HeaderMap) -> bool {
-    h.contains_key("x-forwarded-for") || h.contains_key("x-forwarded-host")
-}
-
-async fn orden(State(app): State<AppHandle>, Path(orden): Path<String>, cabeceras: axum::http::HeaderMap, Json(args): Json<Value>) -> Response {
-    if crate::ordenes::solo_en_casa(&orden) && desde_internet(&cabeceras) {
-        return (StatusCode::FORBIDDEN, "la configuración solo se ve y se cambia desde el PC o desde casa").into_response();
-    }
+async fn orden(State(app): State<AppHandle>, Path(orden): Path<String>, Json(args): Json<Value>) -> Response {
     match tokio::task::spawn_blocking(move || crate::ordenes::ejecutar(&app, &orden, &args)).await {
         Ok(Ok(v)) => ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, e).into_response(),

@@ -59,6 +59,24 @@ pub struct Programa {
     /// Los archivos de configuración que se ven y se editan en la ficha.
     #[serde(default)]
     pub configuracion: Vec<Carpeta>,
+    /// Dónde se mira si hay una versión nueva.
+    #[serde(default)]
+    pub novedades: Option<Novedades>,
+    /// La carpeta de sus nodos (ComfyUI), que se actualizan por separado.
+    #[serde(default)]
+    pub nodos: Option<String>,
+    /// Si sus paquetes de Python se pueden subir de uno en uno. Si no, los elige el programa al actualizarse.
+    #[serde(default)]
+    pub paquetes_sueltos: bool,
+    /// Los paquetes que no se tocan al actualizar otros: torch y los que van a juego con él.
+    #[serde(default)]
+    pub fijados: Vec<String>,
+    /// Sus `requirements.txt`: cuentan para saber qué paquetes están retenidos.
+    #[serde(default)]
+    pub requisitos: Vec<String>,
+    /// Los ajustes importantes, para cambiarlos con un formulario.
+    #[serde(default)]
+    pub ajustes: Vec<Ajuste>,
     /// Sus recursos en GPU Swap.
     #[serde(default)]
     pub gpu: Vec<String>,
@@ -74,6 +92,93 @@ pub struct Programa {
     /// Notas para quien lo lea (no se usan).
     #[serde(default)]
     pub notas: Vec<String>,
+}
+
+/// De dónde salen las versiones nuevas. `calma`: los días que puede llevar esperando una antes de avisar (para los que
+/// publican a diario); en la ficha se ve siempre.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Novedades {
+    /// La última release de GitHub que tenga todos los `archivos` (expresiones regulares; su tamaño es la descarga).
+    Github {
+        repo: String,
+        #[serde(default)]
+        archivos: Vec<String>,
+        /// También las marcadas como «pre-release».
+        #[serde(default)]
+        previas: bool,
+        #[serde(default)]
+        calma: u32,
+    },
+    /// Los commits que le faltan a su repo de git (el de `version`), si su origen es GitHub.
+    Commits {
+        #[serde(default)]
+        calma: u32,
+    },
+    /// Un paquete de PyPI; `repo`, para las notas de cada versión.
+    Pypi {
+        paquete: String,
+        #[serde(default)]
+        repo: Option<String>,
+    },
+    /// Una versión escrita en un archivo de internet (el grupo de `patron`), que es una release de `repo`.
+    Texto {
+        url: String,
+        patron: String,
+        repo: String,
+        #[serde(default)]
+        archivos: Vec<String>,
+    },
+    /// Lo que dice el actualizador de Strata.
+    Strata,
+}
+
+/// Un ajuste de una de sus configuraciones: el trozo que encaja en el grupo de `patron`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Ajuste {
+    /// La `ruta` de la configuración donde está.
+    pub en: String,
+    pub titulo: String,
+    #[serde(default)]
+    pub ayuda: String,
+    /// Expresión regular con un grupo: el valor. Si encaja varias veces, se cambian todas.
+    pub patron: String,
+    #[serde(flatten)]
+    pub tipo: TipoAjuste,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "lowercase")]
+pub enum TipoAjuste {
+    /// Un interruptor; `si` y `no`: cómo se escriben en el archivo.
+    Si {
+        #[serde(default = "verdadero")]
+        si: String,
+        #[serde(default = "falso")]
+        no: String,
+    },
+    Numero {
+        minimo: i64,
+        maximo: i64,
+        #[serde(default)]
+        unidad: String,
+    },
+    Opciones { opciones: Vec<Opcion> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opcion {
+    pub valor: String,
+    pub texto: String,
+}
+
+fn verdadero() -> String {
+    "true".into()
+}
+
+fn falso() -> String {
+    "false".into()
 }
 
 /// Cómo se sabe la versión instalada.
@@ -114,6 +219,16 @@ pub struct Accion {
     /// enseñarla (los lanzadores `.vbs` la tiran). El lanzador sigue siendo para arrancarlo a mano.
     #[serde(default)]
     pub consola: Option<Orden>,
+    /// Al actualizar: se puede con el programa en marcha (su actualizador ya para lo que haga falta).
+    #[serde(default)]
+    pub en_marcha: bool,
+    /// Al actualizar: lo que se copia antes para poder volver (archivos, carpetas o `*.dll`), además del commit y de las
+    /// versiones de los paquetes, que se apuntan siempre.
+    #[serde(default)]
+    pub copia: Vec<String>,
+    /// Al actualizar: lo que conviene saber antes.
+    #[serde(default)]
+    pub aviso: String,
 }
 
 /// Un programa con sus argumentos: lo mismo que hace un lanzador, para que K-Lab vea su salida.

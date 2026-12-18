@@ -4,9 +4,13 @@ descripcion = "El motor de los modelos .gguf"
 notas = ["llama.cpp oficial (CUDA 12.4): el motor de los modelos .gguf. Lo arranca Llama-Swap, no se abre solo."]
 carpeta = '{raiz}\Motores\Llama-CPP'
 version = { tipo = "exe", ruta = "llama-server.exe", patron = 'build (\d+)' }
+novedades = { tipo = "github", repo = "ggml-org/llama.cpp", archivos = ['^llama-b\d+-bin-win-cuda-12\.4-x64\.zip$', '^cudart-llama-bin-win-cuda-12\.4-x64\.zip$'], previas = true, calma = 7 }
 
 [actualizar]
 lanzador = "Llama-CPP - Update.ps1"
+en_marcha = true
+copia = ["*.exe", "*.dll"]
+aviso = "Para los modelos que estén cargados con él; Llama-Swap los vuelve a cargar cuando se pidan."
 
 [estado]
 procesos = [{ exe = "llama-server.exe", contiene = '{carpeta}\llama-server.exe' }]

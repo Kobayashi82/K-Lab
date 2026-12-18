@@ -239,8 +239,8 @@ GPU Swap y los junctions que ellos usan.
 - 3.4 Modelos: sección propia, con lo que ocupan, su variante, quién los usa y los que no tienen dueño. **Hecho.**
   De ComfyUI se sabe que son suyos, no qué workflows usan cada uno.
 - 3.5 Logs: los últimos, en vivo y con búsqueda. **Hecho** con la consola (2.8).
-- 3.6 Configuración: ver y editar con copia previa. **Hecho**, como texto y solo desde el PC o desde casa (nunca desde
-  internet: la de Llama-Swap dice qué se ejecuta). Faltan los formularios para los ajustes importantes.
+- 3.6 Configuración: ver y editar con copia previa, y un formulario para los ajustes importantes de los más usados.
+  **Hecho.** También desde internet (usuario, 2026-12-18: no hace falta contraseña para esto).
 - 3.7 Abrir sus carpetas en el Explorador. **Hecho.**
 
 **Hecho cuando:** la ficha de cada programa responde a «qué versión es, qué ocupa, qué usa y dónde está».
@@ -295,11 +295,12 @@ GPU Swap y los junctions que ellos usan.
 
 - 7.1 Cuentas: iniciar sesión en Hugging Face (token donde lo leen las herramientas), GitHub (para no quedarse sin
   consultas a su API) y Civitai.
-- 7.2 Comprobar si hay versión nueva, según la fuente (git remoto, releases, PyPI, Hugging Face), **del programa y de
-  sus dependencias** (paquetes de Python, nodos de ComfyUI, motores). Necesita la versión instalada (3.1 y 3.3).
-- 7.3 Antes de actualizar: novedades, tamaño de la descarga en GB y qué se va a tocar.
-- 7.4 Actualizar con copia previa y rollback con un botón; después, comprobar que arranca y responde.
-- 7.5 Avisos de actualizaciones disponibles (sin actualizar nada solo).
+- 7.2 Comprobar si hay versión nueva del programa, de los nodos de ComfyUI y de los paquetes de Python, dos veces al
+  día. **Hecho (2026-12-18, adelantado).** Los modelos, no.
+- 7.3 Antes de actualizar: novedades, tamaño de la descarga y qué se va a tocar. **Hecho** (el tamaño, cuando se sabe).
+- 7.4 Actualizar desde K-Lab con copia previa y vuelta atrás. **Hecho**: programas, nodos y paquetes sueltos. Los
+  paquetes solo donde el programa no elige sus versiones (ComfyUI), sin tocar PyTorch y deshaciendo si algo no encaja.
+- 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen, el menú y la ficha.
 
 **Hecho cuando:** se actualiza ACE Step o ComfyUI desde aquí y se puede deshacer.
 

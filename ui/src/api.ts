@@ -10,7 +10,7 @@ const enTauri = "__TAURI_INTERNALS__" in window && location.hostname === "tauri.
  */
 export const enVentana = enTauri || new URLSearchParams(location.search).has("ventana");
 
-export interface Accion { nombre?: string; lanzador: string; argumentos: string[] }
+export interface Accion { nombre?: string; lanzador: string; argumentos: string[]; en_marcha: boolean; copia: string[]; aviso: string }
 export interface Proceso { exe?: string; contiene?: string }
 export interface Carpeta { nombre: string; ruta: string }
 /** Un registro que se ve en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa. */
@@ -22,6 +22,19 @@ export interface Medida { cuando: number; partes: { nombre: string; bytes: numbe
 export interface Detalle { version: Instalada | null; version_error: string | null; entornos: EntornoPython[]; disco: Medida | null; midiendo: boolean }
 export interface Modelo { grupo: string; carpeta: string; nombre: string; ruta: string; bytes: number; partes: number; formato: string; variante: string | null; usan: string[] }
 export interface ArchivoConfiguracion { texto: string; marca: string; formato: string; copias: string[] }
+/** Un ajuste importante, para el formulario (su valor se pide aparte). */
+export type Ajuste = { en: string; titulo: string; ayuda: string } & (
+  | { tipo: "si"; si: string; no: string }
+  | { tipo: "numero"; minimo: number; maximo: number; unidad: string }
+  | { tipo: "opciones"; opciones: { valor: string; texto: string }[] }
+);
+export interface Cambio { titulo: string; texto: string; fecha: string; url: string }
+export interface Novedad { nombre: string; instalada: string; ultima: string; hay: boolean; avisar: boolean; fecha: string | null; bytes: number | null; cambios: Cambio[]; url: string | null; aviso: string | null; grande: boolean; error: string | null }
+/** `retenido`: por qué no se puede subir suelto; vacío, se puede. */
+export interface PaqueteViejo { entorno: string; nombre: string; instalada: string; ultima: string; retenido: string[] }
+export interface NovedadesDe { cuando: number; programa: Novedad | null; nodos: Novedad[]; paquetes: PaqueteViejo[]; nodos_con_copia: string[] }
+export type Pedido = { que: "programa" } | { que: "nodos"; nombres: string[] } | { que: "paquetes"; entorno: string; nombres: string[] } | { que: "volver" } | { que: "volver_nodo"; nombre: string };
+export interface Trabajo { que: string; paso: string; inicio: number; fin: number | null; bien: boolean; mensaje: string }
 export interface Registro { nombre: string; ruta: string; existe: boolean; consola: boolean }
 /** Un trozo de un registro: con `nuevo`, sustituye a lo que se tenía; si no, va a continuación. */
 export interface Trozo { texto: string; fin: number; tamano: number; nuevo: boolean; omitido: number; modificado: number | null }
@@ -53,6 +66,15 @@ export interface Ficha {
   cambiado: { descripcion: boolean; carpetas: boolean };
   registros: Registro[];
   configuracion: Carpeta[];
+  ajustes: Ajuste[];
+  python: string[];
+  paquetes_sueltos: boolean;
+  nuevo: { cuando: number; ultima: string; hay: boolean; avisar: boolean; bytes: number | null; nodos: number; paquetes: number } | null;
+  /** Se está mirando ahora si hay versiones nuevas. */
+  mirando: boolean;
+  trabajo: Trabajo | null;
+  /** La versión a la que se puede volver. */
+  anterior: string | null;
 }
 export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
 export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
@@ -122,7 +144,7 @@ export async function orden<T = unknown>(nombre: string, args: Record<string, un
 
 export const foto = () => orden<Foto>("foto");
 /** Sin `indice`, arranca con la forma elegida. */
-export const accion = (id: string, que: "arrancar" | "cerrar" | "actualizar", indice?: number) => orden("accion", indice === undefined ? { id, que } : { id, que, indice });
+export const accion = (id: string, que: "arrancar" | "cerrar", indice?: number) => orden("accion", indice === undefined ? { id, que } : { id, que, indice });
 export const abrir = (id: string, que: "web" | "carpeta" | "registro", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
 export const registro = (id: string, indice: number, desde?: number) => orden<Trozo | null>("registro", desde === undefined ? { id, indice } : { id, indice, desde });
 export const detalle = (id: string, deNuevo = false) => orden<Detalle>("detalle", { id, de_nuevo: deNuevo });
@@ -131,6 +153,15 @@ export const abrirModelo = (ruta: string) => orden("abrir_modelo", { ruta });
 export const configuracion = (id: string, indice: number) => orden<ArchivoConfiguracion>("configuracion", { id, indice });
 export const configuracionCopia = (id: string, indice: number, copia: string) => orden<string>("configuracion", { id, indice, copia });
 export const configuracionGuardar = (id: string, indice: number, texto: string, marca: string) => orden<ArchivoConfiguracion>("configuracion_guardar", { id, indice, texto, marca });
+/** Los valores de sus ajustes, en el orden del manifiesto; con `valores`, antes los cambia. */
+export const ajustes = (id: string, valores?: Record<number, string>) => orden<(string | null)[]>("ajustes", valores ? { id, valores } : { id });
+export const novedades = (id: string) => orden<NovedadesDe>("novedades", { id });
+/** Sin programa, los mira todos en segundo plano. */
+export const novedadesMirar = (id?: string) => orden("novedades_mirar", id ? { id } : {});
+/** La interfaz ya ha preguntado: si está en marcha, se cierra y se vuelve a arrancar. */
+export const actualizar = (id: string, p: Pedido) => orden("actualizar", { id, cerrar: true, ...p });
+export const actualizarParar = (id: string) => orden("actualizar_parar", { id });
+export const actualizarVisto = (id: string) => orden("actualizar_visto", { id });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });

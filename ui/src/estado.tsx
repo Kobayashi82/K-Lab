@@ -25,7 +25,6 @@ interface Ctx {
   refrescar: () => Promise<void>;
   arrancar: (p: Ficha, variante?: number) => Promise<void>;
   cerrar: (p: Ficha) => Promise<void>;
-  actualizar: (p: Ficha) => Promise<void>;
   elegir: (p: Ficha, indice: number) => Promise<void>;
   /** En el navegador (el del PC desde la ventana; el del equipo desde la web). */
   abrirWeb: (p: Ficha) => Promise<void>;
@@ -119,7 +118,16 @@ export function Proveedor({ children }: { children: ReactNode }) {
   }, []);
 
   // Más a menudo mientras algo arranca o se cierra.
-  const prisa = Object.keys(enCurso).length > 0;
+  const prisa = Object.keys(enCurso).length > 0 || !!foto?.programas.some((p) => p.trabajo?.fin === null);
+
+  // Cuando acaba una actualización, se avisa (también si se está en otra página).
+  const actualizando = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const p of foto?.programas ?? []) {
+      if (p.trabajo?.fin === null) actualizando.current.add(p.id);
+      else if (actualizando.current.delete(p.id) && p.trabajo) avisar(p.trabajo.bien ? "bien" : "mal", p.trabajo.bien ? p.nombre : `${p.trabajo.que}: no ha podido ser`, p.trabajo.mensaje);
+    }
+  }, [foto, avisar]);
   useEffect(() => {
     refrescar();
     const t = setInterval(() => document.visibilityState === "visible" && refrescar(), prisa ? RAPIDO : NORMAL);
@@ -190,12 +198,6 @@ export function Proveedor({ children }: { children: ReactNode }) {
     },
     [hacer],
   );
-  const actualizar = useCallback(
-    async (p: Ficha) => {
-      await hacer(`No se pudo actualizar ${p.nombre}`, () => api.accion(p.id, "actualizar"), `Actualización de ${p.nombre} abierta en el PC`);
-    },
-    [hacer],
-  );
   const elegir = useCallback(
     async (p: Ficha, indice: number) => {
       if (await hacer("No se pudo elegir", () => api.elegir(p.id, indice))) {
@@ -257,8 +259,8 @@ export function Proveedor({ children }: { children: ReactNode }) {
   }, []);
 
   const valor = useMemo(
-    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes }),
-    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes],
+    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes }),
+    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

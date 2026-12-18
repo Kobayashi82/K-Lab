@@ -324,3 +324,7 @@ export function nombreModelo(m: Modelo): string {
 export function ChipVariante({ m }: { m: Modelo }) {
   return m.variante ? <span className="chip chip-gris">{m.variante}</span> : null;
 }
+
+export function Interruptor({ encendido, onClick, disabled }: { encendido: boolean; onClick: () => void; disabled?: boolean }) {
+  return <button type="button" role="switch" aria-checked={encendido} className={encendido ? "interruptor si" : "interruptor"} onClick={onClick} disabled={disabled} />;
+}

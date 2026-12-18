@@ -1,8 +1,9 @@
-import { ArrowDownWideNarrow, Boxes, FolderOpen, HardDrive, RefreshCw, SearchX, Unlink } from "lucide-react";
+import { ArrowDownWideNarrow, Boxes, FolderOpen, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
 import { categoria } from "../categorias";
+import CajaTexto from "../componentes/CajaTexto";
 import { Avatar, Boton, ChipVariante, nombreModelo, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { bytes, plural } from "../formato";
@@ -69,7 +70,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
         {sueltos.length > 0 && filtro("nadie", `Sin dueño (${sueltos.length})`, sueltos)}
       </div>
       <div className="mod-barra">
-        <input type="search" value={buscar} placeholder="Buscar por nombre, carpeta o variante" spellCheck={false} onChange={(e) => setBuscar(e.target.value)} />
+        <CajaTexto icono={Search} valor={buscar} onValor={setBuscar} placeholder="Buscar por nombre, carpeta o variante" spellCheck={false} />
         <span className="tenue">
           {plural(vistos.length, "modelo", "modelos")} · {bytes(suma(vistos))}
         </span>

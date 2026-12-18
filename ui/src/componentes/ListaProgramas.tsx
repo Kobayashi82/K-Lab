@@ -1,10 +1,9 @@
-import { AlertTriangle, AppWindow, Download, ExternalLink, FolderOpen, MoreHorizontal } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, AppWindow, Download, Loader2, ExternalLink, FolderOpen, MoreHorizontal } from "lucide-react";
 import { urlWeb, type Ficha } from "../api";
 import { useKLab } from "../estado";
 import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
-import { Avatar, BotonMarcha, Confirmar, EstadoPill, Menu, OpcionMenu } from "./comunes";
+import { Avatar, BotonMarcha, EstadoPill, Menu, OpcionMenu } from "./comunes";
 
 /** Los programas en filas, como una tabla: estado, recursos y acciones. Al pulsar una fila se abre su ficha. */
 export default function ListaProgramas({ programas, ruta, conCategoria = false }: { programas: Ficha[]; ruta: Ruta; conCategoria?: boolean }) {
@@ -46,8 +45,7 @@ export function Puertos({ p }: { p: Ficha }) {
 }
 
 function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: boolean }) {
-  const { abrirWeb, abrirCarpeta, abrirPestana, actualizar } = useKLab();
-  const [confirmar, setConfirmar] = useState(false);
+  const { abrirWeb, abrirCarpeta, abrirPestana } = useKLab();
   const a = p.ahora;
   const web = urlWeb(p);
   const cifra = (v: string | null) => <span className={v ? "num" : "num tenue"}>{v ?? "—"}</span>;
@@ -59,6 +57,17 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
       <div className="nombre">
         <div className="nombre-linea">
           <strong>{p.nombre}</strong>
+          {p.trabajo?.fin === null ? (
+            <span className="chip chip-gris" title={`${p.trabajo.que}: ${p.trabajo.paso}`}>
+              <Loader2 size={11} className="girar" /> actualizando
+            </span>
+          ) : (
+            (p.nuevo?.avisar || !!p.nuevo?.nodos) && (
+              <span className="chip chip-nuevo" title={[p.nuevo.avisar && `Versión nueva: ${p.nuevo.ultima}`, p.nuevo.nodos && `Nodos con versión nueva: ${p.nuevo.nodos}`].filter(Boolean).join("\n")}>
+                <Download size={11} />
+              </span>
+            )
+          )}
           {p.avisos.length > 0 && (
             <span className="chip chip-ambar" title={p.avisos.join("\n")}>
               <AlertTriangle size={11} /> {p.avisos.length}
@@ -111,34 +120,10 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
                   {c.nombre}
                 </OpcionMenu>
               ))}
-              {p.actualizar && (
-                <OpcionMenu icono={Download} onClick={() => (cerrar(), setConfirmar(true))} detalle={p.actualizar.lanzador}>
-                  Actualizar…
-                </OpcionMenu>
-              )}
             </>
           )}
         </Menu>
       </div>
-
-      {confirmar && (
-        <div onClick={(e) => e.stopPropagation()}>
-          <Confirmar
-            titulo={`Actualizar ${p.nombre}`}
-            texto={
-              <>
-                Se abrirá en el PC su actualizador (<code>{p.actualizar!.lanzador}</code>), en una ventana que dice qué baja y cuánto. {a.encendido && <strong>Está en marcha: ciérralo antes si el actualizador lo pide.</strong>}
-              </>
-            }
-            aceptar="Actualizar"
-            onCancelar={() => setConfirmar(false)}
-            onAceptar={() => {
-              setConfirmar(false);
-              actualizar(p);
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 }

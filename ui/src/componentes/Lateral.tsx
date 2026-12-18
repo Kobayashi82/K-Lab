@@ -1,6 +1,7 @@
 import { Boxes, Gauge, Globe, LayoutDashboard, Monitor, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
 import { categoria, DE_SISTEMA } from "../categorias";
+import { conNovedades } from "./Actualizaciones";
 import { useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
@@ -54,6 +55,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
   const malEntorno = foto?.entorno.filter((c) => c.resultado === "Mal").length ?? 0;
   const pausa = foto?.gpu?.bloqueo;
   const cats = foto?.categorias ?? [];
+  const nuevas = conNovedades(foto?.programas ?? []);
 
   const enlaceCategoria = (c: string) => {
     const de = foto!.programas.filter((p) => p.categoria === c);
@@ -77,7 +79,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
       </button>
 
       <nav className="nav-lista">
-        <Enlace activo={ruta.pagina === "resumen"} onClick={() => ve({ pagina: "resumen" })} icono={LayoutDashboard}>
+        <Enlace activo={ruta.pagina === "resumen"} onClick={() => ve({ pagina: "resumen" })} icono={LayoutDashboard} cuenta={nuevas ? `${nuevas} ↓` : undefined}>
           Resumen
         </Enlace>
 

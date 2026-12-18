@@ -6,6 +6,7 @@ carpeta = '{raiz}\Motores\Llama-CPP (Bonsai)'
 web = "http://127.0.0.1:8081"
 gpu = ["bonsai"]
 version = { tipo = "exe", ruta = 'bin\cuda\llama-server.exe', patron = 'build (\d+)' }
+novedades = { tipo = "texto", url = "https://raw.githubusercontent.com/PrismML-Eng/Bonsai-demo/main/setup.ps1", patron = '\$ReleaseTag\s*=\s*"([^"]+)"', repo = "PrismML-Eng/llama.cpp", archivos = ['-bin-win-cuda-13\.3-x64\.zip$'] }
 python = [".venv"]
 modelos_en = ["Bonsai.ini"]
 configuracion = [{ nombre = "Servidor propio (Bonsai.ini)", ruta = "Bonsai.ini" }]
@@ -21,7 +22,29 @@ lanzador = "Bonsai - Close.vbs"
 
 [actualizar]
 lanzador = "Bonsai - Update.ps1"
+en_marcha = true
+copia = ['bin\cuda']
+aviso = "Para los modelos Bonsai que estén cargados."
 
 [estado]
 puertos = [8081]
 procesos = [{ exe = "llama-server.exe", contiene = "Llama-CPP (Bonsai)" }]
+
+[[ajustes]]
+en = 'Bonsai.ini'
+titulo = "Contexto"
+ayuda = "Para los dos modelos."
+patron = '(?m)^ctx-size = (\d+)'
+tipo = "numero"
+minimo = 2048
+maximo = 262144
+unidad = "tokens"
+
+[[ajustes]]
+en = 'Bonsai.ini'
+titulo = "Tope para pensar"
+patron = '(?m)^reasoning-budget = (\d+)'
+tipo = "numero"
+minimo = 0
+maximo = 32768
+unidad = "tokens"

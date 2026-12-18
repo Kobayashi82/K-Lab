@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acciones;
+mod actualizar;
 mod casa;
 mod datos;
 mod detalle;
 mod gpu;
 mod historia;
+mod novedades;
 mod ordenes;
 mod pasarela;
 mod ventana;
@@ -45,6 +47,9 @@ pub struct App {
     pub historia: historia::Historia,
     /// Versión, dependencias, disco y modelos: lo que tarda en saberse.
     pub detalles: detalle::Detalles,
+    pub novedades: novedades::Novedades,
+    /// Las actualizaciones en marcha y cómo acabaron.
+    pub trabajos: actualizar::Trabajos,
     direcciones: Vec<Direccion>,
 }
 
@@ -93,6 +98,26 @@ struct Ficha {
     cambiado: Cambiado,
     /// Su consola (si K-Lab lo ha arrancado con ella) y sus registros.
     registros: Vec<Registro>,
+    nuevo: Option<Nuevo>,
+    /// Se está mirando ahora si hay versiones nuevas.
+    mirando: bool,
+    /// La actualización en marcha, o la última que acabó.
+    trabajo: Option<actualizar::Trabajo>,
+    /// La versión a la que se puede volver.
+    anterior: Option<String>,
+}
+
+/// Lo que hay nuevo, en pocas palabras (lo demás, con la orden `novedades`).
+#[derive(Serialize)]
+struct Nuevo {
+    cuando: f64,
+    ultima: String,
+    hay: bool,
+    avisar: bool,
+    bytes: Option<u64>,
+    nodos: usize,
+    /// Los paquetes que se pueden subir ya.
+    paquetes: usize,
 }
 
 /// Un registro que se puede ver en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa.
@@ -138,6 +163,7 @@ impl App {
         let lista: Vec<Programa> =
             self.programas.read().unwrap().iter().map(|p| pref.programas.get(&p.id).map_or_else(|| p.clone(), |c| c.aplicar(p.clone()))).collect();
         let estados = s.estados(&lista, &self.raiz);
+        let mirando = self.novedades.mirando();
         let programas = lista
             .iter()
             .zip(estados)
@@ -151,6 +177,13 @@ impl App {
                 elegido: pref.arrancar.get(&p.id).copied().filter(|i| *i < p.arrancar.len()).unwrap_or(0),
                 imagen: self.datos.marca_icono(p, &self.raiz),
                 registros: self.registros(p),
+                nuevo: self.novedades.de(self.datos.dir(), &p.id).map(|d| {
+                    let n = d.programa.unwrap_or_default();
+                    Nuevo { cuando: d.cuando, ultima: n.ultima, hay: n.hay, avisar: n.avisar, bytes: n.bytes, nodos: d.nodos.iter().filter(|x| x.hay).count(), paquetes: d.paquetes.iter().filter(|x| x.retenido.is_empty()).count() }
+                }),
+                mirando: mirando.contains(&p.id),
+                trabajo: self.trabajos.de(&p.id),
+                anterior: actualizar::copia_de(self.datos.dir(), &p.id).map(|c| c.version),
             })
             .collect();
         let sistema = s.sistema();
@@ -192,6 +225,10 @@ impl App {
             if (con_consola && !anterior) || ruta.is_file() {
                 v.push(Registro { nombre: nombre.into(), existe: ruta.is_file(), ruta: ruta.display().to_string(), consola: true });
             }
+        }
+        let ruta = actualizar::registro(self.datos.dir(), &p.id);
+        if ruta.is_file() {
+            v.push(Registro { nombre: "Actualización".into(), existe: true, ruta: ruta.display().to_string(), consola: false });
         }
         for r in &p.registros {
             let ruta = p.carpeta_extra(&self.raiz, r);
@@ -294,11 +331,16 @@ fn main() {
                 entorno: Default::default(),
                 historia: Default::default(),
                 detalles: Default::default(),
+                novedades: Default::default(),
+                trabajos: Default::default(),
                 direcciones: direcciones(),
             };
             st.cargar();
             app.manage(st);
             historia::vigilar(app.handle().clone());
+            if !copia_de_pruebas() {
+                novedades::vigilar(app.handle().clone());
+            }
             // Al arrancar se revisa el entorno y se rehace lo que falte (una copia de pruebas solo lo mira).
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -326,7 +368,10 @@ fn main() {
                 }
             });
             if copia_de_pruebas() {
-                mostrar(app.handle());
+                // KLAB_OCULTO: ni siquiera la ventana (las pruebas van por la web).
+                if std::env::var_os("KLAB_OCULTO").is_none() {
+                    mostrar(app.handle());
+                }
                 return Ok(());
             }
 

@@ -1,7 +1,8 @@
-import { Menu as MenuIcono, RefreshCw, Search, X } from "lucide-react";
+import { Menu as MenuIcono, RefreshCw, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useKLab } from "../estado";
 import { ir, type Ruta } from "../ruta";
+import CajaTexto from "./CajaTexto";
 
 export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral, acciones }: { titulo: string; subtitulo?: ReactNode; icono?: ReactNode; ruta: Ruta; abrirLateral: () => void; acciones?: ReactNode }) {
   const { refrescar } = useKLab();
@@ -46,17 +47,7 @@ export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral,
         </div>
       </div>
       {acciones && <div className="cabecera-acciones">{acciones}</div>}
-      <div className="buscador">
-        <Search size={15} />
-        <input ref={campo} value={texto} onChange={(e) => buscar(e.target.value)} onKeyDown={(e) => e.key === "Escape" && buscar("")} placeholder="Buscar programa…" spellCheck={false} />
-        {texto ? (
-          <button type="button" onClick={() => buscar("")} title="Borrar">
-            <X size={14} />
-          </button>
-        ) : (
-          <kbd>Ctrl F</kbd>
-        )}
-      </div>
+      <CajaTexto ref={campo} className="buscador" icono={Search} valor={texto} onValor={buscar} onKeyDown={(e) => e.key === "Escape" && buscar("")} placeholder="Buscar programa…" spellCheck={false} alFinal={<kbd>Ctrl F</kbd>} />
       <button
         type="button"
         className="btn btn-fantasma btn-icono"

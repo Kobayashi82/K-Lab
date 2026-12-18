@@ -72,6 +72,10 @@ impl Detalles {
         f
     }
 
+    pub fn version(&self, p: &Programa, r: &Raiz, de_nuevo: bool) -> Option<Instalada> {
+        self.fijo(p, r, de_nuevo).version
+    }
+
     /// Con `de_nuevo`, se vuelve a mirar todo y a medir el disco.
     pub fn de(&self, app: &AppHandle, p: &Programa, r: &Raiz, datos: &Path, de_nuevo: bool) -> Detalle {
         let disco = medidas(datos).remove(&p.id);

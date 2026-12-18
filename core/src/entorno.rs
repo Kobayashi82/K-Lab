@@ -29,7 +29,7 @@ pub struct Entorno {
 }
 
 /// Una carpeta de `E:\K-Lab` con su icono en el Explorador: K-Lab la crea si falta, copia el icono dentro
-/// (`klab.ico`, oculto) y escribe su `desktop.ini`.
+/// (`klab-<huella>.ico`, oculto) y escribe su `desktop.ini`.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CarpetaConIcono {
@@ -411,15 +411,36 @@ fn ajuste(r: &Raiz, a: &Ajuste, arreglar: bool) -> Comprobacion {
     }
 }
 
-/// El nombre del icono dentro de cada carpeta, y la línea de `desktop.ini` por la que se sabe que es de K-Lab.
-const ICONO_DENTRO: &str = "klab.ico";
+/// Por la que se sabe que un `desktop.ini` es de K-Lab.
+const FIRMA_INI: &str = "; Lo pone K-Lab (entorno.json, carpetas)";
 
-fn desktop_ini() -> String {
-    format!("[.ShellClassInfo]\r\nIconResource={ICONO_DENTRO},0\r\n; Lo pone K-Lab (entorno.json, carpetas)\r\n")
+/// El nombre del icono dentro de la carpeta: `klab-<huella>.ico`. Cambia con el icono porque el Explorador guarda el
+/// dibujo por la ruta del archivo, y con el mismo nombre seguiría enseñando el viejo.
+fn nombre_icono(icono: &[u8]) -> String {
+    let h = icono.iter().fold(0x811c_9dc5u32, |h, b| (h ^ *b as u32).wrapping_mul(0x0100_0193));
+    format!("klab-{h:08x}.ico")
+}
+
+fn desktop_ini(icono: &str) -> String {
+    format!("[.ShellClassInfo]\r\nIconResource={icono},0\r\n{FIRMA_INI}\r\n")
+}
+
+/// Los iconos que K-Lab ha ido dejando en una carpeta.
+fn iconos_puestos(carpeta: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(carpeta)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            n == "klab.ico" || (n.starts_with("klab-") && n.ends_with(".ico"))
+        })
+        .map(|e| e.path())
+        .collect()
 }
 
 fn carpeta(r: &Raiz, c: &CarpetaConIcono, arreglar: bool) -> Comprobacion {
-    use crate::atributos::{OCULTO_SISTEMA, SOLO_LECTURA, avisar_explorador, atributos, poner_atributos};
+    use crate::atributos::{OCULTO_SISTEMA, SOLO_LECTURA, atributos, avisar_explorador, poner_atributos};
     let ruta = r.ruta(&c.ruta);
     let que = ruta.display().to_string();
     let origen = r.repo.join(&c.icono);
@@ -427,12 +448,13 @@ fn carpeta(r: &Raiz, c: &CarpetaConIcono, arreglar: bool) -> Comprobacion {
         return hecho(que, Resultado::Mal, format!("no existe el icono {}", origen.display()), &c.motivo);
     };
     let ini = ruta.join("desktop.ini");
-    let dentro = ruta.join(ICONO_DENTRO);
+    let nombre = nombre_icono(&icono);
+    let dentro = ruta.join(&nombre);
     let hay_ini = std::fs::read(&ini).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
-    if hay_ini.as_deref().is_some_and(|t| !t.contains(&format!("IconResource={ICONO_DENTRO},0"))) {
+    if hay_ini.as_deref().is_some_and(|t| !t.contains(FIRMA_INI)) {
         return hecho(que, Resultado::Mal, "ya tiene su propio desktop.ini: no se toca".into(), &c.motivo);
     }
-    let bien_ini = hay_ini.as_deref() == Some(desktop_ini().as_str());
+    let bien_ini = hay_ini.as_deref() == Some(desktop_ini(&nombre).as_str());
     let bien_icono = std::fs::read(&dentro).is_ok_and(|b| b == icono);
     let bien_atributo = atributos(&ruta).is_some_and(|a| a & SOLO_LECTURA != 0);
     if ruta.is_dir() && bien_ini && bien_icono && bien_atributo {
@@ -445,13 +467,15 @@ fn carpeta(r: &Raiz, c: &CarpetaConIcono, arreglar: bool) -> Comprobacion {
     let res = (|| -> Result<()> {
         std::fs::create_dir_all(&ruta)?;
         // Un archivo oculto y de sistema no se puede sobrescribir: primero se le quitan los atributos.
-        for f in [&dentro, &ini] {
-            if f.exists() {
-                poner_atributos(f, 0)?;
-            }
+        if ini.exists() {
+            poner_atributos(&ini, 0)?;
+        }
+        for viejo in iconos_puestos(&ruta) {
+            poner_atributos(&viejo, 0)?;
+            std::fs::remove_file(viejo)?;
         }
         std::fs::write(&dentro, &icono)?;
-        std::fs::write(&ini, desktop_ini())?;
+        std::fs::write(&ini, desktop_ini(&nombre))?;
         poner_atributos(&dentro, OCULTO_SISTEMA)?;
         poner_atributos(&ini, OCULTO_SISTEMA)?;
         // Una carpeta con desktop.ini tiene que ser de solo lectura (o de sistema) para que el Explorador lo lea.
@@ -605,12 +629,13 @@ mod tests {
         let c = revisar(&r, true, false).unwrap();
         assert_eq!(c[0].resultado, Resultado::Arreglado, "{}", c[0].detalle);
         assert_eq!(c[1].resultado, Resultado::Mal);
-        assert_eq!(std::fs::read_to_string(r.raiz.join("Audio").join("klab.ico")).unwrap(), "icono");
+        let puesto = || iconos_puestos(&r.raiz.join("Audio")).iter().map(|f| std::fs::read_to_string(f).unwrap()).collect::<Vec<_>>();
+        assert_eq!(puesto(), ["icono"]);
         // Con el icono cambiado en el repo, se vuelve a copiar aunque el de dentro esté oculto.
         assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Bien);
         std::fs::write(r.repo.join("a.ico"), "otro").unwrap();
         assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Arreglado);
-        assert_eq!(std::fs::read_to_string(r.raiz.join("Audio").join("klab.ico")).unwrap(), "otro");
+        assert_eq!(puesto(), ["otro"]);
         crate::atributos::poner_atributos(&r.raiz.join("Audio"), 0).unwrap();
     }
 

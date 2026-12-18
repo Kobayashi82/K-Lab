@@ -1,10 +1,12 @@
-import { AlertTriangle, Boxes, ChevronDown, FileCog, RefreshCw } from "lucide-react";
+import { AlertTriangle, Boxes, ChevronDown, FileCog, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api";
 import type { Detalle, EntornoPython, Ficha, Modelo } from "../api";
 import { bytes, hace } from "../formato";
 import { ir } from "../ruta";
 import { ChipVariante, nombreModelo } from "./comunes";
+import CajaTexto from "./CajaTexto";
+import FormularioAjustes from "./FormularioAjustes";
 import EditorConfiguracion from "./EditorConfiguracion";
 
 const COLORES = ["#8b7cf6", "#38bdf8", "#34d399", "#f5b14c", "#ec6fa8", "#2dd4bf", "#a3e635", "#94a3b8"];
@@ -83,7 +85,7 @@ function Entorno({ e, solo }: { e: EntornoPython; solo: boolean }) {
       )}
       {abierto && (
         <div className="py-todos">
-          <input value={buscar} placeholder="Buscar un paquete" spellCheck={false} onChange={(x) => setBuscar(x.target.value)} />
+          <CajaTexto icono={Search} valor={buscar} onValor={setBuscar} placeholder="Buscar un paquete" spellCheck={false} />
           <ul>
             {vistos.map((p) => (
               <li key={p.nombre + p.version}>
@@ -211,6 +213,7 @@ export default function DetallePrograma({ p }: { p: Ficha }) {
       {p.configuracion.length > 0 && (
         <section>
           <h4>Configuración</h4>
+          {p.ajustes.length > 0 && <FormularioAjustes key={editando === null ? "ver" : "editando"} p={p} />}
           <div className="carpetas">
             {p.configuracion.map((c, i) => (
               <button key={c.ruta} type="button" className="carpeta" onClick={() => setEditando(i)} title={`Ver y editar ${c.ruta}`}>

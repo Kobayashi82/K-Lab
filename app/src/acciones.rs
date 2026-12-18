@@ -10,9 +10,9 @@ use klab_core::manifiesto::{Accion, Orden};
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// `.vbs` con wscript (ya van sin ventana), `.ps1` con PowerShell, `.bat` en su consola y `.exe` tal cual. Las
-/// actualizaciones y los `.bat` se ven (piden Enter al acabar); un `.ps1` que no es actualización va sin ventana.
-pub fn lanzar(carpeta: &Path, a: &Accion, visible: bool) -> Result<()> {
+/// `.vbs` con wscript (ya van sin ventana), `.ps1` con PowerShell sin ventana, `.bat` en su consola y `.exe` tal cual.
+/// Las actualizaciones no pasan por aquí (actualizar.rs).
+pub fn lanzar(carpeta: &Path, a: &Accion) -> Result<()> {
     let ruta = carpeta.join(&a.lanzador);
     if !ruta.is_file() {
         bail!("no existe {}", ruta.display());
@@ -27,7 +27,7 @@ pub fn lanzar(carpeta: &Path, a: &Accion, visible: bool) -> Result<()> {
         "ps1" => {
             let mut c = Command::new("powershell.exe");
             c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&ruta);
-            c.creation_flags(if visible { CREATE_NEW_CONSOLE } else { CREATE_NO_WINDOW });
+            c.creation_flags(CREATE_NO_WINDOW);
             c
         }
         "bat" | "cmd" => {

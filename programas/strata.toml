@@ -5,6 +5,7 @@ notas = ["El motor de Qwen4 35B A3B. Lo arranca Llama-Swap con sus perfiles (qwe
 carpeta = '{raiz}\Motores\Strata'
 gpu = ["qwen4"]
 version = { tipo = "enlace", ruta = 'terminal\current' }
+novedades = { tipo = "strata" }
 modelos = ['{raiz}\Modelos\Texto\Strata']
 modelos_en = ["qwen4-shared.json", "qwen4-code64k.json"]
 disco = [
@@ -16,5 +17,80 @@ configuracion = [
   { nombre = "Qwen4 para código (64k)", ruta = "qwen4-code64k.json" },
 ]
 
+[actualizar]
+lanzador = "Strata - Update.ps1"
+aviso = "Baja el motor nuevo y lo prueba antes de cambiar. Si Qwen4 está cargado, se niega: descárgalo antes."
+copia = ["terminal", "components", "qwen4-*.json"]
+
 [estado]
 procesos = [{ exe = "strata.exe" }, { exe = "python.exe", contiene = "strata.py" }]
+
+[[ajustes]]
+en = 'qwen4-shared.json'
+titulo = "Contexto"
+ayuda = "Más contexto, más VRAM."
+patron = '"--max-context",\s*"(\d+)"'
+tipo = "numero"
+minimo = 4096
+maximo = 262144
+unidad = "tokens"
+
+[[ajustes]]
+en = 'qwen4-shared.json'
+titulo = "VRAM que deja libre"
+ayuda = "Para lo que se cargue a la vez (la voz de Echo)."
+patron = '"--vram-reserve-mib",\s*"(\d+)"'
+tipo = "numero"
+minimo = 0
+maximo = 10000
+unidad = "MB"
+
+[[ajustes]]
+en = 'qwen4-shared.json'
+titulo = "Pensar antes de responder"
+patron = '"thinking": "(on|off)"'
+tipo = "si"
+si = "on"
+no = "off"
+
+[[ajustes]]
+en = 'qwen4-shared.json'
+titulo = "Cuánto piensa"
+patron = '"effort": "(\w+)"'
+tipo = "opciones"
+opciones = [{ valor = "low", texto = "Poco" }, { valor = "medium", texto = "Normal" }, { valor = "high", texto = "Mucho" }]
+
+[[ajustes]]
+en = 'qwen4-code64k.json'
+titulo = "Contexto"
+ayuda = "Más contexto, más VRAM."
+patron = '"--max-context",\s*"(\d+)"'
+tipo = "numero"
+minimo = 4096
+maximo = 262144
+unidad = "tokens"
+
+[[ajustes]]
+en = 'qwen4-code64k.json'
+titulo = "VRAM que deja libre"
+ayuda = "Para lo que se cargue a la vez (la voz de Echo)."
+patron = '"--vram-reserve-mib",\s*"(\d+)"'
+tipo = "numero"
+minimo = 0
+maximo = 10000
+unidad = "MB"
+
+[[ajustes]]
+en = 'qwen4-code64k.json'
+titulo = "Pensar antes de responder"
+patron = '"thinking": "(on|off)"'
+tipo = "si"
+si = "on"
+no = "off"
+
+[[ajustes]]
+en = 'qwen4-code64k.json'
+titulo = "Cuánto piensa"
+patron = '"effort": "(\w+)"'
+tipo = "opciones"
+opciones = [{ valor = "low", texto = "Poco" }, { valor = "medium", texto = "Normal" }, { valor = "high", texto = "Mucho" }]

@@ -13,11 +13,11 @@ export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral,
     if (ruta.pagina !== "buscar") setTexto("");
   }, [ruta]);
 
-  // Ctrl+K o «/» para buscar
+  // Ctrl+F (o «/») para buscar programas, en vez de la búsqueda en la página
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const escribiendo = (e.target as HTMLElement)?.closest("input, textarea, select");
-      if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "/" && !escribiendo)) {
+      if ((e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") || (e.key === "/" && !escribiendo)) {
         e.preventDefault();
         campo.current?.focus();
         campo.current?.select();
@@ -54,7 +54,7 @@ export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral,
             <X size={14} />
           </button>
         ) : (
-          <kbd>Ctrl K</kbd>
+          <kbd>Ctrl F</kbd>
         )}
       </div>
       <button

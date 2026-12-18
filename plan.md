@@ -40,7 +40,8 @@ E:\K-Lab\
   K-Lab\              el programa (este repo): código, manifiestos, plan
   Audio\              ACE Music, ACE Step
   Imagen\             ComfyUI, Unlimited SVG
-  Texto\              Open WebUI, Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata (con su motor)
+  Texto\              Open WebUI (los programas para hablar con los modelos)
+  Motores\            Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata (con su motor): lo que carga los modelos de lenguaje
   Voz\                los motores de TTS y STT del servicio de voz
   Proyectos\          Echo, Radio Slop, Anyone
   Modelos\            todos los modelos, por categoría (ver abajo)
@@ -187,6 +188,7 @@ Cada fase termina con algo que ya se puede usar. «Hecho cuando» es la prueba d
 - 1.1 **Hecho (2026-12-18).** Pila de LLM a `Texto` y `Modelos\Texto` (Llama-Swap, Llama-CPP, Llama-CPP (Bonsai),
   Strata con su motor, Open WebUI; caché de Hugging Face a `Modelos\HuggingFace`; volcado de Strata a `Cache\Strata`).
   Ollama quitado.
+- 1.1b **Hecho (2026-12-18, tarde).** Los motores (Llama-Swap, Llama-CPP, Bonsai, Strata) de `Texto` a `Motores`.
 - 1.2 **Hecho (2026-12-18).** ACE Step y ACE Music a `Audio`, con sus modelos en `Modelos\Audio`.
 - 1.3 `entorno.json`: todo lo que se crea fuera de los programas (junctions, variables, ajustes de otros programas,
   reglas del cortafuegos), apuntado para poder rehacerlo. **Hecho.** (Hasta que existió el programa lo revisaba
@@ -311,7 +313,7 @@ GPU Swap y los junctions que ellos usan.
 | Repo | **`Kobayashi82/K-Lab`, público**, con réplicas en el VPS, GitLab y GitHub (usuario, 2026-12-18) |
 | Copiar o mover | **Mover**, con junction temporal en la ruta vieja (usuario, 2026-12-18) |
 | Cuándo trasladar | **Ya, a mano**, antes del programa; **primero la pila de LLM** (usuario, 2026-12-18) |
-| Carpetas y categorías | **Audio, Imagen, Texto, Voz, Proyectos, Modelos, Zona de pruebas**; sin Laboratorio; Radio Slop en Proyectos (usuario, 2026-12-18; «Mis Proyectos» pasó a llamarse «Proyectos» el mismo día) |
+| Carpetas y categorías | **Audio, Imagen, Texto, Voz, Proyectos, Motores, Modelos, Zona de pruebas** (Motores aparte de Texto, usuario, 2026-12-18); sin Laboratorio; Radio Slop en Proyectos (usuario, 2026-12-18; «Mis Proyectos» pasó a llamarse «Proyectos» el mismo día) |
 | Modelos | **Centralizados en `Modelos`**, por categoría; K-Lab apunta cada programa allí (usuario, 2026-12-18) |
 | Ollama | **Se quita**: no aporta nada que no haga Llama-CPP y no tiene modelos (usuario, 2026-12-18) |
 | Pasarela de LLM | **Sí**, en el 8082 (usuario, 2026-12-18) |

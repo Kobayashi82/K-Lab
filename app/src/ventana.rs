@@ -57,3 +57,40 @@ pub fn restaurar(app: &AppHandle, w: &WebviewWindow) -> Result<()> {
     }
     Ok(())
 }
+
+/// Lo que sobra del menú del botón derecho de WebView2 (en K-Lab y en las webs de las pestañas): guardar la página,
+/// imprimirla y sus herramientas. Se queda lo útil: copiar, pegar, atrás, recargar...
+const SOBRA_EN_EL_MENU: &[&str] = &["saveAs", "print", "createQrCode", "share", "webCapture", "moreTools", "inspectElement", "other"];
+
+pub fn recortar_menu(w: &WebviewWindow) {
+    let res = w.with_webview(|wv| {
+        use webview2_com::ContextMenuRequestedEventHandler;
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11;
+        use windows::core::{Interface, PWSTR};
+        // SAFETY: llamadas COM sobre el WebView2 de esta ventana, en su hilo (with_webview lo garantiza).
+        unsafe {
+            let Ok(core) = wv.controller().CoreWebView2() else { return };
+            let Ok(core) = core.cast::<ICoreWebView2_11>() else { return };
+            let quitar = ContextMenuRequestedEventHandler::create(Box::new(|_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let items = args.MenuItems()?;
+                let mut n = 0u32;
+                items.Count(&mut n)?;
+                for i in (0..n).rev() {
+                    let item = items.GetValueAtIndex(i)?;
+                    let mut nombre = PWSTR::null();
+                    item.Name(&mut nombre)?;
+                    if SOBRA_EN_EL_MENU.contains(&webview2_com::take_pwstr(nombre).as_str()) {
+                        items.RemoveValueAtIndex(i)?;
+                    }
+                }
+                Ok(())
+            }));
+            let mut ficha = 0i64;
+            let _ = core.add_ContextMenuRequested(&quitar, &mut ficha);
+        }
+    });
+    if let Err(e) = res {
+        eprintln!("no se pudo recortar el menú del botón derecho: {e}");
+    }
+}

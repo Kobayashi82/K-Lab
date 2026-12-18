@@ -1,12 +1,12 @@
 import { AppWindow, Globe, PowerOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { urlWeb } from "../api";
-import { useKLab } from "../estado";
+import { idDePestana, useKLab } from "../estado";
 import { BotonMarcha, Vacio } from "./comunes";
 
-/** Pide a una pestaña que vuelva a cargar su web. */
-export function recargarPestana(id: string) {
-  window.dispatchEvent(new CustomEvent("klab:recargar", { detail: id }));
+/** Pide a una pestaña (por su clave) que vuelva a cargar su web. */
+export function recargarPestana(clave: string) {
+  window.dispatchEvent(new CustomEvent("klab:recargar", { detail: clave }));
 }
 
 /**
@@ -18,16 +18,16 @@ export default function Pestanas({ activa }: { activa: string | null }) {
   if (!pestanas.length) return null;
   return (
     <div className={activa ? "vistas-web visible" : "vistas-web"}>
-      {pestanas.map((id) => (
-        <VistaWeb key={id} id={id} visible={activa === id} />
+      {pestanas.map((clave) => (
+        <VistaWeb key={clave} clave={clave} visible={activa === clave} />
       ))}
     </div>
   );
 }
 
-function VistaWeb({ id, visible }: { id: string; visible: boolean }) {
+function VistaWeb({ clave, visible }: { clave: string; visible: boolean }) {
   const { foto, enCurso } = useKLab();
-  const p = foto?.programas.find((x) => x.id === id);
+  const p = foto?.programas.find((x) => x.id === idDePestana(clave));
   const encendido = !!p?.ahora.encendido;
   const [vuelta, setVuelta] = useState(0);
   const antes = useRef(encendido);
@@ -43,10 +43,10 @@ function VistaWeb({ id, visible }: { id: string; visible: boolean }) {
   }, [encendido]);
 
   useEffect(() => {
-    const f = (e: Event) => (e as CustomEvent<string>).detail === id && setVuelta((n) => n + 1);
+    const f = (e: Event) => (e as CustomEvent<string>).detail === clave && setVuelta((n) => n + 1);
     window.addEventListener("klab:recargar", f);
     return () => window.removeEventListener("klab:recargar", f);
-  }, [id]);
+  }, [clave]);
 
   if (!p) return <div className="vista-web" hidden={!visible} />;
   const url = urlWeb(p);

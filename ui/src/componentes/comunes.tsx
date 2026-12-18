@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Loader2, Play, Square, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Ficha, Pid } from "../api";
 import { categoria } from "../categorias";
 import { estadoVisible, useKLab } from "../estado";
@@ -116,25 +117,65 @@ export function Boton({ icono: Icono, children, onClick, tipo = "normal", disabl
   );
 }
 
-/** Un menú que se abre con un botón y se cierra al pulsar fuera o con Escape. */
-export function Menu({ boton, children, derecha = false }: { boton: (abrir: () => void, abierto: boolean) => ReactNode; children: (cerrar: () => void) => ReactNode; derecha?: boolean }) {
-  const [abierto, setAbierto] = useState(false);
+/** Dónde poner un menú junto a un rectángulo: debajo (o encima, si no cabe), alineado a su izquierda o a su derecha. */
+function colocar(ancla: DOMRect, menu: HTMLElement, derecha: boolean): React.CSSProperties {
+  const { innerWidth: an, innerHeight: al } = window;
+  const m = menu.getBoundingClientRect();
+  const arriba = ancla.bottom + 6 + m.height > al - 8 && ancla.top - 6 - m.height > 8;
+  const top = arriba ? ancla.top - 6 - m.height : Math.min(ancla.bottom + 6, al - m.height - 8);
+  let left = derecha ? ancla.right - m.width : ancla.left;
+  left = Math.max(8, Math.min(left, an - m.width - 8));
+  return { top, left };
+}
+
+/**
+ * Un menú flotante: en una capa por encima de todo (no lo recorta ningún recuadro), junto a `ancla` o en el punto
+ * `en` (menú del botón derecho). Se cierra al pulsar fuera, con Escape, al desplazar la página o al cambiar el tamaño.
+ */
+export function MenuFlotante({ ancla, en, derecha = false, cerrar, children }: { ancla?: HTMLElement | null; en?: { x: number; y: number }; derecha?: boolean; cerrar: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [sitio, setSitio] = useState<React.CSSProperties>({ visibility: "hidden" });
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const r = ancla ? ancla.getBoundingClientRect() : new DOMRect(en?.x ?? 0, en?.y ?? 0, 0, 0);
+    setSitio(colocar(r, ref.current, derecha));
+  }, [ancla, en, derecha]);
   useEffect(() => {
-    if (!abierto) return;
-    const fuera = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setAbierto(false);
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setAbierto(false);
+    const fuera = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !ancla?.contains(e.target as Node) && cerrar();
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && cerrar();
+    const mover = (e: Event) => !ref.current?.contains(e.target as Node) && cerrar();
     document.addEventListener("mousedown", fuera);
     document.addEventListener("keydown", tecla);
+    window.addEventListener("scroll", mover, true);
+    window.addEventListener("resize", cerrar);
     return () => {
       document.removeEventListener("mousedown", fuera);
       document.removeEventListener("keydown", tecla);
+      window.removeEventListener("scroll", mover, true);
+      window.removeEventListener("resize", cerrar);
     };
-  }, [abierto]);
+  }, [ancla, cerrar]);
+  return createPortal(
+    <div ref={ref} className="menu" style={sitio} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** Un menú que se abre con un botón. */
+export function Menu({ boton, children, derecha = false }: { boton: (abrir: () => void, abierto: boolean) => ReactNode; children: (cerrar: () => void) => ReactNode; derecha?: boolean }) {
+  const [abierto, setAbierto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const cerrar = useCallback(() => setAbierto(false), []);
   return (
     <div className="menu-ancla" ref={ref}>
       {boton(() => setAbierto((a) => !a), abierto)}
-      {abierto && <div className={derecha ? "menu derecha" : "menu"}>{children(() => setAbierto(false))}</div>}
+      {abierto && (
+        <MenuFlotante ancla={ref.current} derecha={derecha} cerrar={cerrar}>
+          {children(cerrar)}
+        </MenuFlotante>
+      )}
     </div>
   );
 }

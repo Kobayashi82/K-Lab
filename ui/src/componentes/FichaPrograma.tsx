@@ -241,7 +241,8 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
                   const vivo = a.puertos.includes(n);
                   return (
                     <span key={n} className={vivo ? "puerto vivo" : "puerto"} title={vivo ? "Escuchando" : "Cerrado"}>
-                      <span className="punto" />:{n}
+                      <span className="punto" />
+                      {n}
                     </span>
                   );
                 })}

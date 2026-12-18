@@ -13,12 +13,12 @@ export default function ListaProgramas({ programas, ruta, conCategoria = false }
       <div className="fila cabeza-tabla">
         <span />
         <span>Programa</span>
+        <span className="num">Tiempo</span>
         <span>Estado</span>
         <span className="num">CPU</span>
         <span className="num">RAM</span>
         <span className="num">GPU</span>
         <span className="num">VRAM</span>
-        <span className="num">Tiempo</span>
         <span />
       </div>
       {programas.map((p) => (
@@ -28,9 +28,21 @@ export default function ListaProgramas({ programas, ruta, conCategoria = false }
   );
 }
 
-/** Debajo del estado: sus puertos, estén abiertos o no. */
-function lineaEstado(p: Ficha): string {
-  return p.estado.puertos.length ? `:${p.estado.puertos.join(" :")}` : "";
+/** Sus puertos, como pastillas: en verde los que escuchan. */
+export function Puertos({ p }: { p: Ficha }) {
+  if (!p.estado.puertos.length) return null;
+  return (
+    <span className="puertos-pildoras">
+      {p.estado.puertos.map((n) => {
+        const vivo = p.ahora.puertos.includes(n);
+        return (
+          <span key={n} className={vivo ? "pildora-puerto vivo" : "pildora-puerto"} title={vivo ? `Puerto ${n}: escuchando` : `Puerto ${n}: cerrado`}>
+            {n}
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: boolean }) {
@@ -65,15 +77,15 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
           {p.descripcion}
         </small>
       </div>
+      {cifra(a.encendido && a.desde ? hace(a.desde) : null)}
       <div className="estado-col">
         <EstadoPill p={p} />
-        <small className={a.encendido ? "" : "tenue"}>{lineaEstado(p)}</small>
+        <Puertos p={p} />
       </div>
       {cifra(a.encendido ? porcentaje(a.cpu, a.cpu < 10 ? 1 : 0) : null)}
       {cifra(a.encendido && a.memoria_mb ? memoria(a.memoria_mb) : null)}
       {cifra(a.encendido && a.vram_mb ? porcentaje(a.gpu) : null)}
       {cifra(a.vram_mb ? memoria(a.vram_mb) : null)}
-      {cifra(a.encendido && a.desde ? hace(a.desde) : null)}
       <div className="acciones" onClick={(e) => e.stopPropagation()}>
         <BotonMarcha p={p} pequeno />
         {p.web ? (

@@ -1914,6 +1914,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "ureq",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

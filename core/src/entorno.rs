@@ -266,9 +266,10 @@ fn hecho(que: String, resultado: Resultado, detalle: String, motivo: &str) -> Co
     Comprobacion { seccion: "", indice: 0, grupo: "", temporal: false, que, resultado, detalle, motivo: motivo.to_string() }
 }
 
-/// El destino de un junction, o `None` si no hay nada o no es un junction.
+/// El destino de un junction (exista o no ese destino), o `None` si no hay nada o no es un junction.
+/// (`junction::exists` dice que no cuando el destino ya no existe: no sirve para esto.)
 fn destino_de(ruta: &Path) -> Option<PathBuf> {
-    if junction::exists(ruta).unwrap_or(false) { junction::get_target(ruta).ok() } else { None }
+    junction::get_target(ruta).ok()
 }
 
 fn junction(r: &Raiz, j: &Junction, arreglar: bool) -> Comprobacion {
@@ -509,5 +510,19 @@ mod tests {
         assert_eq!(leer(&r).unwrap().variables_usuario.len(), 1);
         let texto = std::fs::read_to_string(r.repo.join("entorno.json")).unwrap();
         assert!(texto.contains("\n    { \"nombre\": \"B\", \"valor\": null }\n"), "{texto}");
+    }
+
+    #[test]
+    fn cambia_un_junction_cuyo_destino_ya_no_existe() {
+        let (_t, r) = raiz_de_prueba();
+        let viejo = r.raiz.join("Viejo");
+        std::fs::create_dir_all(&viejo).unwrap();
+        std::fs::create_dir_all(r.raiz.join("Nuevo")).unwrap();
+        junction::create(&viejo, r.raiz.join("Enlace")).unwrap();
+        std::fs::remove_dir(&viejo).unwrap();
+        std::fs::write(r.repo.join("entorno.json"), r#"{ "junctions": [ { "ruta": "{raiz}\\Enlace", "destino": "{raiz}\\Nuevo" } ] }"#).unwrap();
+        let c = &revisar(&r, true, false).unwrap()[0];
+        assert_eq!(c.resultado, Resultado::Arreglado, "{}", c.detalle);
+        assert!(misma_ruta(&junction::get_target(r.raiz.join("Enlace")).unwrap(), &r.raiz.join("Nuevo")));
     }
 }

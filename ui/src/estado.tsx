@@ -32,9 +32,12 @@ interface Ctx {
   /** La carpeta del programa o una de sus carpetas con nombre, en el Explorador del PC. */
   abrirCarpeta: (p: Ficha, indice?: number) => Promise<void>;
   hacer: (titulo: string, f: () => Promise<unknown>, bien?: string) => Promise<boolean>;
+  /** Las pestañas abiertas: la clave de cada una (`<id>` o `<id>~<n>` si está duplicada). */
   pestanas: string[];
   abrirPestana: (p: Ficha) => void;
-  cerrarPestana: (id: string) => void;
+  duplicarPestana: (clave: string) => void;
+  cerrarPestana: (clave: string) => void;
+  cerrarOtras: (clave: string) => void;
   /** Las imágenes de los programas, como `data:` URL. */
   imagenes: Record<string, string>;
 }
@@ -63,6 +66,8 @@ export function Proveedor({ children }: { children: ReactNode }) {
   });
   const [imagenes, setImagenes] = useState<Record<string, string>>({});
   const marcas = useRef<Record<string, string>>({});
+  const ultimas = useRef(pestanas);
+  ultimas.current = pestanas;
   const siguiente = useRef(1);
   const pidiendo = useRef(false);
 
@@ -221,11 +226,24 @@ export function Proveedor({ children }: { children: ReactNode }) {
   );
 
   const abrirPestana = useCallback((p: Ficha) => {
-    setPestanas((t) => (t.includes(p.id) ? t : [...t, p.id]));
-    ir({ pagina: "web", id: p.id });
+    // Si ya tiene una abierta, se va a ella.
+    const hay = ultimas.current.find((c) => idDePestana(c) === p.id);
+    if (!hay) setPestanas((t) => [...t, p.id]);
+    ir({ pagina: "web", id: hay ?? p.id });
   }, []);
-  const ultimas = useRef(pestanas);
-  ultimas.current = pestanas;
+  const duplicarPestana = useCallback((clave: string) => {
+    const nueva = `${idDePestana(clave)}~${Date.now().toString(36)}`;
+    setPestanas((t) => {
+      const i = t.indexOf(clave);
+      return [...t.slice(0, i + 1), nueva, ...t.slice(i + 1)];
+    });
+    ir({ pagina: "web", id: nueva });
+  }, []);
+  const cerrarOtras = useCallback((clave: string) => {
+    setPestanas([clave]);
+    const { ruta } = leerRuta();
+    if (ruta.pagina === "web" && ruta.id !== clave) ir({ pagina: "web", id: clave }, null, true);
+  }, []);
   const cerrarPestana = useCallback((id: string) => {
     const t = ultimas.current;
     const n = t.filter((x) => x !== id);
@@ -239,8 +257,8 @@ export function Proveedor({ children }: { children: ReactNode }) {
   }, []);
 
   const valor = useMemo(
-    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, cerrarPestana, imagenes }),
-    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, cerrarPestana, imagenes],
+    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes }),
+    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, actualizar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
@@ -249,4 +267,9 @@ export function Proveedor({ children }: { children: ReactNode }) {
 export function estadoVisible(p: Ficha, op?: EnCurso): "encendido" | "apagado" | "arrancando" | "cerrando" {
   if (op) return op.que;
   return p.ahora.encendido ? "encendido" : "apagado";
+}
+
+/** El programa de una pestaña: su clave sin la marca de duplicada. */
+export function idDePestana(clave: string): string {
+  return clave.split("~")[0];
 }

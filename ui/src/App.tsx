@@ -1,4 +1,4 @@
-import { ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
+import { Copy, ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
 import { urlWeb } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { categoria } from "./categorias";
@@ -9,7 +9,8 @@ import { Avatar, Boton } from "./componentes/comunes";
 import FichaPrograma from "./componentes/FichaPrograma";
 import Lateral from "./componentes/Lateral";
 import Pestanas, { recargarPestana } from "./componentes/Pestanas";
-import { Proveedor, useKLab } from "./estado";
+import Tooltips from "./componentes/Tooltips";
+import { idDePestana, Proveedor, useKLab } from "./estado";
 import { plural } from "./formato";
 import Ajustes from "./paginas/Ajustes";
 import Categoria from "./paginas/Categoria";
@@ -19,7 +20,7 @@ import Resumen from "./paginas/Resumen";
 import { ir, useRuta, type Ruta } from "./ruta";
 
 function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => void }) {
-  const { foto, abrirWeb, cerrarPestana } = useKLab();
+  const { foto, abrirWeb, cerrarPestana, duplicarPestana } = useKLab();
   const caja = (Icono: React.ComponentType<{ size?: number }>, color = "var(--acento)") => (
     <span className="titulo-icono" style={{ "--c": color } as React.CSSProperties}>
       <Icono size={20} />
@@ -32,8 +33,8 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
     return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo={ruta.categoria} icono={caja(meta.icono, meta.color)} subtitulo={de.length ? `${plural(de.length, "programa", "programas")} · ${n} en marcha` : "Vacía"} />;
   }
   if (ruta.pagina === "web") {
-    const p = foto?.programas.find((x) => x.id === ruta.id);
-    if (!p) return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo={ruta.id} />;
+    const p = foto?.programas.find((x) => x.id === idDePestana(ruta.id));
+    if (!p) return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo={idDePestana(ruta.id)} />;
     const url = urlWeb(p);
     return (
       <Cabecera
@@ -44,10 +45,11 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
         subtitulo={url ?? "Sin dirección desde fuera de casa"}
         acciones={
           <>
-            <Boton icono={RotateCw} tipo="fantasma" pequeno onClick={() => recargarPestana(p.id)} title="Volver a cargar" disabled={!p.ahora.encendido} />
+            <Boton icono={RotateCw} tipo="fantasma" pequeno onClick={() => recargarPestana(ruta.id)} title="Volver a cargar" disabled={!p.ahora.encendido} />
+            <Boton icono={Copy} tipo="fantasma" pequeno onClick={() => duplicarPestana(ruta.id)} title="Duplicar la pestaña" />
             <Boton icono={ExternalLink} tipo="fantasma" pequeno onClick={() => abrirWeb(p)} title="Abrir en el navegador" disabled={!p.ahora.encendido || !url} />
             <Boton icono={PanelRight} tipo="fantasma" pequeno onClick={() => ir(ruta, p.id)} title="Ficha" />
-            <Boton icono={X} tipo="fantasma" pequeno onClick={() => cerrarPestana(p.id)} title="Cerrar la pestaña" />
+            <Boton icono={X} tipo="fantasma" pequeno onClick={() => cerrarPestana(ruta.id)} title="Cerrar la pestaña" />
           </>
         }
       />
@@ -74,7 +76,7 @@ function Contenido() {
 
   useEffect(() => {
     const titulo =
-      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === ruta.id)?.nombre ?? ruta.id) : { resumen: "Resumen", grafica: "Gráfica", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
+      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", grafica: "Gráfica", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
     document.title = `${titulo} · K-Lab`;
   }, [ruta, foto]);
 
@@ -108,6 +110,7 @@ function Contenido() {
       </div>
       {programa && <FichaPrograma id={programa} ruta={ruta} />}
       <Avisos />
+      <Tooltips />
     </div>
   );
 }

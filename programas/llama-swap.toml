@@ -2,7 +2,7 @@ nombre = "Llama-Swap"
 categoria = "Motores"
 descripcion = "Sirve y cambia los modelos de lenguaje"
 notas = ["Sirve los modelos de lenguaje (Qwen4 sobre Strata, Bonsai, Qwen 3.5) por la API de OpenAI y los cambia según se piden."]
-carpeta = '{raiz}\Texto\Llama-Swap'
+carpeta = '{raiz}\Motores\Llama-Swap'
 web = "http://127.0.0.1:8082/ui"
 gpu = ["qwen4", "bonsai"]
 

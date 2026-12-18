@@ -196,6 +196,7 @@ fn mostrar(app: &AppHandle) {
     match w {
         Ok(w) => {
             // Se coloca antes de enseñarla, para que no salte de sitio.
+            ventana::recortar_menu(&w);
             if let Err(e) = ventana::restaurar(app, &w) {
                 eprintln!("no se pudo dejar la ventana como estaba: {e:#}");
             }

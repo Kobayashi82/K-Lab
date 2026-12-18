@@ -2,7 +2,7 @@ nombre = "Llama-CPP"
 categoria = "Motores"
 descripcion = "El motor de los modelos .gguf"
 notas = ["llama.cpp oficial (CUDA 12.4): el motor de los modelos .gguf. Lo arranca Llama-Swap, no se abre solo."]
-carpeta = '{raiz}\Texto\Llama-CPP'
+carpeta = '{raiz}\Motores\Llama-CPP'
 
 [actualizar]
 lanzador = "Llama-CPP - Update.ps1"

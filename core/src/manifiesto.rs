@@ -195,7 +195,8 @@ pub enum Version {
     /// Un paquete de su entorno de Python.
     Paquete { nombre: String },
     /// El nombre de la carpeta a la que apunta un junction (`terminal\current` → `0.1.78`).
-    Enlace { ruta: String },
+    /// Con `activo`, un JSON con su `version`: si existe, manda (Strata deja ahí la versión que se puso al actualizar).
+    Enlace { ruta: String, activo: Option<String> },
 }
 
 /// Una carpeta con nombre: relativa a la del programa, o con `{raiz}` o `%VARIABLES%`.

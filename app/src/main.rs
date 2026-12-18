@@ -115,6 +115,7 @@ struct Nuevo {
     hay: bool,
     avisar: bool,
     bytes: Option<u64>,
+    /// Los nodos con versión nueva, sin los que dan un salto grande: esos no avisan, se ven en la ficha.
     nodos: usize,
     /// Los paquetes que se pueden subir ya.
     paquetes: usize,
@@ -179,7 +180,7 @@ impl App {
                 registros: self.registros(p),
                 nuevo: self.novedades.de(self.datos.dir(), &p.id).map(|d| {
                     let n = d.programa.unwrap_or_default();
-                    Nuevo { cuando: d.cuando, ultima: n.ultima, hay: n.hay, avisar: n.avisar, bytes: n.bytes, nodos: d.nodos.iter().filter(|x| x.hay).count(), paquetes: d.paquetes.iter().filter(|x| x.retenido.is_empty()).count() }
+                    Nuevo { cuando: d.cuando, ultima: n.ultima, hay: n.hay, avisar: n.avisar, bytes: n.bytes, nodos: d.nodos.iter().filter(|x| x.hay && !x.grande).count(), paquetes: d.paquetes.iter().filter(|x| x.retenido.is_empty()).count() }
                 }),
                 mirando: mirando.contains(&p.id),
                 trabajo: self.trabajos.de(&p.id),

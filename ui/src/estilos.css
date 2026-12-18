@@ -757,8 +757,13 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .act-aviso { display: flex; gap: 8px; margin-top: 10px; color: var(--ambar); }
 .act-aviso svg { flex: none; margin-top: 2px; }
 .act-lista-nombres { display: block; max-height: 180px; margin-top: 10px; overflow: auto; color: var(--tenue); font-size: 12.5px; white-space: pre-wrap; }
-.nov-lista { display: flex; flex-direction: column; gap: 4px; }
-.nov-fila { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: none; border-radius: var(--radio-peq); background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.act-avisos { display: block; max-height: 260px; overflow: auto; }
+.nov-lista { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.nov-fila { display: flex; align-items: center; gap: 2px; padding-right: 4px; border-radius: var(--radio-peq); }
 .nov-fila:hover { background: var(--superficie-2); }
-.nov-fila svg { color: var(--acento); flex: none; }
-.nov-fila .tenue { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.nov-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 8px 4px 8px 10px; border: none; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.nov-abrir svg { color: var(--acento); flex: none; }
+.nov-abrir svg.verde { color: var(--verde); }
+.nov-abrir svg.rojo { color: var(--rojo); }
+.nov-abrir .tenue { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.nov-fila > .btn { flex: none; }

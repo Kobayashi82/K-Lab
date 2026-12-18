@@ -25,7 +25,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::{
     App, acciones,
-    novedades::{self, Nodo, ahora},
+    novedades::{self, Nodo, Que, ahora},
 };
 
 /// Lo que se pide. Los nombres se comprueban contra lo que se vio al mirar las novedades.
@@ -444,7 +444,11 @@ impl Faena<'_> {
         let guardado = copia.join(nombre);
         let res = (|| -> Result<()> {
             match novedades::nodo(dir).context("no se sabe cómo se instaló")? {
-                Nodo::Git => ensure!(self.correr(Command::new("git").args(["pull", "--ff-only", "--autostash"]).current_dir(dir))?, "git no ha podido actualizarlo"),
+                Nodo::Git => {
+                    ensure!(self.correr(Command::new("git").args(["pull", "--ff-only", "--autostash"]).current_dir(dir))?, "git no ha podido actualizarlo");
+                    // Con `--autostash`, git acaba bien aunque los cambios locales choquen, y deja los archivos rotos.
+                    ensure!(git(dir, &["ls-files", "--unmerged"])?.is_empty(), "tiene cambios tuyos que chocan con la versión nueva");
+                }
                 Nodo::Registro { id, .. } => self.nodo_del_registro(&id, dir, ultima)?,
             }
             let lee = |d: &Path| std::fs::read(d.join("requirements.txt")).ok();
@@ -523,9 +527,18 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
 
 // ---------- La cola ----------
 
+/// Lo que se queda a la vista «actualizado».
+const A_LA_VISTA_S: f64 = 600.0;
+
+fn caducado(t: &Trabajo, ahora: f64) -> bool {
+    t.bien && t.fin.is_some_and(|f| ahora - f > A_LA_VISTA_S)
+}
+
 impl Trabajos {
+    /// El que está en marcha o el último que acabó. Los que acabaron bien se olvidan solos en un rato; los que
+    /// fallaron se quedan hasta que se quiten.
     pub fn de(&self, id: &str) -> Option<Trabajo> {
-        self.mapa.lock().unwrap().get(id).cloned()
+        self.mapa.lock().unwrap().get(id).filter(|t| !caducado(t, ahora())).cloned()
     }
 
     /// Olvida el resultado de uno que ya acabó.
@@ -601,7 +614,13 @@ pub fn empezar(app: &AppHandle, p: Programa, pedido: Pedido, cerrar: bool) -> Re
             res
         })();
         st.detalles.olvidar();
-        st.novedades.mirar(&app, &p);
+        // Solo lo que ha podido cambiar: GitHub deja hacer pocas consultas por hora.
+        st.novedades.mirar(&app, &p, match &pedido {
+            Pedido::Programa | Pedido::Volver => Que::Programa,
+            Pedido::Paquetes { .. } => Que::Paquetes,
+            Pedido::Nodos { nombres } => Que::Nodos(nombres.clone()),
+            Pedido::VolverNodo { nombre } => Que::Nodos(vec![nombre.clone()]),
+        });
         let mut m = st.trabajos.mapa.lock().unwrap();
         if let Some(t) = m.get_mut(&p.id) {
             t.fin = Some(ahora());
@@ -639,6 +658,15 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.join("sub").join("x")).unwrap(), "sub\\x");
         assert_eq!(junction::get_target(d.join("actual")).unwrap(), d.join("sub"));
         assert!(!t.path().join("p.klab-antes").exists());
+    }
+
+    #[test]
+    fn lo_que_acaba_bien_se_olvida() {
+        let t = |bien, fin| Trabajo { que: String::new(), paso: String::new(), inicio: 0.0, fin, bien, mensaje: String::new() };
+        assert!(!caducado(&t(true, None), 9999.0));
+        assert!(!caducado(&t(true, Some(9000.0)), 9500.0));
+        assert!(caducado(&t(true, Some(9000.0)), 9999.0));
+        assert!(!caducado(&t(false, Some(9000.0)), 99999.0));
     }
 
     #[test]

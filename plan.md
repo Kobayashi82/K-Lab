@@ -300,7 +300,7 @@ GPU Swap y los junctions que ellos usan.
 - 7.3 Antes de actualizar: novedades, tamaño de la descarga y qué se va a tocar. **Hecho** (el tamaño, cuando se sabe).
 - 7.4 Actualizar desde K-Lab con copia previa y vuelta atrás. **Hecho**: programas, nodos y paquetes sueltos. Los
   paquetes solo donde el programa no elige sus versiones (ComfyUI), sin tocar PyTorch y deshaciendo si algo no encaja.
-- 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen, el menú y la ficha.
+- 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen (con un botón por fila), el menú y la ficha.
 
 **Hecho cuando:** se actualiza ACE Step o ComfyUI desde aquí y se puede deshacer.
 

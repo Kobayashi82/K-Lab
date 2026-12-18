@@ -159,6 +159,57 @@ function Paquetes({ p, lista, pedir, ocupado }: { p: Ficha; lista: PaqueteViejo[
   );
 }
 
+const seCierra = (p: Ficha) => p.ahora.encendido && !p.actualizar?.en_marcha;
+const NotaCerrar = () => <strong> Está en marcha: se cierra y, al acabar, se vuelve a arrancar.</strong>;
+
+/** Lo que se pregunta antes de actualizar un programa. */
+function paraPrograma(p: Ficha, n: Novedad | null | undefined): Pendiente {
+  return {
+    titulo: `Actualizar ${p.nombre}`,
+    texto: (
+      <>
+        {n?.hay && (
+          <>
+            De <code>{n.instalada}</code> a <code>{n.ultima}</code>.{" "}
+          </>
+        )}
+        {n?.bytes ? `Descarga: ${bytes(n.bytes)}. ` : "No se sabe cuánto hay que bajar. "}
+        {p.actualizar?.aviso} Antes se guarda una copia para poder volver.
+        {seCierra(p) && <NotaCerrar />}
+      </>
+    ),
+    aceptar: "Actualizar",
+    pedido: { que: "programa" },
+  };
+}
+
+/** Lo que se pregunta antes de actualizar unos nodos, con los avisos de cada uno. */
+function paraNodos(p: Ficha, l: Novedad[]): Pendiente {
+  return {
+    titulo: l.length === 1 ? `Actualizar ${l[0].nombre}` : `Actualizar ${l.length} nodos`,
+    texto: (
+      <>
+        De cada uno se guarda la versión de ahora. Si piden otros paquetes, se instalan sin tocar PyTorch.
+        {p.ahora.encendido && <NotaCerrar />}
+        <span className="act-avisos">
+          {l
+            .filter((x) => x.aviso)
+            .map((x) => (
+              <span key={x.nombre} className="act-aviso">
+                <AlertTriangle size={14} />
+                <span>
+                  <strong>{x.nombre}</strong> {x.aviso}.
+                </span>
+              </span>
+            ))}
+        </span>
+      </>
+    ),
+    aceptar: "Actualizar",
+    pedido: { que: "nodos", nombres: l.map((x) => x.nombre) },
+  };
+}
+
 /** Qué hay nuevo de un programa, de sus nodos y de sus paquetes, y los botones para ponerlo. */
 export default function Actualizaciones({ p }: { p: Ficha }) {
   const { hacer, refrescar } = useKLab();
@@ -176,50 +227,9 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
   const nodos = d?.nodos.filter((x) => x.hay) ?? [];
   const todos = nodos.filter((x) => !x.grande);
   const fallos = d?.nodos.filter((x) => x.error) ?? [];
-  const cerrarAntes = p.ahora.encendido && !p.actualizar?.en_marcha;
-  const notaCerrar = (siempre: boolean) => p.ahora.encendido && (siempre || cerrarAntes) && <strong> Está en marcha: se cierra y, al acabar, se vuelve a arrancar.</strong>;
-
-  const pedirPrograma = () =>
-    setPendiente({
-      titulo: `Actualizar ${p.nombre}`,
-      texto: (
-        <>
-          {n?.hay && (
-            <>
-              De <code>{n.instalada}</code> a <code>{n.ultima}</code>.{" "}
-            </>
-          )}
-          {n?.bytes ? `Descarga: ${bytes(n.bytes)}. ` : "No se sabe cuánto hay que bajar. "}
-          {p.actualizar?.aviso} Antes se guarda una copia para poder volver.
-          {notaCerrar(false)}
-        </>
-      ),
-      aceptar: "Actualizar",
-      pedido: { que: "programa" },
-    });
-  const pedirNodos = (l: Novedad[]) =>
-    setPendiente({
-      titulo: l.length === 1 ? `Actualizar ${l[0].nombre}` : `Actualizar ${l.length} nodos`,
-      texto: (
-        <>
-          De cada uno se guarda la versión de ahora. Si piden otros paquetes, se instalan sin tocar PyTorch.
-          {notaCerrar(true)}
-          {l.some((x) => x.aviso && !x.grande) && (
-            <span className="act-aviso">
-              <AlertTriangle size={14} />
-              <span>El registro de ComfyUI tiene marcados para revisar: {l.filter((x) => x.aviso && !x.grande).map((x) => x.nombre).join(", ")}.</span>
-            </span>
-          )}
-          {l.filter((x) => x.grande).map((x) => (
-            <span key={x.nombre} className="act-aviso">
-              <AlertTriangle size={14} /> {x.aviso}.
-            </span>
-          ))}
-        </>
-      ),
-      aceptar: "Actualizar",
-      pedido: { que: "nodos", nombres: l.map((x) => x.nombre) },
-    });
+  const notaCerrar = p.ahora.encendido && <NotaCerrar />;
+  const pedirPrograma = () => setPendiente(paraPrograma(p, n));
+  const pedirNodos = (l: Novedad[]) => setPendiente(paraNodos(p, l));
   const volver = () =>
     setPendiente({
       titulo: `Volver a ${p.anterior}`,
@@ -227,7 +237,7 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
         <>
           Se recupera la copia que se guardó antes de la última actualización, con sus paquetes.
           {p.actualizar?.copia.some((c) => c.includes("%")) && " Vuelven también sus datos (conversaciones) de aquel momento; los de ahora se apartan en las copias de K-Lab."}
-          {notaCerrar(true)}
+          {notaCerrar}
         </>
       ),
       aceptar: "Volver",
@@ -248,9 +258,8 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
       </h4>
       <Trabajo p={p} />
 
-      {n?.error ? (
-        <p className="rojo">No se ha podido mirar: {n.error}</p>
-      ) : n?.hay ? (
+      {n?.error && <p className="rojo">No se ha podido mirar: {n.error}</p>}
+      {n?.hay ? (
         <div className="act-nueva">
           <div className="act-nueva-cabeza">
             <span>
@@ -267,7 +276,8 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
           <Cambios n={n} />
         </div>
       ) : (
-        n && (
+        n &&
+        !n.error && (
           <p className="act-al-dia">
             <CheckCircle2 size={15} /> {p.nombre} está al día ({n.instalada}).
           </p>
@@ -323,7 +333,7 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
                   pequeno
                   tipo="fantasma"
                   disabled={ocupado}
-                  onClick={() => setPendiente({ titulo: `Volver a la versión anterior de ${x}`, texto: <>Se recupera el nodo como estaba antes de actualizarlo.{notaCerrar(true)}</>, aceptar: "Volver", pedido: { que: "volver_nodo", nombre: x } })}
+                  onClick={() => setPendiente({ titulo: `Volver a la versión anterior de ${x}`, texto: <>Se recupera el nodo como estaba antes de actualizarlo.{notaCerrar}</>, aceptar: "Volver", pedido: { que: "volver_nodo", nombre: x } })}
                 >
                   Volver a la anterior
                 </Boton>
@@ -356,23 +366,84 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
   );
 }
 
-/** El panel del Resumen: todo lo que tiene versión nueva, y lo que se está actualizando. */
+type Parte = "programa" | "nodos";
+
+/** El panel del Resumen: una fila por cada cosa que tiene versión nueva, con su botón, y lo que se está actualizando. */
 export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; abrirFicha: (id: string) => void }) {
-  const con = programas.filter((p) => p.trabajo || p.nuevo?.avisar || p.nuevo?.nodos);
+  const { hacer, refrescar } = useKLab();
+  const [pendiente, setPendiente] = useState<{ id: string; p: Pendiente } | null>(null);
+  const [pedida, setPedida] = useState<string | null>(null);
+
+  const empezar = (id: string, pedido: Pedido) => hacer("No se pudo empezar", () => api.actualizar(id, pedido)).then(refrescar);
+  /** Empieza ya; solo pregunta si hay que cerrar el programa o si algún nodo tiene un aviso. */
+  const pulsar = async (p: Ficha, parte: Parte) => {
+    setPedida(`${p.id}|${parte}`);
+    await hacer("No se pudo empezar", async () => {
+      const d = await api.novedades(p.id);
+      const nodos = d.nodos.filter((x) => x.hay && !x.grande);
+      const x = parte === "programa" ? paraPrograma(p, d.programa) : paraNodos(p, nodos);
+      if (parte === "programa" ? seCierra(p) : p.ahora.encendido || nodos.some((n) => n.aviso)) setPendiente({ id: p.id, p: x });
+      else await api.actualizar(p.id, x.pedido);
+    });
+    await refrescar();
+    setPedida(null);
+  };
+
+  const fila = (p: Ficha, clave: string, icono: React.ReactNode, texto: string, boton?: React.ReactNode, que?: string) => (
+    <li key={`${p.id}|${clave}`} className="nov-fila">
+      <button type="button" className="nov-abrir" onClick={() => abrirFicha(p.id)} title={texto}>
+        {icono}
+        <strong>{p.nombre}</strong>
+        {que && <span>{que}</span>}
+        <span className="tenue">{texto}</span>
+      </button>
+      {boton}
+    </li>
+  );
+  const botonDe = (p: Ficha, parte: Parte, titulo: string) => (
+    <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={pedida !== null || p.mirando} onClick={() => pulsar(p, parte)} title={titulo} aria-label={titulo}>
+      {pedida === `${p.id}|${parte}` ? <Loader2 size={15} className="girar" /> : <Download size={15} />}
+    </button>
+  );
+
   return (
-    <div className="nov-lista">
-      {con.map((p) => (
-        <button key={p.id} type="button" className="nov-fila" onClick={() => abrirFicha(p.id)}>
-          {p.trabajo?.fin === null ? <Loader2 size={15} className="girar" /> : <Download size={15} />}
-          <strong>{p.nombre}</strong>
-          <span className="tenue">
-            {p.trabajo?.fin === null
-              ? p.trabajo.paso
-              : [p.nuevo?.avisar && `${p.nuevo.ultima}${p.nuevo.bytes ? ` · ${bytes(p.nuevo.bytes)}` : ""}`, p.nuevo?.nodos ? plural(p.nuevo.nodos, "nodo", "nodos") : null, p.trabajo?.fin && !p.trabajo.bien ? "la última actualización falló" : null].filter(Boolean).join(" · ") || "actualizado"}
-          </span>
-        </button>
-      ))}
-    </div>
+    <>
+      <ul className="nov-lista">
+        {programas.flatMap((p) => {
+          const t = p.trabajo;
+          if (t?.fin === null) return [fila(p, "trabajo", <Loader2 size={15} className="girar" />, t.paso)];
+          const filas = [];
+          if (t)
+            filas.push(
+              fila(
+                p,
+                "trabajo",
+                t.bien ? <CheckCircle2 size={15} className="verde" /> : <XCircle size={15} className="rojo" />,
+                t.bien ? t.mensaje : `Ha fallado: ${t.mensaje}`,
+                <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => hacer("No se pudo quitar", () => api.actualizarVisto(p.id)).then(refrescar)} title="Quitar de la lista" aria-label="Quitar de la lista">
+                  <X size={15} />
+                </button>,
+              ),
+            );
+          if (p.nuevo?.avisar)
+            filas.push(fila(p, "programa", <Download size={15} />, [p.nuevo.ultima, p.nuevo.bytes ? bytes(p.nuevo.bytes) : null].filter(Boolean).join(" · "), p.actualizar && botonDe(p, "programa", `Actualizar ${p.nombre}`)));
+          if (p.nuevo?.nodos) filas.push(fila(p, "nodos", <Download size={15} />, plural(p.nuevo.nodos, "con versión nueva", "con versión nueva"), botonDe(p, "nodos", `Actualizar ${plural(p.nuevo.nodos, "nodo", "nodos")} de ${p.nombre}`), "nodos"));
+          return filas;
+        })}
+      </ul>
+      {pendiente && (
+        <Confirmar
+          titulo={pendiente.p.titulo}
+          texto={pendiente.p.texto}
+          aceptar={pendiente.p.aceptar}
+          onCancelar={() => setPendiente(null)}
+          onAceptar={() => {
+            setPendiente(null);
+            empezar(pendiente.id, pendiente.p.pedido);
+          }}
+        />
+      )}
+    </>
   );
 }
 

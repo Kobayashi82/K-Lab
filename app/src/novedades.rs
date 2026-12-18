@@ -52,6 +52,9 @@ pub struct Novedad {
     /// Un nodo con muchísimos cambios de golpe: no entra en «actualizar todos».
     #[serde(default)]
     pub grande: bool,
+    /// De un repo: `<commit de aquí>..<commit de su origen>`. Si no cambia, no hace falta volver a preguntar a GitHub.
+    #[serde(default)]
+    pub huella: Option<String>,
     pub error: Option<String>,
 }
 
@@ -73,6 +76,16 @@ pub struct DeUnPrograma {
     pub programa: Option<Novedad>,
     pub nodos: Vec<Novedad>,
     pub paquetes: Vec<PaqueteViejo>,
+}
+
+/// Qué se mira de un programa.
+#[derive(PartialEq)]
+pub enum Que {
+    Todo,
+    /// Él y sus paquetes.
+    Programa,
+    Nodos(Vec<String>),
+    Paquetes,
 }
 
 #[derive(Default)]
@@ -174,8 +187,9 @@ fn github(repo: &str, archivos: &[String], previas: bool, instalada: &str) -> Re
     Ok(Novedad { ultima: etiqueta, hay, fecha: Some(cadena(ultima, "/published_at")), bytes: (!filtros.is_empty()).then_some(bytes), cambios, url: Some(cadena(ultima, "/html_url")), ..Default::default() })
 }
 
-/// Los commits que le faltan a un repo, preguntando a GitHub (sin `git fetch`: no toca el repo).
-fn commits(carpeta: &Path) -> Result<Novedad> {
+/// Los commits que le faltan a un repo (sin `git fetch`: no lo toca). Primero se le pregunta a git, que no tiene límite;
+/// a la API de GitHub (60 consultas por hora), solo por los que han cambiado desde la última vez.
+fn commits(carpeta: &Path, previa: Option<&Novedad>) -> Result<Novedad> {
     let g = |args: &[&str]| -> Result<String> {
         let (bien, s) = version::salida(Path::new("git"), args, carpeta)?;
         ensure!(bien, "git: {}", s.lines().next().unwrap_or("falló"));
@@ -185,7 +199,24 @@ fn commits(carpeta: &Path) -> Result<Novedad> {
     let origen = g(&["remote", "get-url", "origin"])?;
     let repo = repo_de(&origen).context("su origen no está en GitHub")?;
     let rama = g(&["branch", "--show-current"]).ok().filter(|r| !r.is_empty()).unwrap_or_else(|| "HEAD".into());
-    let v = json_de(&format!("https://api.github.com/repos/{repo}/compare/{sha}...{rama}"))?;
+    let instalada: String = sha.chars().take(7).collect();
+    let url = Some(format!("https://github.com/{repo}/compare/{sha}...{rama}"));
+    let referencia = if rama == "HEAD" { rama.clone() } else { format!("refs/heads/{rama}") };
+    // Sin el gestor de credenciales: si el repo ya no existe, abriría una ventana para pedir la cuenta.
+    let remota = g(&["-c", "credential.helper=", "-c", "core.askPass=", "ls-remote", "origin", &referencia])?;
+    let remota = remota.lines().find(|l| l.ends_with(&referencia)).and_then(|l| l.split_whitespace().next()).with_context(|| format!("su origen no tiene la rama {rama}"))?.to_string();
+    let huella = Some(format!("{sha}..{remota}"));
+    if remota == sha || g(&["merge-base", "--is-ancestor", &remota, "HEAD"]).is_ok() {
+        return Ok(Novedad { instalada, url, huella, ..Default::default() });
+    }
+    if let Some(p) = previa.filter(|p| p.huella == huella && p.error.is_none()) {
+        return Ok(p.clone());
+    }
+    let v = match json_de(&format!("https://api.github.com/repos/{repo}/compare/{sha}...{rama}")) {
+        Ok(v) => v,
+        // Hay algo nuevo, pero no se sabe cuánto: no se actualiza en grupo. Sin huella, se vuelve a preguntar.
+        Err(e) => return Ok(Novedad { instalada, ultima: remota.chars().take(7).collect(), hay: true, grande: true, aviso: Some(format!("No se sabe cuánto cambia: {e:#}")), url, ..Default::default() }),
+    };
     let n = v["ahead_by"].as_u64().unwrap_or(0);
     let mut cambios: Vec<Cambio> = v["commits"]
         .as_array()
@@ -200,13 +231,14 @@ fn commits(carpeta: &Path) -> Result<Novedad> {
     cambios.reverse();
     let corta = v["commits"].as_array().and_then(|c| c.last()).map(|c| cadena(c, "/sha").chars().take(7).collect::<String>()).unwrap_or_default();
     Ok(Novedad {
-        instalada: sha.chars().take(7).collect(),
+        instalada,
+        huella,
         ultima: if n == 0 { String::new() } else { format!("{corta} ({n} {})", if n == 1 { "cambio" } else { "cambios" }) },
         hay: n > 0,
         grande: n >= SALTO,
         aviso: (n >= SALTO).then(|| format!("Son {n} cambios de golpe: mira antes su página, puede funcionar de otra manera")),
         fecha: cambios.first().map(|c| c.fecha.clone()),
-        url: Some(format!("https://github.com/{repo}/compare/{sha}...{rama}")),
+        url,
         cambios,
         ..Default::default()
     })
@@ -260,7 +292,7 @@ fn strata(p: &Programa, r: &Raiz) -> Result<Novedad> {
 
 use std::os::windows::process::CommandExt;
 
-fn programa(p: &Programa, r: &Raiz, instalada: &str) -> Option<Novedad> {
+fn programa(p: &Programa, r: &Raiz, instalada: &str, previa: Option<&Novedad>) -> Option<Novedad> {
     let (res, calma) = match p.novedades.as_ref()? {
         Fuente::Github { repo, archivos, previas, calma } => (github(repo, archivos, *previas, instalada), *calma),
         Fuente::Commits { calma } => {
@@ -268,7 +300,7 @@ fn programa(p: &Programa, r: &Raiz, instalada: &str) -> Option<Novedad> {
                 Some(Version::Git { ruta }) => ruta.as_str(),
                 _ => "",
             };
-            (commits(&p.carpeta(r).join(ruta)), *calma)
+            (commits(&p.carpeta(r).join(ruta), previa), *calma)
         }
         Fuente::Pypi { paquete, repo } => (pypi(paquete, repo, instalada), 0),
         Fuente::Texto { url, patron, repo, archivos } => (
@@ -292,15 +324,20 @@ fn programa(p: &Programa, r: &Raiz, instalada: &str) -> Option<Novedad> {
     };
     Some(match res {
         Ok(mut n) => {
-            n.avisar = n.hay && toca_avisar(&n.cambios, calma);
+            n.avisar = n.hay && !(n.grande && n.cambios.is_empty()) && toca_avisar(&n.cambios, calma);
             n.cambios.truncate(MAX_CAMBIOS);
             if n.instalada.is_empty() || !matches!(p.novedades, Some(Fuente::Commits { .. })) {
                 n.instalada = instalada.to_string();
             }
             n
         }
-        Err(e) => Novedad { instalada: instalada.into(), error: Some(format!("{e:#}")), ..Default::default() },
+        Err(e) => con_error(previa.filter(|x| x.instalada == instalada), instalada, &e),
     })
+}
+
+/// Si no se ha podido mirar, sigue valiendo lo que se vio la última vez (de esa misma versión instalada).
+fn con_error(previa: Option<&Novedad>, instalada: &str, e: &anyhow::Error) -> Novedad {
+    Novedad { error: Some(format!("{e:#}")), ..previa.cloned().unwrap_or_else(|| Novedad { instalada: instalada.into(), ..Default::default() }) }
 }
 
 // ---------- Nodos de ComfyUI ----------
@@ -334,21 +371,57 @@ pub fn carpetas_nodos(p: &Programa, r: &Raiz) -> Vec<PathBuf> {
 
 pub const REGISTRO: &str = "https://api.comfy.org/nodes";
 
-fn de_nodo(carpeta: &Path) -> Option<Novedad> {
+/// Lo que busca el análisis automático del registro, dicho en claro.
+const MARCAS: &[(&str, &str)] = &[
+    ("rce-remote-code", "ejecutar código que le llegue de fuera"),
+    ("code-execution", "ejecutar código"),
+    ("any-code-execute", "ejecutar otros programas"),
+    ("command-injection", "ejecutar órdenes del sistema"),
+    ("code-install", "instalar cosas"),
+    ("arbitrary-file-launch", "abrir archivos del PC"),
+    ("arbitrary-file-write", "escribir en cualquier carpeta"),
+    ("arbitrary-file-read", "leer cualquier archivo"),
+    ("path-traversal", "salirse de su carpeta"),
+    ("credential-exfiltration", "enviar claves fuera"),
+    ("information-disclosure", "enseñar datos del PC"),
+    ("ssrf", "conectarse a la dirección que le digan"),
+    ("any-network-requests", "conectarse a internet"),
+    ("cross-site-scripting", "meter código en la página"),
+];
+
+/// Por qué ha marcado el registro una versión, y si la instalada también lo está.
+fn por_que_marcada(versiones: &Value, ultima: &str, instalada: &str) -> String {
+    static POLITICA: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new(r"policy-v[\d.]+: ([a-z, -]+)").unwrap());
+    let de = |v: &str| versiones.as_array().into_iter().flatten().find(|x| x["version"] == v);
+    let motivo = de(ultima).map(|x| cadena(x, "/status_reason")).unwrap_or_default();
+    let dicho = POLITICA.captures(&motivo).map_or(motivo.as_str(), |c| c.get(1).map_or("", |m| m.as_str()));
+    let puede: Vec<&str> = MARCAS.iter().filter(|(m, _)| dicho.contains(m)).map(|(_, t)| *t).collect();
+    let que = if puede.is_empty() { "ha visto algo que revisar".to_string() } else { format!("cree que puede {}", puede.join(", ")) };
+    let cola = match de(instalada).map(|x| cadena(x, "/status")).as_deref() {
+        Some("NodeVersionStatusFlagged") => ". La que tienes también está marcada",
+        Some("NodeVersionStatusActive") => ". La que tienes no lo está",
+        _ => "",
+    };
+    format!("El análisis automático del registro de ComfyUI {que}{cola}")
+}
+
+fn de_nodo(carpeta: &Path, previas: &[Novedad]) -> Option<Novedad> {
     let nombre = carpeta.file_name()?.to_string_lossy().into_owned();
+    let previa = previas.iter().find(|x| x.nombre == nombre);
     let (res, instalada) = match nodo(carpeta)? {
-        Nodo::Git => (commits(carpeta), String::new()),
+        Nodo::Git => (commits(carpeta, previa), String::new()),
         Nodo::Registro { id, version } => (
             json_de(&format!("{REGISTRO}/{id}")).map(|v| {
                 let u = &v["latest_version"];
                 let ultima = cadena(u, "/version");
                 let marcado = cadena(u, "/status") == "NodeVersionStatusFlagged";
+                let hay = mayor(&ultima, &version);
                 Novedad {
-                    hay: mayor(&ultima, &version),
+                    hay,
                     fecha: Some(cadena(u, "/createdAt")),
                     url: Some(cadena(&v, "/repository")).filter(|x| !x.is_empty()),
                     cambios: Some(cadena(u, "/changelog")).filter(|c| !c.is_empty()).map(|c| Cambio { titulo: ultima.clone(), texto: c, fecha: cadena(u, "/createdAt"), ..Default::default() }).into_iter().collect(),
-                    aviso: marcado.then(|| "El registro de ComfyUI la tiene marcada para revisar (su análisis automático ha visto algo)".into()),
+                    aviso: (marcado && hay).then(|| por_que_marcada(&json_de(&format!("{REGISTRO}/{id}/versions?include_status_reason=true")).unwrap_or_default(), &ultima, &version)),
                     ultima,
                     ..Default::default()
                 }
@@ -356,7 +429,7 @@ fn de_nodo(carpeta: &Path) -> Option<Novedad> {
             version,
         ),
     };
-    let mut n = res.unwrap_or_else(|e| Novedad { error: Some(format!("{e:#}")), ..Default::default() });
+    let mut n = res.unwrap_or_else(|e| con_error(previa.filter(|x| instalada.is_empty() || x.instalada == instalada), &instalada, &e));
     n.nombre = nombre;
     if n.instalada.is_empty() {
         n.instalada = instalada;
@@ -472,24 +545,41 @@ impl Novedades {
         self.mirando.lock().unwrap().clone()
     }
 
-    /// Mira un programa y lo guarda. Si algo falla, se apunta en su sitio y lo demás sigue.
-    pub fn mirar(&self, app: &AppHandle, p: &Programa) {
-        {
+    /// Mira un programa (entero o una parte) y lo guarda. Si algo falla, se apunta en su sitio y lo demás sigue.
+    pub fn mirar(&self, app: &AppHandle, p: &Programa, que: Que) {
+        loop {
             let mut m = self.mirando.lock().unwrap();
-            if m.contains(&p.id) {
+            if !m.contains(&p.id) {
+                m.push(p.id.clone());
+                break;
+            }
+            drop(m);
+            // Entero ya se está mirando. Una parte se pide porque acaba de cambiar: se espera y se mira.
+            if que == Que::Todo {
                 return;
             }
-            m.push(p.id.clone());
+            std::thread::sleep(Duration::from_millis(300));
         }
         let st = app.state::<crate::App>();
         let (r, datos) = (&st.raiz, st.datos.dir());
-        let instalada = st.detalles.version(p, r, true).map(|v| v.version).unwrap_or_default();
-        let d = DeUnPrograma {
-            programa: programa(p, r, &instalada),
-            nodos: carpetas_nodos(p, r).iter().filter_map(|c| de_nodo(c)).collect(),
-            paquetes: paquetes(p, r).inspect_err(|e| eprintln!("paquetes de {}: {e:#}", p.id)).unwrap_or_default(),
-            cuando: ahora(),
-        };
+        let mut d = self.de(datos, &p.id).unwrap_or_default();
+        if matches!(que, Que::Todo | Que::Programa) {
+            let instalada = st.detalles.version(p, r, true).map(|v| v.version).unwrap_or_default();
+            d.programa = programa(p, r, &instalada, d.programa.as_ref());
+        }
+        if matches!(que, Que::Todo | Que::Nodos(_)) {
+            let toca = |c: &Path| match &que {
+                Que::Nodos(l) => l.iter().any(|n| c.file_name().is_some_and(|x| x.to_string_lossy() == *n)),
+                _ => true,
+            };
+            let de_antes = |c: &Path| d.nodos.iter().find(|x| c.file_name().is_some_and(|n| n.to_string_lossy() == x.nombre)).cloned();
+            d.nodos = carpetas_nodos(p, r).iter().filter_map(|c| if toca(c) { de_nodo(c, &d.nodos) } else { de_antes(c) }).collect();
+        }
+        // Un nodo puede traer otros paquetes.
+        d.paquetes = paquetes(p, r).inspect_err(|e| eprintln!("paquetes de {}: {e:#}", p.id)).unwrap_or_default();
+        if que == Que::Todo {
+            d.cuando = ahora();
+        }
         self.con(datos, |t| {
             t.insert(p.id.clone(), d);
             let tmp = datos.join("novedades.json.tmp");
@@ -512,7 +602,7 @@ pub fn mirar_todos(app: &AppHandle) {
     std::thread::spawn(move || {
         let st = app.state::<crate::App>();
         for p in st.manifiestos() {
-            st.novedades.mirar(&app, &p);
+            st.novedades.mirar(&app, &p, Que::Todo);
         }
     });
 }
@@ -525,7 +615,7 @@ pub fn vigilar(app: AppHandle) {
             let st = app.state::<crate::App>();
             for p in st.manifiestos() {
                 if st.novedades.de(st.datos.dir(), &p.id).is_none_or(|d| ahora() - d.cuando > CADA_S) {
-                    st.novedades.mirar(&app, &p);
+                    st.novedades.mirar(&app, &p, Que::Todo);
                 }
             }
             std::thread::sleep(Duration::from_secs(600));
@@ -557,6 +647,24 @@ mod tests {
         assert!(toca_avisar(&c("2020-01-01"), 7));
         assert!(!toca_avisar(&c("2999-01-01"), 7));
         assert!(toca_avisar(&c("2999-01-01"), 0));
+    }
+
+    #[test]
+    fn explica_las_marcas_del_registro() {
+        let v = json!([
+            { "version": "2", "status": "NodeVersionStatusFlagged", "status_reason": r#"{"message": "policy-v0.10: code-execution, ssrf", "statusHistory": [{"message": "policy-v0.5: path-traversal"}]}"# },
+            { "version": "1", "status": "NodeVersionStatusActive" },
+        ]);
+        assert_eq!(por_que_marcada(&v, "2", "1"), "El análisis automático del registro de ComfyUI cree que puede ejecutar código, conectarse a la dirección que le digan. La que tienes no lo está");
+        assert_eq!(por_que_marcada(&Value::Null, "2", "1"), "El análisis automático del registro de ComfyUI ha visto algo que revisar");
+    }
+
+    #[test]
+    fn si_falla_vale_lo_ultimo_que_se_vio() {
+        let vista = Novedad { instalada: "1".into(), ultima: "2".into(), hay: true, ..Default::default() };
+        let n = con_error(Some(&vista), "1", &anyhow::anyhow!("sin red"));
+        assert!(n.hay && n.ultima == "2" && n.error.as_deref() == Some("sin red"));
+        assert!(!con_error(None, "1", &anyhow::anyhow!("sin red")).hay);
     }
 
     #[test]

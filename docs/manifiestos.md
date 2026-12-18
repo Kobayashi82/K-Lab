@@ -20,7 +20,7 @@ notas = ["Para quien lo lea; K-Lab no las usa."]
 version = { tipo = "git", ruta = "ACE Step" }                              # etiqueta, commit y fecha del repo
 # version = { tipo = "exe", ruta = "x.exe", patron = 'version: (v\d+)' }    # lo que dice con --version
 # version = { tipo = "paquete", nombre = "open-webui" }                    # un paquete de su entorno de Python
-# version = { tipo = "enlace", ruta = 'terminal\current' }                 # el nombre de la carpeta a la que apunta
+# version = { tipo = "enlace", ruta = 'terminal\current' }                 # el nombre de la carpeta a la que apunta (con `activo = 'x.json'`, la `version` de ese JSON si existe)
 
 python = ['ACE Step\.venv']              # sus entornos de Python; un tramo puede ser * (runtime\*\venv)
 modelos = ['{raiz}\Modelos\Audio\ACE Step']   # carpetas o archivos, o un repo de la caché de HF ("autor/modelo")

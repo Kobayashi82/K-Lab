@@ -124,7 +124,11 @@ pub fn instalada(p: &Programa, r: &Raiz, entornos: &[Entorno]) -> Result<Option<
             let pq = entornos.iter().flat_map(|e| &e.paquetes).find(|x| x.nombre == n).with_context(|| format!("no está el paquete {nombre}"))?;
             Instalada { version: pq.version.clone(), detalle: format!("paquete {nombre}"), ..Default::default() }
         }
-        Version::Enlace { ruta } => {
+        Version::Enlace { ruta, activo } => {
+            let puesta = activo.as_ref().and_then(|a| serde_json::from_slice::<serde_json::Value>(&std::fs::read(carpeta.join(a)).ok()?).ok()?["version"].as_str().map(str::to_string));
+            if let Some(version) = puesta {
+                return Ok(Some(Instalada { version, ..Default::default() }));
+            }
             let d = junction::get_target(carpeta.join(ruta)).with_context(|| format!("{ruta} no es un enlace"))?;
             Instalada { version: d.file_name().unwrap_or_default().to_string_lossy().into_owned(), ..Default::default() }
         }

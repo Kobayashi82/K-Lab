@@ -181,7 +181,7 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         // Vuelve a mirar si hay versiones nuevas: de uno, o de todos en segundo plano.
         "novedades_mirar" => {
             match a.get("id").and_then(Value::as_str) {
-                Some(id) => app.novedades.mirar(handle, &app.programa(id).ok_or("no existe ese programa")?),
+                Some(id) => app.novedades.mirar(handle, &app.programa(id).ok_or("no existe ese programa")?, novedades::Que::Todo),
                 None => novedades::mirar_todos(handle),
             }
             Ok(Value::Null)

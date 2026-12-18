@@ -13,6 +13,10 @@ export const enVentana = enTauri || new URLSearchParams(location.search).has("ve
 export interface Accion { nombre?: string; lanzador: string; argumentos: string[] }
 export interface Proceso { exe?: string; contiene?: string }
 export interface Carpeta { nombre: string; ruta: string }
+/** Un registro que se ve en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa. */
+export interface Registro { nombre: string; ruta: string; existe: boolean; consola: boolean }
+/** Un trozo de un registro: con `nuevo`, sustituye a lo que se tenía; si no, va a continuación. */
+export interface Trozo { texto: string; fin: number; tamano: number; nuevo: boolean; omitido: number; modificado: number | null }
 export interface Pid { pid: number; nombre: string; exe: string; memoria_mb: number; cpu: number; vram_mb: number; gpu: number }
 export interface Ahora { encendido: boolean; puertos: number[]; procesos: Pid[]; desde: number | null; memoria_mb: number; cpu: number; vram_mb: number; gpu: number }
 export interface Ficha {
@@ -39,6 +43,7 @@ export interface Ficha {
   imagen: string | null;
   /** Lo cambiado desde K-Lab encima del manifiesto. */
   cambiado: { descripcion: boolean; carpetas: boolean };
+  registros: Registro[];
 }
 export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
 export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
@@ -109,7 +114,8 @@ export async function orden<T = unknown>(nombre: string, args: Record<string, un
 export const foto = () => orden<Foto>("foto");
 /** Sin `indice`, arranca con la forma elegida. */
 export const accion = (id: string, que: "arrancar" | "cerrar" | "actualizar", indice?: number) => orden("accion", indice === undefined ? { id, que } : { id, que, indice });
-export const abrir = (id: string, que: "web" | "carpeta", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
+export const abrir = (id: string, que: "web" | "carpeta" | "registro", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
+export const registro = (id: string, indice: number, desde?: number) => orden<Trozo | null>("registro", desde === undefined ? { id, indice } : { id, indice, desde });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });

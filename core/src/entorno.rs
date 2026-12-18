@@ -24,6 +24,20 @@ pub struct Entorno {
     pub ajustes_json: Vec<Ajuste>,
     #[serde(default)]
     pub cortafuegos: Vec<Regla>,
+    #[serde(default)]
+    pub carpetas: Vec<CarpetaConIcono>,
+}
+
+/// Una carpeta de `E:\K-Lab` con su icono en el Explorador: K-Lab la crea si falta, copia el icono dentro
+/// (`klab.ico`, oculto) y escribe su `desktop.ini`.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarpetaConIcono {
+    pub ruta: String,
+    /// Un `.ico` del repo, relativo a él (`recursos\carpetas\audio.ico`).
+    pub icono: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub motivo: String,
 }
 
 fn es_falso(b: &bool) -> bool {
@@ -83,7 +97,7 @@ pub struct Ajuste {
 
 /// Las listas que se revisan y se pueden editar: clave en `entorno.json` y título.
 pub const SECCIONES: &[(&str, &str)] =
-    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos")];
+    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos"), ("carpetas", "Carpetas")];
 
 fn titulo(seccion: &str) -> &'static str {
     SECCIONES.iter().find(|(c, _)| *c == seccion).map_or("", |(_, t)| t)
@@ -190,6 +204,13 @@ fn validar(seccion: &str, e: Value) -> Result<Value> {
             }
             serde_json::to_value(c)?
         }
+        "carpetas" => {
+            let c: CarpetaConIcono = serde_json::from_value(e)?;
+            vacio(&c.ruta, "la ruta")?;
+            vacio(&c.icono, "el icono")?;
+            ensure!(c.icono.to_lowercase().ends_with(".ico") && !c.icono.contains(':') && !c.icono.contains(".."), "el icono es un .ico del repo, relativo a él (recursos\\carpetas\\...)");
+            serde_json::to_value(c)?
+        }
         _ => bail!("no hay ninguna lista «{seccion}»"),
     };
     Ok(v)
@@ -257,6 +278,9 @@ pub fn revisar(r: &Raiz, arreglar: bool, con_admin: bool) -> Result<Vec<Comproba
     }
     for (i, c) in e.cortafuegos.iter().enumerate() {
         poner("cortafuegos", i, false, regla(c, arreglar && con_admin));
+    }
+    for (i, c) in e.carpetas.iter().enumerate() {
+        poner("carpetas", i, false, carpeta(r, c, arreglar));
     }
     Ok(out)
 }
@@ -387,6 +411,60 @@ fn ajuste(r: &Raiz, a: &Ajuste, arreglar: bool) -> Comprobacion {
     }
 }
 
+/// El nombre del icono dentro de cada carpeta, y la línea de `desktop.ini` por la que se sabe que es de K-Lab.
+const ICONO_DENTRO: &str = "klab.ico";
+
+fn desktop_ini() -> String {
+    format!("[.ShellClassInfo]\r\nIconResource={ICONO_DENTRO},0\r\n; Lo pone K-Lab (entorno.json, carpetas)\r\n")
+}
+
+fn carpeta(r: &Raiz, c: &CarpetaConIcono, arreglar: bool) -> Comprobacion {
+    use crate::atributos::{OCULTO_SISTEMA, SOLO_LECTURA, avisar_explorador, atributos, poner_atributos};
+    let ruta = r.ruta(&c.ruta);
+    let que = ruta.display().to_string();
+    let origen = r.repo.join(&c.icono);
+    let Ok(icono) = std::fs::read(&origen) else {
+        return hecho(que, Resultado::Mal, format!("no existe el icono {}", origen.display()), &c.motivo);
+    };
+    let ini = ruta.join("desktop.ini");
+    let dentro = ruta.join(ICONO_DENTRO);
+    let hay_ini = std::fs::read(&ini).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+    if hay_ini.as_deref().is_some_and(|t| !t.contains(&format!("IconResource={ICONO_DENTRO},0"))) {
+        return hecho(que, Resultado::Mal, "ya tiene su propio desktop.ini: no se toca".into(), &c.motivo);
+    }
+    let bien_ini = hay_ini.as_deref() == Some(desktop_ini().as_str());
+    let bien_icono = std::fs::read(&dentro).is_ok_and(|b| b == icono);
+    let bien_atributo = atributos(&ruta).is_some_and(|a| a & SOLO_LECTURA != 0);
+    if ruta.is_dir() && bien_ini && bien_icono && bien_atributo {
+        return hecho(que, Resultado::Bien, format!("icono {}", c.icono), &c.motivo);
+    }
+    let falta = if !ruta.is_dir() { "no existe la carpeta" } else if !bien_icono || !bien_ini { "le falta el icono" } else { "el Explorador no lee su desktop.ini" };
+    if !arreglar {
+        return hecho(que, Resultado::Mal, falta.into(), &c.motivo);
+    }
+    let res = (|| -> Result<()> {
+        std::fs::create_dir_all(&ruta)?;
+        // Un archivo oculto y de sistema no se puede sobrescribir: primero se le quitan los atributos.
+        for f in [&dentro, &ini] {
+            if f.exists() {
+                poner_atributos(f, 0)?;
+            }
+        }
+        std::fs::write(&dentro, &icono)?;
+        std::fs::write(&ini, desktop_ini())?;
+        poner_atributos(&dentro, OCULTO_SISTEMA)?;
+        poner_atributos(&ini, OCULTO_SISTEMA)?;
+        // Una carpeta con desktop.ini tiene que ser de solo lectura (o de sistema) para que el Explorador lo lea.
+        poner_atributos(&ruta, atributos(&ruta).unwrap_or(0) | SOLO_LECTURA)?;
+        avisar_explorador(&ruta);
+        Ok(())
+    })();
+    match res {
+        Ok(()) => hecho(que, Resultado::Arreglado, format!("icono {} ({falta})", c.icono), &c.motivo),
+        Err(e) => hecho(que, Resultado::Mal, format!("no se pudo poner el icono: {e:#}"), &c.motivo),
+    }
+}
+
 /// La firma que K-Lab pone en la descripción de la regla: si la configuración cambia, la firma no cuadra y se rehace.
 fn firma(c: &Regla) -> String {
     format!("K-Lab: TCP {}, perfil {}, desde {}", c.puerto, c.perfil, c.remoto.as_deref().unwrap_or("cualquiera"))
@@ -510,6 +588,30 @@ mod tests {
         assert_eq!(leer(&r).unwrap().variables_usuario.len(), 1);
         let texto = std::fs::read_to_string(r.repo.join("entorno.json")).unwrap();
         assert!(texto.contains("\n    { \"nombre\": \"B\", \"valor\": null }\n"), "{texto}");
+    }
+
+    #[test]
+    fn pone_el_icono_de_una_carpeta_y_respeta_un_desktop_ini_ajeno() {
+        let (_t, r) = raiz_de_prueba();
+        std::fs::write(r.repo.join("a.ico"), "icono").unwrap();
+        std::fs::create_dir_all(r.raiz.join("Ajena")).unwrap();
+        std::fs::write(r.raiz.join("Ajena").join("desktop.ini"), "[.ShellClassInfo]\r\nIconResource=suyo.ico,0\r\n").unwrap();
+        std::fs::write(
+            r.repo.join("entorno.json"),
+            r#"{ "carpetas": [ { "ruta": "{raiz}\\Audio", "icono": "a.ico" }, { "ruta": "{raiz}\\Ajena", "icono": "a.ico" } ] }"#,
+        )
+        .unwrap();
+        assert_eq!(revisar(&r, false, false).unwrap()[0].resultado, Resultado::Mal);
+        let c = revisar(&r, true, false).unwrap();
+        assert_eq!(c[0].resultado, Resultado::Arreglado, "{}", c[0].detalle);
+        assert_eq!(c[1].resultado, Resultado::Mal);
+        assert_eq!(std::fs::read_to_string(r.raiz.join("Audio").join("klab.ico")).unwrap(), "icono");
+        // Con el icono cambiado en el repo, se vuelve a copiar aunque el de dentro esté oculto.
+        assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Bien);
+        std::fs::write(r.repo.join("a.ico"), "otro").unwrap();
+        assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Arreglado);
+        assert_eq!(std::fs::read_to_string(r.raiz.join("Audio").join("klab.ico")).unwrap(), "otro");
+        crate::atributos::poner_atributos(&r.raiz.join("Audio"), 0).unwrap();
     }
 
     #[test]

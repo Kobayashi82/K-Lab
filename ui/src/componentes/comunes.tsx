@@ -211,7 +211,8 @@ export function BotonMarcha({ p, pequeno, soloIcono }: { p: Ficha; pequeno?: boo
       </span>
     );
   if (e === "encendido")
-    return p.cerrar ? (
+    // Sin lanzador para cerrarlo, K-Lab termina sus procesos (solo si es de los que arranca).
+    return p.cerrar || (p.arrancar.length && p.ahora.procesos.length) ? (
       <span className={clase}>
         <Boton pequeno={pequeno} icono={Square} onClick={() => cerrar(p)} title={`Cerrar ${p.nombre}`}>
           {texto("Cerrar")}

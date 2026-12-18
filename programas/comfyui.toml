@@ -26,6 +26,10 @@ ruta = 'ComfyUI\models'
 nombre = "Nodos"
 ruta = 'ComfyUI\custom_nodes'
 
+[[registros]]
+nombre = "ComfyUI"
+ruta = 'ComfyUI\user\comfyui_8188.log'
+
 [[arrancar]]
 lanzador = "ComfyUI.vbs"
 

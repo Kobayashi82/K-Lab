@@ -66,13 +66,31 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             let Accion { id, que, indice } = args(a)?;
             let p = app.programa(&id).ok_or("no existe ese programa")?;
             let elegido = || app.datos.preferencias().arrancar.get(&id).copied().unwrap_or(0);
+            let forma = indice.unwrap_or_else(elegido);
+            // Sin lanzador para cerrarlo (lo que K-Lab arranca con consola no tiene ventana que cerrar): se terminan sus
+            // procesos, los que K-Lab le atribuye por su manifiesto, con todo lo que cuelga de ellos.
+            if que == "cerrar" && p.cerrar.is_none() && !p.arrancar.is_empty() {
+                let pids: Vec<u32> = app.estado_de(&p).procesos.iter().map(|x| x.pid).collect();
+                if pids.is_empty() {
+                    return Err("no tiene procesos en marcha".into());
+                }
+                acciones::terminar(&pids).map_err(|e| format!("{e:#}"))?;
+                return Ok(Value::Null);
+            }
             let acc = match que.as_str() {
-                "arrancar" => p.arrancar.get(indice.unwrap_or_else(elegido)).cloned(),
+                "arrancar" => p.arrancar.get(forma).cloned(),
                 "cerrar" => p.cerrar.clone(),
                 "actualizar" => p.actualizar.clone(),
                 _ => None,
             }
             .ok_or("ese programa no tiene esa acción")?;
+            if que == "arrancar"
+                && let Some(o) = &acc.consola
+            {
+                let nombre = acc.nombre.clone().unwrap_or_else(|| acc.lanzador.trim_end_matches(".vbs").to_string());
+                acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;
+                return Ok(Value::Null);
+            }
             acciones::lanzar(&p.carpeta(&app.raiz), &acc, que == "actualizar").map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
@@ -83,10 +101,24 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 ("web", _) => p.web.clone().ok_or("no tiene web")?,
                 ("carpeta", None) => p.carpeta(&app.raiz).display().to_string(),
                 ("carpeta", Some(i)) => p.carpeta_extra(&app.raiz, p.carpetas.get(i).ok_or("no tiene esa carpeta")?).display().to_string(),
+                // Un registro, con el programa que tenga Windows para los .log.
+                ("registro", Some(i)) => app.registros(&p).into_iter().nth(i).ok_or("no tiene ese registro")?.ruta,
                 _ => return Err("¿abrir qué?".into()),
             };
             acciones::abrir(&destino).map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
+        }
+        // Un trozo de un registro (ver `klab_core::registro`): la primera vez el final, luego lo nuevo desde `desde`.
+        "registro" => {
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
+            let indice = a.get("indice").and_then(Value::as_u64).ok_or("falta el registro")? as usize;
+            let desde = a.get("desde").and_then(Value::as_u64);
+            let p = app.programa(id).ok_or("no existe ese programa")?;
+            let r = app.registros(&p).into_iter().nth(indice).ok_or("no tiene ese registro")?;
+            if !r.existe {
+                return Ok(Value::Null);
+            }
+            serde_json::to_value(klab_core::registro::leer(std::path::Path::new(&r.ruta), desde).map_err(|e| format!("{e:#}"))?).map_err(|e| e.to_string())
         }
         "elegir" => {
             let Elegir { id, indice } = args(a)?;

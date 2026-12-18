@@ -8,6 +8,8 @@ gpu = ["qwen4", "bonsai"]
 
 [[arrancar]]
 lanzador = "Llama-Swap.vbs"
+# Lo mismo que Llama-Swap.ps1 (que además quita las variables de Python heredadas: K-Lab no las tiene).
+consola = { ejecutar = "llama-swap.exe", argumentos = ["--config", '.\config.yaml', "--listen", ":8082"] }
 
 [cerrar]
 lanzador = "Llama-Swap - Close.vbs"

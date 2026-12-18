@@ -1,5 +1,5 @@
 {
-  "_que_es": "Todo lo que K-Lab necesita fuera de los programas: junctions, variables de entorno, ajustes de otros programas y reglas del cortafuegos. K-Lab lo revisa al arrancar y rehace lo que falte (lo que pide administrador, solo con «Revisar y arreglar»); se edita desde su página Entorno. {raiz} es la carpeta que contiene este repo (E:\\K-Lab). Al crear un enlace, una variable o un ajuste nuevo, se apunta aquí.",
+  "_que_es": "Todo lo que K-Lab necesita fuera de los programas: junctions, variables de entorno, ajustes de otros programas, reglas del cortafuegos y los iconos de las carpetas. K-Lab lo revisa al arrancar y rehace lo que falte (lo que pide administrador, solo con «Revisar y arreglar»); se edita desde su página Entorno. {raiz} es la carpeta que contiene este repo (E:\\K-Lab). Al crear un enlace, una variable o un ajuste nuevo, se apunta aquí.",
   "junctions": [
     { "ruta": "{raiz}\\Motores\\Llama-CPP (Bonsai)\\models", "destino": "{raiz}\\Modelos\\Texto\\Bonsai", "motivo": "Bonsai.ini y Radio Slop buscan los modelos de Bonsai dentro de su carpeta" },
     { "ruta": "%LOCALAPPDATA%\\Strata", "destino": "{raiz}\\Motores\\Strata", "motivo": "Strata escribe siempre ahí su registro de procesos (procs); no tiene opción para cambiarlo" },
@@ -44,7 +44,6 @@
       "{raiz}\\Audio\\ACE Music\\ACE Music\\runtime\\*\\venv\\pyvenv.cfg",
       "{raiz}\\Audio\\ACE Step\\ACE Step\\.venv (uv sync --reinstall-package ace-step)",
       "{raiz}\\Texto\\Open WebUI\\desktop.ini",
-      "{raiz}\\Texto\\desktop.ini",
       "{raiz}\\Audio\\ACE Music\\desktop.ini",
       "{raiz}\\Audio\\ACE Step\\desktop.ini"
     ]
@@ -54,5 +53,22 @@
     "lista": [
       { "programa": "K-Desktop", "archivo": "%APPDATA%\\K-Desktop 5\\config.json", "que": "comandos que lanzan los .vbs de Llama-Swap, Open WebUI, Bonsai, ACE Step y ACE Music, y las carpetas Output (se edita con K-Desktop cerrado: KDesktop.exe --exit; se abre con schtasks /run /tn \"K-Desktop 5\")" }
     ]
-  }
+  },
+  "carpetas": [
+    { "ruta": "{raiz}", "icono": "app\\icons\\icon.ico", "motivo": "la carpeta de todo, con el icono de K-Lab" },
+    { "ruta": "{raiz}\\Texto", "icono": "recursos\\carpetas\\texto.ico", "motivo": "categoría, con su icono de la interfaz" },
+    { "ruta": "{raiz}\\Audio", "icono": "recursos\\carpetas\\audio.ico", "motivo": "categoría, con su icono de la interfaz" },
+    { "ruta": "{raiz}\\Imagen", "icono": "recursos\\carpetas\\imagen.ico", "motivo": "categoría, con su icono de la interfaz" },
+    { "ruta": "{raiz}\\Voz", "icono": "recursos\\carpetas\\voz.ico", "motivo": "categoría, con su icono de la interfaz" },
+    { "ruta": "{raiz}\\Motores", "icono": "recursos\\carpetas\\motores.ico", "motivo": "categoría, con su icono de la interfaz" },
+    { "ruta": "{raiz}\\Modelos", "icono": "recursos\\carpetas\\modelos.ico", "motivo": "todos los modelos, por categoría" },
+    { "ruta": "{raiz}\\Modelos\\Texto", "icono": "recursos\\carpetas\\texto.ico", "motivo": "los modelos de esa categoría" },
+    { "ruta": "{raiz}\\Modelos\\Audio", "icono": "recursos\\carpetas\\audio.ico", "motivo": "los modelos de esa categoría" },
+    { "ruta": "{raiz}\\Modelos\\Imagen", "icono": "recursos\\carpetas\\imagen.ico", "motivo": "los modelos de esa categoría" },
+    { "ruta": "{raiz}\\Modelos\\Voz", "icono": "recursos\\carpetas\\voz.ico", "motivo": "los modelos de esa categoría" },
+    { "ruta": "{raiz}\\Cache", "icono": "recursos\\carpetas\\cache.ico", "motivo": "lo que se rehace solo: vaciarla no pierde nada" },
+    { "ruta": "{raiz}\\Sandbox", "icono": "recursos\\carpetas\\sandbox.ico", "motivo": "candidatos y comparaciones (fase 9)" },
+    { "ruta": "{raiz}\\Sandbox\\Candidatos", "icono": "recursos\\carpetas\\candidatos.ico", "motivo": "un candidato por carpeta, con su entorno aislado" },
+    { "ruta": "{raiz}\\Sandbox\\Resultados", "icono": "recursos\\carpetas\\resultados.ico", "motivo": "las salidas de las comparaciones, con sus datos" }
+  ]
 }

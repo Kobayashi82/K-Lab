@@ -88,6 +88,18 @@ struct Ficha {
     imagen: Option<String>,
     /// Lo que se ha cambiado desde K-Lab (para poder volver a lo del manifiesto).
     cambiado: Cambiado,
+    /// Su consola (si K-Lab lo ha arrancado con ella) y sus registros.
+    registros: Vec<Registro>,
+}
+
+/// Un registro que se puede ver en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa.
+#[derive(Clone, Serialize)]
+pub struct Registro {
+    pub nombre: String,
+    pub ruta: String,
+    pub existe: bool,
+    /// La consola de K-Lab (la salida de cuando lo arrancó él).
+    pub consola: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -129,6 +141,7 @@ impl App {
                 avisos: p.avisos(&self.raiz),
                 elegido: pref.arrancar.get(&p.id).copied().filter(|i| *i < p.arrancar.len()).unwrap_or(0),
                 imagen: self.datos.marca_icono(p, &self.raiz),
+                registros: self.registros(p),
             })
             .collect();
         let sistema = s.sistema();
@@ -152,6 +165,30 @@ impl App {
         };
         self.historia.apuntar(&f);
         f
+    }
+
+    /// El estado de un programa ahora mismo.
+    pub fn estado_de(&self, p: &Programa) -> Estado {
+        let mut s = self.sondeo.lock().unwrap();
+        s.refrescar();
+        s.estados(std::slice::from_ref(p), &self.raiz).pop().unwrap_or_default()
+    }
+
+    /// La consola (la de esta vez y la anterior, si las hay) y los registros del manifiesto, en ese orden.
+    pub fn registros(&self, p: &Programa) -> Vec<Registro> {
+        let mut v = Vec::new();
+        let con_consola = p.arrancar.iter().any(|a| a.consola.is_some());
+        for (anterior, nombre) in [(false, "Consola"), (true, "Consola anterior")] {
+            let ruta = acciones::archivo_consola(self.datos.dir(), &p.id, anterior);
+            if (con_consola && !anterior) || ruta.is_file() {
+                v.push(Registro { nombre: nombre.into(), existe: ruta.is_file(), ruta: ruta.display().to_string(), consola: true });
+            }
+        }
+        for r in &p.registros {
+            let ruta = p.carpeta_extra(&self.raiz, r);
+            v.push(Registro { nombre: r.nombre.clone(), existe: ruta.is_file(), ruta: ruta.display().to_string(), consola: false });
+        }
+        v
     }
 
     pub fn revisar_entorno(&self, arreglar: bool, con_admin: bool) -> Vec<Comprobacion> {

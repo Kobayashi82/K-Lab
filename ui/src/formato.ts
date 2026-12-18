@@ -27,6 +27,13 @@ export function memoria(mb: number | null | undefined): string {
   return `${nf(mb < 10240 ? 1 : 0).format(mb / 1024)} GB`;
 }
 
+/** Lo que mide un archivo: «512 B», «12 KB», «3 MB». */
+export function bytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1048576) return `${Math.round(n / 1024)} KB`;
+  return memoria(n / 1048576);
+}
+
 export function porcentaje(n: number, d = 0): string {
   return `${nf(d).format(n)} %`;
 }

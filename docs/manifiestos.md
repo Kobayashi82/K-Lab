@@ -7,7 +7,7 @@ escrito hace que el manifiesto entero no se lea, y el error sale arriba en la ve
 
 ```toml
 nombre = "ACE Step"                      # obligatorio
-categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz, Proyectos o Motores
+categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz, Motores o Servicios
 propio = false                           # true para los proyectos del usuario
 descripcion = "Música con ACE-Step 1.5 (Gradio)."
 carpeta = '{raiz}\Audio\ACE Step'        # obligatorio. {raiz} = E:\K-Lab; también vale %VARIABLE%
@@ -32,8 +32,21 @@ argumentos = []                          # opcional
 nombre = "Turbo, poca VRAM"
 lanzador = "ACE Step - Start (Low VRAM).vbs"
 
+# Lo que de verdad ejecuta ese lanzador (opcional). Con ello, K-Lab lo arranca él mismo, sin ventana, y guarda su
+# salida para enseñarla en la ficha («Consola»). El .vbs sigue siendo para arrancarlo a mano.
+[arrancar.consola]
+ejecutar = 'ACE Step\start_gradio_ui.bat'   # relativo a la carpeta: .exe, .bat, .cmd o .ps1
+carpeta = 'ACE Step'                         # dónde se ejecuta (opcional; si no, la del programa)
+argumentos = []                              # opcional
+entorno = { ACESTEP_DIT = "acestep-v15-turbo", ACESTEP_LM_BACKEND = "pt" }   # las variables que pone el .vbs
+
 [cerrar]
 lanzador = "ACE Step - Close.vbs"
+
+# Los registros que escribe el propio programa: se ven en vivo en la ficha, lo haya arrancado quien sea.
+[[registros]]
+nombre = "Servicio"
+ruta = 'Output\logs\audio.log'
 
 [actualizar]
 lanzador = "ACE Step - Update.vbs"
@@ -49,7 +62,8 @@ procesos = [
 
 ## Lanzadores
 
-K-Lab no arranca nada por su cuenta: usa los lanzadores de cada programa, desde su carpeta.
+K-Lab usa los lanzadores de cada programa, desde su carpeta (salvo con `consola`, ver abajo). Si un programa no tiene
+lanzador para cerrarlo, «Cerrar» termina sus procesos.
 
 | Tipo | Cómo se lanza |
 |---|---|
@@ -57,6 +71,17 @@ K-Lab no arranca nada por su cuenta: usa los lanzadores de cada programa, desde 
 | `.ps1` | PowerShell; con ventana si es «actualizar» (suelen pedir Enter al acabar), sin ella si no |
 | `.bat`, `.cmd` | en su propia consola |
 | `.exe` | tal cual |
+
+### Consola
+
+Los `.vbs` arrancan sin ventana y tiran la salida. Si la forma de arrancar tiene `consola`, K-Lab no usa el lanzador:
+ejecuta esa orden sin ventana, con `PYTHONUNBUFFERED=1` y `PYTHONUTF8=1`, y con la salida y los errores a
+`datos\consolas\<id>.log` (la de la vez anterior queda en `<id>.anterior.log`). Es un archivo, no una tubería: el programa
+sigue aunque K-Lab se cierre, y al volver a abrirlo la consola sigue ahí. Lo que se arranca a mano con el `.vbs` no
+pasa por la consola; sus `registros`, si los tiene, sí se ven.
+
+Solo se pone `consola` cuando el lanzador tira la salida. Si el programa ya escribe su registro (ComfyUI, ACE Music,
+Radio Slop...), basta con `registros`.
 
 ## Imagen
 

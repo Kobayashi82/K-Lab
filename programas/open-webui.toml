@@ -7,6 +7,8 @@ web = "http://127.0.0.1:8093"
 
 [[arrancar]]
 lanzador = "OpenWebUI.vbs"
+# Lo mismo que OpenWebUI.ps1.
+consola = { ejecutar = 'venv\Scripts\python.exe', argumentos = ["-c", "import sys; sys.argv[0] = 'open-webui'; from open_webui import app; app()", "serve", "--port", "8093"], entorno = { ENABLE_RAG_LOCAL_WEB_FETCH = "true" } }
 
 [cerrar]
 lanzador = "OpenWebUI - Close.vbs"

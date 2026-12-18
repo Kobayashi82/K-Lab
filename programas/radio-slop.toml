@@ -1,10 +1,38 @@
 nombre = "Radio Slop"
-categoria = "Proyectos"
+categoria = "Audio"
 propio = true
 descripcion = "Emisora de radio generada por IA"
 notas = ["Emisora de radio generada por IA (canciones con ACE Music y ACE Step), con app Android."]
 carpeta = 'E:\ProjectAI\Radio Slop'
 gpu = ["letras", "acemusic", "acestep"]
+
+[[registros]]
+nombre = "Emitir"
+ruta = 'data\emitir.log'
+
+[[registros]]
+nombre = "Producir"
+ruta = 'data\producir.log'
+
+[[registros]]
+nombre = "ACE Music"
+ruta = 'data\logs\acemusic.log'
+
+[[registros]]
+nombre = "ACE Step"
+ruta = 'data\logs\ace.log'
+
+[[registros]]
+nombre = "Letras"
+ruta = 'data\logs\letras.log'
+
+[[registros]]
+nombre = "Bonsai"
+ruta = 'data\logs\bonsai.log'
+
+[[registros]]
+nombre = "Libra"
+ruta = 'data\logs\libra.log'
 
 [[arrancar]]
 lanzador = "Radio Slop.vbs"

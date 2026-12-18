@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::rutas::Raiz;
 
 /// Las categorías, en el orden en que se enseñan. Las de programas son las carpetas de `E:\K-Lab`; «Motores» es lo que
-/// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap) y va con el sistema.
-pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Proyectos", "Motores"];
+/// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap) y «Servicios», lo que funciona por debajo
+/// (GPU Swap, hasta que K-Lab lo absorba); las dos van con el sistema.
+pub const CATEGORIAS: &[&str] = &["Texto", "Audio", "Imagen", "Voz", "Motores", "Servicios"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +38,9 @@ pub struct Programa {
     /// Carpetas suyas que se abren a menudo (salida, entrada...).
     #[serde(default)]
     pub carpetas: Vec<Carpeta>,
+    /// Los registros que escribe él mismo: K-Lab los enseña en vivo, lo haya arrancado quien sea.
+    #[serde(default)]
+    pub registros: Vec<Carpeta>,
     /// Sus recursos en GPU Swap.
     #[serde(default)]
     pub gpu: Vec<String>,
@@ -71,6 +75,26 @@ pub struct Accion {
     pub lanzador: String,
     #[serde(default)]
     pub argumentos: Vec<String>,
+    /// Lo que de verdad ejecuta el lanzador. Si está, K-Lab lo lanza él mismo, sin ventana, y guarda su salida para
+    /// enseñarla (los lanzadores `.vbs` la tiran). El lanzador sigue siendo para arrancarlo a mano.
+    #[serde(default)]
+    pub consola: Option<Orden>,
+}
+
+/// Un programa con sus argumentos: lo mismo que hace un lanzador, para que K-Lab vea su salida.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Orden {
+    /// Relativo a la carpeta del programa: un `.exe`, o un `.bat`, `.cmd` o `.ps1` (que se ejecutan con su intérprete).
+    pub ejecutar: String,
+    #[serde(default)]
+    pub argumentos: Vec<String>,
+    /// Dónde se ejecuta, relativa a la del programa. Sin ella, la del programa.
+    #[serde(default)]
+    pub carpeta: Option<String>,
+    /// Variables que pone el lanzador.
+    #[serde(default)]
+    pub entorno: std::collections::BTreeMap<String, String>,
 }
 
 /// Cómo se sabe si está encendido: un puerto que responde o un proceso que coincide.
@@ -119,6 +143,16 @@ impl Programa {
         for a in acciones {
             if !carpeta.join(&a.lanzador).is_file() {
                 v.push(format!("no existe el lanzador {}", a.lanzador));
+            }
+            if let Some(o) = &a.consola {
+                if !carpeta.join(&o.ejecutar).is_file() {
+                    v.push(format!("no existe {} (lo que ejecuta {})", o.ejecutar, a.lanzador));
+                }
+                if let Some(c) = &o.carpeta
+                    && !carpeta.join(c).is_dir()
+                {
+                    v.push(format!("no existe la carpeta {c} (donde se ejecuta {})", a.lanzador));
+                }
             }
         }
         for c in &self.carpetas {

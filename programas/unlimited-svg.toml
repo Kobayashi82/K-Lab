@@ -3,10 +3,12 @@ categoria = "Imagen"
 descripcion = "De imagen a SVG"
 carpeta = '{raiz}\Imagen\Unlimited SVG'
 web = "http://127.0.0.1:7791"
-notas = ["De imagen a SVG, con web propia.", "Su modelo está en Modelos\\Imagen\\Unlimited SVG (model es un junction).", "No tiene lanzador para cerrarlo: se cierra su consola."]
+notas = ["De imagen a SVG, con web propia.", "Su modelo está en Modelos\\Imagen\\Unlimited SVG (model es un junction).", "No tiene lanzador para cerrarlo: arrancado con el .bat, se cierra su ventana; desde K-Lab, «Cerrar» termina sus procesos."]
 
 [[arrancar]]
 lanzador = "Unlimited SVG.bat"
+# Lo mismo que el .bat, sin abrir el navegador ni la ventana. Sin lanzador para cerrarlo: K-Lab termina sus procesos.
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servidor.py"] }
 
 [estado]
 puertos = [7791]

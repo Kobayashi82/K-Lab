@@ -1,10 +1,14 @@
 nombre = "GPU Swap"
-categoria = "Proyectos"
+categoria = "Servicios"
 propio = true
 descripcion = "Turnos de la gráfica entre programas"
 notas = ["Turnos de la gráfica entre programas. Arranca con Windows. Se absorbe en K-Lab en la fase 5."]
 carpeta = 'E:\ProjectAI\GPU Swap'
 web = "http://127.0.0.1:8095"
+
+[[registros]]
+nombre = "GPU Swap"
+ruta = 'data\gpuswap.log'
 
 [[arrancar]]
 lanzador = "GPU Swap.vbs"

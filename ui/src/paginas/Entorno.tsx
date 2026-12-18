@@ -58,6 +58,15 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
       { clave: "remoto", titulo: "Desde dónde", opcional: true, ayuda: "localsubnet, 10.0.0.0/24... Vacío: desde cualquier sitio" },
       { clave: "motivo", titulo: "Motivo", opcional: true },
     ],
+  },  {
+    clave: "carpetas",
+    titulo: "Carpetas",
+    texto: "Las carpetas de K-Lab con su icono en el Explorador. K-Lab las crea si faltan y les pone el icono (desktop.ini); una carpeta con su propio desktop.ini no se toca.",
+    campos: [
+      { clave: "ruta", titulo: "Carpeta", ayuda: "{raiz}\\Audio, {raiz}\\Modelos\\Texto..." },
+      { clave: "icono", titulo: "Icono", ayuda: "Un .ico del repo, relativo a él: recursos\\carpetas\\audio.ico" },
+      { clave: "motivo", titulo: "Motivo", opcional: true },
+    ],
   },
 ];
 

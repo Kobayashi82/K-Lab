@@ -14,7 +14,7 @@ ComfyUI, Open WebUI, Llama-Swap, Llama-CPP, Strata...) y los propios (Echo, Radi
 hay instalado, qué versión es, qué ocupa, si está encendido, y se abre, se cierra, se actualiza y se configura.
 
 Además **centraliza**: es la única puerta para los modelos de lenguaje y de voz que usan los demás programas, reparte
-la gráfica (absorbe GPU Swap), guarda todos los modelos ordenados en un solo sitio y tiene una zona de pruebas para
+la gráfica (absorbe GPU Swap), guarda todos los modelos ordenados en un solo sitio y tiene un Sandbox para
 comparar modelos nuevos con los instalados.
 
 Todo pasa a vivir en **`E:\K-Lab`**: el programa y lo que administra. Lo de `E:\ProjectAI` se va trasladando
@@ -29,7 +29,7 @@ Piezas:
 3. **Gráfica**: los turnos de la VRAM, las preferencias y lo que ocupa cada cosa. Es GPU Swap, absorbido.
 4. **Modelos**: todos en `E:\K-Lab\Modelos`, ordenados; K-Lab apunta cada programa allí (variables, configuración o
    enlaces) y sabe qué modelo usa cada uno.
-5. **Zona de pruebas**: modelos candidatos, pruebas y comparaciones.
+5. **Sandbox**: modelos candidatos, pruebas y comparaciones.
 
 ## Estructura de `E:\K-Lab`
 
@@ -38,21 +38,22 @@ Una carpeta por categoría y, dentro, una por programa. **Las categorías del ca
 ```
 E:\K-Lab\
   K-Lab\              el programa (este repo): código, manifiestos, plan
-  Audio\              ACE Music, ACE Step
+  Audio\              ACE Music, ACE Step, Radio Slop (en la fase 4)
   Imagen\             ComfyUI, Unlimited SVG
-  Texto\              Open WebUI (los programas para hablar con los modelos)
+  Texto\              Open WebUI, y Echo y Anyone (en la fase 4): los programas que hablan con los modelos
   Motores\            Llama-Swap, Llama-CPP, Llama-CPP (Bonsai), Strata (con su motor): lo que carga los modelos de lenguaje
   Voz\                los motores de TTS y STT del servicio de voz
-  Proyectos\          Echo, Radio Slop, Anyone
   Modelos\            todos los modelos, por categoría (ver abajo)
   Cache\              lo que se rehace solo y se puede vaciar sin perder nada (ver abajo)
-  Zona de pruebas\    candidatos aún sin adoptar, pruebas y resultados de las comparaciones (lo de ProjectAI\Pruebas)
+  Sandbox\            Candidatos (uno por carpeta, aislado) y Resultados (las salidas de las comparaciones)
 ```
 
 Reglas:
 
 - **Sin acentos ni eñes en las carpetas de K-Lab**: algunas librerías de IA en Windows fallan con rutas que no son
   ASCII. Los espacios sí valen, como ya pasa en `ProjectAI`.
+- **Cada carpeta lleva el icono de su categoría**, el mismo de la interfaz. Los `.ico` salen de `scripts\iconos.mjs` y
+  K-Lab los pone y los revisa (lista `carpetas` de `entorno.json`).
 - **El repo solo tiene el programa.** Lo trasladado va al lado, nunca dentro.
 - **Nombres con mayúscula inicial** para las carpetas de K-Lab. Las de cada programa conservan su nombre de siempre.
 - **La salida de cada programa sigue dentro de su carpeta** (`Output`).
@@ -112,17 +113,19 @@ Se **mueve** (dentro de E: es instantáneo; copiar duplicaría cientos de GB), c
 8. Apuntar en `entorno.json` los junctions, variables y ajustes creados, y marcarlo como trasladado en el inventario.
 
 Orden (decisión del usuario, 2026-12-18): **primero la pila de LLM** (y ACE, que se hizo a la vez), luego **el
-programa**, y después ComfyUI, Unlimited SVG y Pruebas, de uno en uno. GPU Swap no se traslada: se absorbe en la fase 5.
+programa**, y después ComfyUI y Unlimited SVG, de uno en uno. GPU Swap no se traslada: se absorbe en la fase 5.
 
 **Los proyectos propios (Echo, Radio Slop, Anyone y K-Fitness) no se tocan hasta que lo básico de K-Lab esté hecho**
 (decisión del usuario, 2026-12-18). Mientras, lo que ellos usan de `ProjectAI` (`Llama-Swap.vbs`, `llama-server.exe`,
 el modelo traductor, ACE Music, ACE Step, Bonsai, GPU Swap) sigue funcionando por el junction de la ruta vieja, que
 se queda hasta entonces. Se cambian de una vez en las fases 4 y 6, cuando dejan de lanzar Llama-Swap y la voz ellos
-mismos, y entonces se trasladan a `Proyectos`.
+mismos, y entonces se trasladan: Echo y Anyone a `Texto`, Radio Slop a `Audio`. En el catálogo ya salen ahí.
 
 ## Principios
 
-- **K-Lab no modifica los programas por su cuenta.** Usa sus propios lanzadores (`Start.vbs`, `Update.ps1`...).
+- **K-Lab no modifica los programas por su cuenta.** Usa sus propios lanzadores (`Start.vbs`, `Update.ps1`...). Cuando
+  el lanzador tira la salida, ejecuta lo mismo que él y la guarda para enseñarla (`consola` en el manifiesto); los
+  `.vbs` siguen para arrancar a mano.
 - **Cada programa se describe en un manifiesto** (un archivo pequeño por programa): carpeta, cómo se arranca, se
   cierra y se actualiza, puertos, web, de dónde sale la versión, qué modelos usa, su configuración y su recurso de
   GPU. Para añadir un programa nuevo se escribe un manifiesto, no código.
@@ -209,6 +212,8 @@ de uno en uno (fase 2b).
 - 2.6 Bandeja y arranque con Windows. Convive con GPU Swap, sin tocarlo.
 - 2.7 Al arrancar, revisar `entorno.json`: rehacer los junctions, variables y ajustes que falten y avisar de lo que no
   cuadre. **Hecho**, y se edita desde la página Entorno.
+- 2.8 Consola: la salida de lo que arranca K-Lab y los registros de cada programa, en vivo en su ficha. **Hecho**
+  (adelanta el 3.5).
 
 **Hecho cuando:** desde la ventana se encienden y apagan ACE Music, ComfyUI y Echo, y su estado se ve bien.
 
@@ -220,7 +225,7 @@ traslada» y apuntando en `entorno.json` lo que se cree:
 - ComfyUI a `Imagen` y sus modelos a `Modelos\Imagen\ComfyUI` (junction desde `ComfyUI\models`). **Hecho
   (2026-12-18).**
 - Unlimited SVG a `Imagen` y su modelo a `Modelos\Imagen\Unlimited SVG`. **Hecho (2026-12-18).**
-- `Pruebas` a `Zona de pruebas`.
+- `Pruebas` **no se traslada ni se borra** (usuario, 2026-12-18): si algo de ahí interesa, irá a su categoría.
 - Revisar con el usuario los restos de `ProjectAI` que no sean programas.
 
 **Hecho cuando:** los programas de terceros arrancan desde `E:\K-Lab`. En `ProjectAI` solo quedan los proyectos propios,
@@ -232,7 +237,7 @@ GPU Swap y los junctions que ellos usan.
 - 3.2 Espacio en disco desglosado: entorno, salida, cachés (calculado en segundo plano y guardado).
 - 3.3 Dependencias: Python, torch, CUDA y paquetes clave, con avisos.
 - 3.4 Modelos: los de `Modelos`, qué ocupan, quién los usa y su variante; los que no usa nadie.
-- 3.5 Logs: los últimos, en vivo y con búsqueda.
+- 3.5 Logs: los últimos, en vivo y con búsqueda. **Hecho** con la consola (2.8).
 - 3.6 Configuración: ver y editar con copia previa; formularios para los ajustes importantes de los más usados.
 - 3.7 Abrir sus carpetas en el Explorador.
 
@@ -246,7 +251,7 @@ GPU Swap y los junctions que ellos usan.
 - 4.4 Si Llama-Swap está cerrado, K-Lab lo arranca: los programas dejan de lanzar `Llama-Swap.vbs` ellos mismos.
 - 4.5 Cambiar Echo, Radio Slop, Anyone y K-Fitness (en sus repos, con su memoria al día): sin rutas a `ProjectAI`,
   y K-Fitness con la dirección de K-Lab en su configuración en vez de la ruta de Llama-Swap en `ia.rs`. Trasladarlos
-  a `Proyectos` (los modelos de Echo a `Modelos\Voz`) y quitar los junctions de `ProjectAI\LLM`.
+  a `Texto` (Echo y Anyone) y `Audio` (Radio Slop) (los modelos de Echo a `Modelos\Voz`) y quitar los junctions de `ProjectAI\LLM`.
 - 4.6 En la ficha: qué modelo está cargado, quién lo ha pedido y cuánto tarda.
 
 **Hecho cuando:** Open WebUI, Echo y Radio Slop hablan con el LLM a través de K-Lab sin cambiar su configuración.
@@ -271,7 +276,7 @@ GPU Swap y los junctions que ellos usan.
   - ComfyUI carga al generar, no al arrancar: K-Lab vigila la VRAM y hace hueco a tiempo.
   - Juegos: Telegram no bloquea la gráfica (usuario, 2026-12-18). GPU Swap lo trae en `juegos_solo_delante` y
     pausa los turnos cuando está a pantalla completa; en K-Lab no va en esa lista.
-- 5.5 Retirar GPU Swap y su arranque con Windows; dejar su repo archivado con una nota. `ProjectAI` queda vacío.
+- 5.5 Retirar GPU Swap, su arranque con Windows y la categoría «Servicios»; dejar su repo archivado con una nota. `ProjectAI` queda vacío.
 
 **Hecho cuando:** solo queda un proceso en segundo plano, y Echo y Radio Slop siguen pidiendo turno igual que antes.
 
@@ -288,7 +293,8 @@ GPU Swap y los junctions que ellos usan.
 
 - 7.1 Cuentas: iniciar sesión en Hugging Face (token donde lo leen las herramientas), GitHub (para no quedarse sin
   consultas a su API) y Civitai.
-- 7.2 Comprobar si hay versión nueva, según la fuente (git remoto, releases, PyPI, Hugging Face).
+- 7.2 Comprobar si hay versión nueva, según la fuente (git remoto, releases, PyPI, Hugging Face), **del programa y de
+  sus dependencias** (paquetes de Python, nodos de ComfyUI, motores). Necesita la versión instalada (3.1 y 3.3).
 - 7.3 Antes de actualizar: novedades, tamaño de la descarga en GB y qué se va a tocar.
 - 7.4 Actualizar con copia previa y rollback con un botón; después, comprobar que arranca y responde.
 - 7.5 Avisos de actualizaciones disponibles (sin actualizar nada solo).
@@ -304,13 +310,13 @@ GPU Swap y los junctions que ellos usan.
 
 **Hecho cuando:** K-Lab se usa a diario desde su ventana sin abrir el navegador.
 
-### Fase 9: zona de pruebas
+### Fase 9: Sandbox
 
 - 9.1 Añadir un candidato: de dónde sale (Hugging Face, GitHub), qué variante y cuánto ocupa, antes de bajarlo.
-- 9.2 Instalación aislada en `Zona de pruebas` (su propio entorno, sin tocar los programas).
+- 9.2 Instalación aislada en `Sandbox\Candidatos` (su propio entorno, sin tocar los programas).
 - 9.3 Tareas (TTS, STT, música, imagen, LLM...) con conjuntos de prueba fijos: las mismas frases para todos los TTS,
   las mismas letras para la música.
-- 9.4 Misma entrada a varios motores, resultados guardados en `Zona de pruebas` con todos sus datos (parámetros,
+- 9.4 Misma entrada a varios motores, resultados guardados en `Sandbox\Resultados` con todos sus datos (parámetros,
   semilla, tiempo, pico de VRAM).
 - 9.5 Comparar: escucharlos o verlos uno al lado de otro, a ciegas si se quiere, con nota y comentarios.
 - 9.6 Al final, el candidato se adopta (pasa a su categoría con su manifiesto) o se borra con todo lo suyo, dejando
@@ -328,7 +334,7 @@ GPU Swap y los junctions que ellos usan.
 | Repo | **`Kobayashi82/K-Lab`, público**, con réplicas en el VPS, GitLab y GitHub (usuario, 2026-12-18) |
 | Copiar o mover | **Mover**, con junction temporal en la ruta vieja (usuario, 2026-12-18) |
 | Cuándo trasladar | **Ya, a mano**, antes del programa; **primero la pila de LLM** (usuario, 2026-12-18) |
-| Carpetas y categorías | **Audio, Imagen, Texto, Voz, Proyectos, Motores, Modelos, Zona de pruebas** (Motores aparte de Texto, usuario, 2026-12-18); sin Laboratorio; Radio Slop en Proyectos (usuario, 2026-12-18; «Mis Proyectos» pasó a llamarse «Proyectos» el mismo día) |
+| Carpetas y categorías | **Audio, Imagen, Texto, Voz, Motores, Modelos, Cache, Sandbox** (Motores aparte de Texto); sin Laboratorio ni Proyectos (usuario, 2026-12-18) |
 | Modelos | **Centralizados en `Modelos`**, por categoría; K-Lab apunta cada programa allí (usuario, 2026-12-18) |
 | Ollama | **Se quita**: no aporta nada que no haga Llama-CPP y no tiene modelos (usuario, 2026-12-18) |
 | Pasarela de LLM | **Sí**, en el 8082 (usuario, 2026-12-18) |
@@ -338,7 +344,9 @@ GPU Swap y los junctions que ellos usan.
 | Proyectos propios | Echo, Radio Slop, Anyone y K-Fitness **no se tocan hasta tener lo básico**; se cambian en las fases 4 y 6 (usuario, 2026-12-18) |
 | Nada fuera de K-Lab | Motores y datos grandes dentro de `E:\K-Lab` (Strata con `STRATA_COMPONENTS_DIR`) (usuario, 2026-12-18) |
 | Hugging Face | Lo que bajamos, ordenado con `--local-dir`; la caché solo para lo que bajan los programas, y K-Lab permite ordenarlo (usuario, 2026-12-18) |
-| Resultados de las pruebas | En **`Zona de pruebas`** (usuario, 2026-12-18) |
+| Sandbox | Antes «Zona de pruebas»; la sección, en la fase 9, con las pasarelas ya hechas para comparar (usuario, 2026-12-18) |
+| Sin «Proyectos» | Radio Slop en Audio, Echo y Anyone en Texto; GPU Swap en Sistema («Servicios») hasta absorberlo (usuario, 2026-12-18) |
+| Avisos de actualizaciones | De los programas y de sus dependencias (usuario, 2026-12-18): fase 7.2 y 7.5 |
 
 ## Riesgos
 

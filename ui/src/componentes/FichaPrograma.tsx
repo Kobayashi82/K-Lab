@@ -8,6 +8,7 @@ import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Avatar, Boton, BotonMarcha, Confirmar, EstadoPill, FormasArranque, Menu, OpcionMenu, Procesos } from "./comunes";
 import Editable from "./Editable";
+import Registros from "./Registro";
 
 function Dato({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
@@ -223,6 +224,13 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
               <Dato titulo="Procesos">{a.procesos.length || "—"}</Dato>
             </div>
           </section>
+
+          {p.registros.length > 0 && (
+            <section>
+              <h4>Consola y registros</h4>
+              <Registros key={p.id} p={p} />
+            </section>
+          )}
 
           {p.arrancar.length > 1 && (
             <section>

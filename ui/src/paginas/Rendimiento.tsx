@@ -141,7 +141,7 @@ export default function Rendimiento() {
               </div>
             </>
           ) : (
-            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde Proyectos." />
+            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde Servicios." />
           )}
         </Panel>
 

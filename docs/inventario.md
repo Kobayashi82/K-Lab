@@ -29,11 +29,11 @@
 | Open WebUI | Texto | venv (pip) | 3,0 GB | `OpenWebUI.vbs`, `Close`, `Update.ps1` (pip + parche `/tmp`), `Rebuild venv.ps1` | 8093 | — | paquete `open_webui` (0.14.2) | 3.11.9 (Python del sistema), torch 2.13.0 (CPU) |
 | Modelos LLM | Modelos\Texto | datos | 101,5 GB | — | — | — | — | — |
 | Caché de Hugging Face | Modelos\HuggingFace | datos (`HF_HOME`) | 1,6 GB | — | — | — | — | — |
-| Echo | Mis Proyectos | git + uv (Electron + núcleo Python) | 6,8 GB | `Echo.vbs` / `Echo Close.vbs` (Electron con `--quit`) | — | cliente | git | núcleo 3.12.11, torch 2.14.1+cu130 |
-| Radio Slop | Mis Proyectos | git + uv | 14,2 GB | `Radio Slop.vbs` (emitir + producir), `Close` | 23790 | cliente | git | 3.12.11 |
-| Anyone | Mis Proyectos | git + uv (aparcado) | 0,2 GB | `Anyone Worker.vbs`, `Close` | 8098 (traductor) | cliente | git | 3.13.13 |
+| Echo | Texto | git + uv (Electron + núcleo Python) | 6,8 GB | `Echo.vbs` / `Echo Close.vbs` (Electron con `--quit`) | — | cliente | git | núcleo 3.12.11, torch 2.14.1+cu130 |
+| Radio Slop | Audio | git + uv | 14,2 GB | `Radio Slop.vbs` (emitir + producir), `Close` | 23790 | cliente | git | 3.12.11 |
+| Anyone | Texto | git + uv (aparcado) | 0,2 GB | `Anyone Worker.vbs`, `Close` | 8098 (traductor) | cliente | git | 3.13.13 |
 | GPU Swap | (se absorbe) | git + uv | < 0,1 GB | `GPU Swap.vbs` (arranca con Windows), `Close`, `Pausa` | 8095 | — | git | 3.12.11 |
-| Pruebas | Zona de pruebas | carpeta | 19,7 GB | — | — | — | — | varios |
+| Pruebas | no se traslada | carpeta | 19,7 GB | — | — | — | — | varios |
 
 **Caché de Hugging Face** (1,5 GB): `all-MiniLM-L6-v2` (Open WebUI), `Paradee-8M` (Echo), `MioCodec-25Hz-24kHz`,
 `granite-embedding-small-english-r2`, y dos restos vacíos (`parakeet-tdt-0.6b-v3-onnx`, `Ternary-Bonsai-2.5-27B-GGUF`).

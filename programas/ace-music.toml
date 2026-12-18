@@ -10,6 +10,18 @@ gpu = ["acemusic"]
 nombre = "Canciones"
 ruta = "Output"
 
+[[registros]]
+nombre = "Servicio"
+ruta = 'Output\logs\audio.log'
+
+[[registros]]
+nombre = "Letras (LM)"
+ruta = 'Output\logs\lm.log'
+
+[[registros]]
+nombre = "Canciones"
+ruta = 'Output\logs\canciones.log'
+
 [[arrancar]]
 lanzador = "ACE Music - Start.vbs"
 argumentos = ["/noweb"]

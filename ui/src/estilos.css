@@ -620,3 +620,28 @@ button.pestana-arriba { padding-right: 12px; }
 .historia-eje-x { display: flex; justify-content: space-between; padding-left: 60px; font-size: 11px; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .mini-linea { display: block; width: 100%; height: 24px; margin-top: 6px; }
 .mini-linea polyline { stroke: var(--acento); stroke-width: 1.5; stroke-linejoin: round; }
+
+/* ---------- Consola y registros ---------- */
+.registro { display: flex; flex-direction: column; height: 300px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--fondo); overflow: hidden; }
+.registro.grande { height: 100%; box-shadow: var(--sombra); border-color: var(--borde-fuerte); }
+.velo-registro { position: fixed; inset: 0; z-index: 40; padding: 24px; background: rgba(5, 6, 9, 0.7); animation: aparecer 0.14s ease-out; }
+.registro-hueco { display: grid; place-items: center; height: 300px; border: 1px dashed var(--borde); border-radius: var(--radio); color: var(--tenue); }
+.reg-barra { display: flex; align-items: center; gap: 2px; padding: 5px 6px; border-bottom: 1px solid var(--borde); background: var(--superficie); }
+.reg-barra .hueco, .reg-pie .hueco { flex: 1; }
+.reg-fuentes { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.reg-fuente { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: none; border-radius: 6px; background: none; color: var(--tenue); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.reg-fuente:hover { color: var(--texto); }
+.reg-fuente.activa { background: var(--superficie-3); color: var(--texto); }
+.reg-sin { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--tenue); }
+.reg-buscar { display: flex; align-items: center; gap: 5px; color: var(--tenue); }
+.reg-buscar input { width: 130px; padding: 3px 7px; font-size: 12px; }
+.reg-texto { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; line-height: 1.5; color: var(--texto-2); user-select: text; }
+.registro.grande .reg-texto { font-size: 12.5px; }
+.reg-linea { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reg-linea mark { background: var(--ambar); color: var(--fondo); border-radius: 2px; }
+.reg-nota, .reg-vacio { color: var(--tenue); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 12.5px; }
+.reg-nota { margin-bottom: 6px; }
+.reg-vacio { display: grid; place-items: center; height: 100%; text-align: center; }
+.reg-pie { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 2px 10px; border-top: 1px solid var(--borde); color: var(--tenue); font-size: 11.5px; }
+.reg-pie .rojo { color: var(--rojo); }
+@media (max-width: 700px) { .velo-registro { padding: 0; } }

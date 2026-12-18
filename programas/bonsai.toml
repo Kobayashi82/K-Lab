@@ -9,6 +9,8 @@ gpu = ["bonsai"]
 [[arrancar]]
 nombre = "Servidor propio (8081)"
 lanzador = "Bonsai.vbs"
+# Lo mismo que Bonsai.ps1.
+consola = { ejecutar = 'bin\cuda\llama-server.exe', argumentos = ["--models-preset", '.\Bonsai.ini', "--host", "127.0.0.1", "--port", "8081"] }
 
 [cerrar]
 lanzador = "Bonsai - Close.vbs"

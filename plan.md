@@ -3,7 +3,8 @@
 > Este documento es el plan. Cuando empiece el código, el diseño vivo pasará a `docs/` y aquí solo quedarán las fases
 > y su estado.
 >
-> **Estado (2026-12-18):** plan cerrado, repo creado, sin código. Lo siguiente es la fase 0.
+> **Estado (2026-12-18):** fase 0 en marcha. Hecho el inventario (0.1 y 0.2): `docs/inventario.md`. Faltan el
+> formato del manifiesto (0.3), las decisiones (0.4) y las carpetas (0.5).
 
 ## La idea
 
@@ -141,7 +142,7 @@ está resuelto allí se copia.
 | Llama-Swap | Texto | servidor de modelos | `Llama-Swap.vbs` | 8082 | `qwen4`, `bonsai` | `config.yaml` fuera de git, rutas a Strata |
 | Strata / Llama-CPP / Ollama | Texto | motores LLM | vía Llama-Swap | | | modelos en `LLM\Models`, caché HF |
 | Open WebUI | Texto | venv | | sí | | `LLM\Open WebUI` |
-| STT, TTS | Voz | ¿? | | | | localizarlos en la fase 0 |
+| STT, TTS | (dentro de Echo) | modelos | | | | Libra y Parakeet v3 viven en `Echo\models` |
 | Echo | Propios | git + uv | `Echo Close.vbs`... | | cliente | |
 | Radio Slop | Propios | git + uv | | 23790 (canciones) | cliente | app Android |
 | Anyone | Propios | git + uv | | | cliente | traductor en 8098 |

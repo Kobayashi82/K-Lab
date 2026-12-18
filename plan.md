@@ -247,7 +247,9 @@ GPU Swap y los junctions que ellos usan.
 
 ### Fase 4: pasarela de LLM
 
-**4.1 a 4.4 y 4.6, hechos (2026-12-19)**, en `app/src/llm.rs` y `[pasarela]` del manifiesto de Llama-Swap. Falta 4.5.
+**Hecha (2026-12-19)**: la pasarela, en `app/src/llm.rs` y `[pasarela]` del manifiesto de Llama-Swap.
+Echo y Anyone, en `Texto`; Radio Slop, en `Audio`; los modelos de Echo, en `Modelos`. Los junctions viejos de
+`ProjectAI`, quitados: allí solo quedan GPU Swap (fase 5) y `Pruebas`.
 El turno lo pide K-Lab solo si nadie tiene ya ese recurso: los programas que piden el suyo siguen igual, y no se
 bloquean entre ellos. Con un juego o en pausa se sigue sin turno. `code64k` (Continue) va sin turno.
 

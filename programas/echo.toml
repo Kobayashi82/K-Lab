@@ -3,10 +3,10 @@ categoria = "Texto"
 propio = true
 descripcion = "Compañera de IA con cara y voz"
 notas = ["Compañera de IA con cara y voz (Libra, Parakeet v3, Qwen4)."]
-carpeta = 'E:\ProjectAI\Echo'
+carpeta = '{raiz}\Texto\Echo'
 version = { tipo = "git" }
 python = ['core\.venv']
-modelos = ["models", "sahilmahendrakar/Paradee-8M-v1.3"]
+modelos = ['{raiz}\Modelos\Voz\Libra', '{raiz}\Modelos\Voz\Parakeet v3', '{raiz}\Modelos\Texto\EmbeddingGemma 300M', "sahilmahendrakar/Paradee-8M-v1.3"]
 disco = [{ nombre = "Electron", ruta = 'app\node_modules' }, { nombre = "Datos", ruta = "data" }]
 configuracion = [{ nombre = "config.json", ruta = 'config\config.json' }]
 

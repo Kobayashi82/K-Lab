@@ -3,7 +3,8 @@ categoria = "Audio"
 propio = true
 descripcion = "Emisora de radio generada por IA"
 notas = ["Emisora de radio generada por IA (canciones con ACE Music y ACE Step), con app Android."]
-carpeta = 'E:\ProjectAI\Radio Slop'
+carpeta = '{raiz}\Audio\Radio Slop'
+web = "http://127.0.0.1:8088"
 gpu = ["letras", "acemusic", "acestep"]
 version = { tipo = "git" }
 python = [".venv", 'letras\.venv', 'data\tts\env-libra']
@@ -40,10 +41,10 @@ nombre = "Libra"
 ruta = 'data\logs\libra.log'
 
 [[arrancar]]
-lanzador = "Radio Slop.vbs"
+lanzador = "Radio Slop.ps1"
 
 [cerrar]
-lanzador = "Radio Slop - Close.vbs"
+lanzador = "Radio Slop - Close.ps1"
 
 [estado]
 puertos = [8088, 8089]

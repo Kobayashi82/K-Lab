@@ -46,5 +46,5 @@ lanzador = "Radio Slop.vbs"
 lanzador = "Radio Slop - Close.vbs"
 
 [estado]
-puertos = [23790]
+puertos = [8088, 8089]
 procesos = [{ exe = "python.exe", contiene = "-m radio " }]

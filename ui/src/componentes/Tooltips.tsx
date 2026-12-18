@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const ESPERA = 350; // ms antes de enseñarlo
 
@@ -19,7 +19,8 @@ export default function Tooltips() {
       setTip(null);
     };
     const entrar = (e: MouseEvent) => {
-      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("[title], [data-tip]");
+      // El `title` de un iframe (la web de un programa) es para los lectores de pantalla, no un tooltip.
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("[title]:not(iframe), [data-tip]:not(iframe)");
       if (el === actual.current) return;
       ocultar();
       if (!el) return;
@@ -52,10 +53,11 @@ export default function Tooltips() {
     };
   }, []);
 
-  // Que no se salga de la ventana por los lados.
-  useEffect(() => {
+  // Que no se salga de la ventana por los lados. Antes de dibujarse (useLayoutEffect), para que no se vea saltar.
+  useLayoutEffect(() => {
     const c = caja.current;
     if (!c || !tip) return;
+    c.style.marginLeft = "";
     const r = c.getBoundingClientRect();
     const sobra = Math.max(0, r.right - (window.innerWidth - 8)) - Math.max(0, 8 - r.left);
     if (sobra) c.style.marginLeft = `${-sobra}px`;

@@ -5,6 +5,7 @@ descripcion = "Turnos de la gráfica entre programas"
 notas = ["Turnos de la gráfica entre programas. Arranca con Windows. Se absorbe en K-Lab en la fase 5."]
 carpeta = 'E:\ProjectAI\GPU Swap'
 web = "http://127.0.0.1:8095"
+web_remota = "https://gpu-swap.kobayashi82.net"
 
 [[arrancar]]
 lanzador = "GPU Swap.vbs"

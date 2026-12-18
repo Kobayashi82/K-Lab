@@ -28,14 +28,17 @@ export default function Pestanas({ activa }: { activa: string | null }) {
 function VistaWeb({ clave, visible }: { clave: string; visible: boolean }) {
   const { foto, enCurso } = useKLab();
   const p = foto?.programas.find((x) => x.id === idDePestana(clave));
-  const encendido = !!p?.ahora.encendido;
+  // Lista cuando el puerto de su web escucha, no solo con el proceso en marcha: ComfyUI, por ejemplo, tarda unos
+  // segundos en abrirlo, y cargarla antes deja la pestaña en «conexión rechazada».
+  const puertoWeb = p?.web ? Number(new URL(p.web).port || 80) : 0;
+  const encendido = !!p?.ahora.encendido && (!puertoWeb || p.ahora.puertos.includes(puertoWeb));
   const [vuelta, setVuelta] = useState(0);
   const antes = useRef(encendido);
 
-  // Al encenderse, se carga otra vez (la primera vez puede haber pillado el puerto aún cerrado).
+  // Al quedar lista, se carga otra vez por si la primera vez pilló el puerto aún cerrado.
   useEffect(() => {
     if (encendido && !antes.current) {
-      const t = setTimeout(() => setVuelta((n) => n + 1), 1500);
+      const t = setTimeout(() => setVuelta((n) => n + 1), 500);
       antes.current = encendido;
       return () => clearTimeout(t);
     }
@@ -50,14 +53,15 @@ function VistaWeb({ clave, visible }: { clave: string; visible: boolean }) {
 
   if (!p) return <div className="vista-web" hidden={!visible} />;
   const url = urlWeb(p);
+  const arrancando = !!enCurso[p.id] || p.ahora.encendido;
   return (
     <div className="vista-web" hidden={!visible}>
       {!url ? (
         <Vacio icono={Globe} titulo={`La web de ${p.nombre} no se ve desde fuera de casa`} texto="Solo se abre desde el PC o desde la red de casa." />
       ) : !encendido ? (
         <div className="vista-apagada">
-          <Vacio icono={enCurso[p.id] ? AppWindow : PowerOff} titulo={enCurso[p.id] ? `${p.nombre} está arrancando…` : `${p.nombre} está apagado`} texto={enCurso[p.id] ? "La web se abrirá aquí en cuanto responda." : "Arráncalo y su web se abrirá aquí."} />
-          <BotonMarcha p={p} />
+          <Vacio icono={arrancando ? AppWindow : PowerOff} titulo={arrancando ? `${p.nombre} está arrancando…` : `${p.nombre} está apagado`} texto={arrancando ? "La web se abrirá aquí en cuanto responda." : "Arráncalo y su web se abrirá aquí."} />
+          {!arrancando && <BotonMarcha p={p} />}
         </div>
       ) : (
         <iframe key={vuelta} src={url} title={p.nombre} allow="clipboard-read; clipboard-write; microphone; autoplay; fullscreen" />

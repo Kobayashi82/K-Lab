@@ -79,7 +79,8 @@ E:\K-Lab\Modelos\
   `Modelos\<categoría>` y configura el programa con esa ruta, si el programa lo admite. Lo que no lo admita se queda
   en la caché.
 - Cada programa se apunta a su carpeta con lo que ofrezca: variable (`HF_HOME`), argumento (`--models` de ACE Music),
-  archivo (`config.yaml` de Llama-Swap, `extra_model_paths.yaml` de ComfyUI) o, si no hay otra forma, un junction.
+  archivo (`config.yaml` de Llama-Swap) o, si no hay otra forma, un junction (ComfyUI: muchos nodos leen
+  `ComfyUI\models` directamente y no ven `extra_model_paths.yaml`).
   En el manifiesto de cada programa consta qué modelos usa.
 - Borrar un programa ya no borra sus modelos: K-Lab avisa de los modelos que no usa nadie.
 
@@ -216,7 +217,9 @@ de uno en uno (fase 2b).
 Con el programa ya en marcha, cada traslado se hace por separado y cuando el usuario lo diga, siguiendo «Cómo se
 traslada» y apuntando en `entorno.json` lo que se cree:
 
-- ComfyUI y Unlimited SVG a `Imagen`, con sus modelos en `Modelos\Imagen` (ComfyUI con `extra_model_paths.yaml`).
+- ComfyUI a `Imagen` y sus modelos a `Modelos\Imagen\ComfyUI` (junction desde `ComfyUI\models`). **Hecho
+  (2026-12-18).**
+- Unlimited SVG a `Imagen`.
 - `Pruebas` a `Zona de pruebas`.
 - Revisar con el usuario los restos de `ProjectAI` que no sean programas.
 

@@ -769,6 +769,7 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .nov-fila:hover { background: var(--superficie-2); }
 .nov-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 8px 4px 8px 10px; border: none; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
 .nov-abrir svg { flex: none; }
+.nov-mirar, .nov-mirar:hover:not(:disabled) { color: var(--acento); }
 .nov-actualizar, .nov-girando { color: var(--acento); }
 .nov-girando { display: grid; place-items: center; width: 28px; height: 28px; flex: none; }
 .nov-abrir svg.verde { color: var(--verde); }

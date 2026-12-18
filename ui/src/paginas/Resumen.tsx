@@ -123,7 +123,7 @@ export default function Resumen() {
           accion={
             <button
               type="button"
-              className="btn btn-fantasma btn-icono btn-peq"
+              className="btn btn-fantasma btn-icono btn-peq nov-mirar"
               disabled={mirando}
               onClick={() => hacer("No se pudo mirar", () => api.novedadesMirar())}
               title={mirando ? "Mirando…" : `Mirar ahora si hay versiones nuevas${ultima ? ` (mirado hace ${hace(ultima)})` : ""}`}

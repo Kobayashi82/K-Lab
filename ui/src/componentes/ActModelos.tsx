@@ -5,7 +5,7 @@ import type { EstadoModelos, Foto, ModeloAnterior, ModeloNuevo } from "../api";
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
 import CajaTexto from "./CajaTexto";
-import { Boton, Confirmar } from "./comunes";
+import { Boton, Confirmar, Panel } from "./comunes";
 import DescargarModelo from "./DescargarModelo";
 
 const pagina = (repo: string) => `https://huggingface.co/${repo}`;
@@ -15,8 +15,8 @@ const dia = (f: string) => (f ? new Date(f).toLocaleDateString("es-ES", { day: "
 /** Cuántos modelos tienen algo que hacer: bajarlo o decir si el nuevo funciona. */
 export const modelosPendientes = (m: EstadoModelos) => m.nuevas.length;
 
-/** Si hay algo de los modelos que enseñar. */
-export const hayModelos = (m: EstadoModelos) => !!(m.nuevas.length || m.anteriores.length || m.sustitutos.length || m.fallos.length || m.perdidos.length || m.descargas.length || Object.keys(m.trabajos).length);
+/** Si hay algo de los modelos que enseñar en las actualizaciones. Los que han salido nuevos van aparte. */
+export const hayModelos = (m: EstadoModelos) => !!(m.nuevas.length || m.anteriores.length || m.fallos.length || m.perdidos.length || m.descargas.length || Object.keys(m.trabajos).length);
 
 interface Pendiente { titulo: string; texto: React.ReactNode; aceptar: string; peligro?: boolean; hacer: () => Promise<unknown> }
 
@@ -77,9 +77,11 @@ function DeQuePagina({ p, onCerrar }: { p: EstadoModelos["perdidos"][number]; on
 
 /**
  * Una fila por modelo: los que han cambiado en su página, el que se está bajando, los de antes que se guardan hasta ver que
- * el nuevo funciona, los que tienen un sustituto (solo un aviso) y los que no se pueden comprobar.
+ * el nuevo funciona y los que no se pueden comprobar. Con `nuevos`, solo los que han salido y sustituyen a uno de los que hay: no
+ * son actualizaciones, sino otro modelo.
  */
-export default function FilasModelos({ m }: { m: EstadoModelos }) {
+export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nuevos?: boolean }) {
+  const m: EstadoModelos = nuevos ? { ...todo, trabajos: {}, descargas: [], nuevas: [], anteriores: [], fallos: [], perdidos: [] } : { ...todo, sustitutos: [] };
   const { foto, hacer, refrescar } = useKLab();
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [bajar, setBajar] = useState<string | null>(null);
@@ -213,8 +215,8 @@ export default function FilasModelos({ m }: { m: EstadoModelos }) {
         fila(
           `s|${s.url}`,
           <Sparkles size={15} className="tenue-icono" />,
-          s.de,
-          `ha salido ${s.nuevo}`,
+          s.nuevo.split("/").pop()!,
+          `más nuevo que tu ${s.de}`,
           s.url,
           <>
             <Icono titulo="No avisar más de este" icono={X} onClick={() => orden("No se pudo quitar", () => api.modelosDescartar(s.url))} />
@@ -254,5 +256,18 @@ export default function FilasModelos({ m }: { m: EstadoModelos }) {
         />
       )}
     </>
+  );
+}
+
+/** Los modelos que han salido y parece que sustituyen a uno de los que hay. Nada, si no hay ninguno. */
+export function ModelosNuevos({ m, className }: { m: EstadoModelos; className?: string }) {
+  if (!m.sustitutos.length) return null;
+  return (
+    <Panel titulo="Modelos nuevos" className={className}>
+      <p className="tenue act-nota">No los tienes: han salido después que los tuyos, que siguen funcionando igual.</p>
+      <ul className="nov-lista">
+        <FilasModelos m={m} nuevos />
+      </ul>
+    </Panel>
   );
 }

@@ -61,8 +61,8 @@ function juntar(lista: Omit<Linea, "veces" | "desde">[]): Linea[] {
 /** Junta «pide» y «concede» del mismo turno cuando llegan a la vez, y apunta cuánto duró cada turno al terminar. */
 function preparar(historial: Evento[]): (Evento & { lleva?: number; alMomento?: boolean })[] {
   // El historial llega del más nuevo al más viejo.
-  const concedido = new Map<string, number>();
-  for (const e of historial) if (e.turno && (e.evento === "concede" || e.evento === "concedido")) concedido.set(e.turno, e.t);
+  // Los números de los turnos se repiten cada vez que se abre K-Lab: el que vale es el anterior más cercano.
+  const concedido = (i: number) => historial.slice(i + 1).find((x) => x.turno === historial[i].turno && (x.evento === "concede" || x.evento === "concedido"))?.t;
   const out: (Evento & { lleva?: number; alMomento?: boolean })[] = [];
   for (let i = 0; i < historial.length; i++) {
     const e = historial[i];
@@ -71,7 +71,7 @@ function preparar(historial: Evento[]): (Evento & { lleva?: number; alMomento?: 
       nuevo.alMomento = true;
       continue;
     }
-    const desde = e.turno ? concedido.get(e.turno) : undefined;
+    const desde = e.turno ? concedido(i) : undefined;
     out.push({ ...e, lleva: e.evento === "terminado" && desde !== undefined ? e.t - desde : undefined });
   }
   return out;

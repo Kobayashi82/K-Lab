@@ -116,6 +116,7 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva, mirar }: { pruebas: Resu
               </strong>
               <span className="sb-prompt">{queEs(p)}</span>
               <small>
+                {p.tipo === "texto" && p.imagenes > 0 && "Sobre imágenes · "}
                 {p.tipo === "edicion" && `${p.imagenes > 1 ? "Varias referencias" : "Una referencia"} · `}
                 {plural(p.textos, TIPOS[p.tipo].uno, TIPOS[p.tipo].varios)} · {p.modelos.length ? plural(p.modelos.length, "modelo probado", "modelos probados") : p.ultima ? "cambiada, sin probar" : "sin probar"}
               </small>
@@ -187,7 +188,7 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const hablar = prueba.tipo === "hablar" || musica;
   const imagen = prueba.tipo !== "texto" && !hablar;
   const video = prueba.tipo === "video";
-  const deQue = (i: number) => (prueba.textos[i].imagenes ?? []).map((n, k, l) => ({ id: `original-${k}`, url: urlPartida(n), nombre: video ? (k ? "Final" : "Principio") : l.length > 1 ? `Imagen ${k + 1}` : "Original" }));
+  const deQue = (i: number) => (prueba.textos[i].imagenes ?? []).map((n, k, l) => ({ id: `original-${k}`, url: urlPartida(n), nombre: video ? (k ? "Final" : "Principio") : l.length > 1 ? `Imagen ${k + 1}` : prueba.tipo === "texto" ? "Imagen" : "Original" }));
   const url = (p: Pasada, i: number) => `/sandbox/${prueba.id}/${p.id}/${p.respuestas[i].archivo}`;
   /** A ciegas, en otro orden en cada texto. */
   const enOrden = (i: number) => (ciegas ? [...vistas].sort((a, b) => peso(`${i}${huella}${a.id}`) - peso(`${i}${huella}${b.id}`)) : vistas);

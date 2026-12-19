@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
 import { categoria } from "../categorias";
-import FilasModelos, { hayModelos } from "../componentes/ActModelos";
+import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModelos";
 import CajaTexto from "../componentes/CajaTexto";
 import DescargarModelo from "../componentes/DescargarModelo";
 import { Avatar, Boton, ChipVariante, nombreModelo, Panel, Vacio } from "../componentes/comunes";
@@ -124,6 +124,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
           </p>
         )}
       </Panel>
+      <ModelosNuevos m={foto.modelos} className="mod-nuevos" />
       <div className="filtros">
         {filtro(null, `Todos (${lista.length})`, lista)}
         {foto.programas

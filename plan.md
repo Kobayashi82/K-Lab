@@ -382,6 +382,9 @@ programa: el Sandbox abre uno propio en un puerto libre, y el que usan los progr
   su archivo, y las que el usuario guarda no se borran aunque no las use ninguna.
 - El texto de la muestra que se clona lo puede escribir uno de los modelos de transcribir, el que se elija.
 
+**Visión: hecho.** Va dentro de Texto (usuario, 2026-12-19): al hacer la prueba se elige «Solo texto» o «Sobre imágenes», y cada pregunta lleva
+entre una y cuatro. Solo valen los modelos que ven: los de Llama-Swap con `--mmproj` y los GGUF con su `mmproj` al lado.
+
 **Imagen: hecho** (`sandbox/comfy.rs`). K-Lab lanza en ComfyUI los flujos de texto a imagen que ya hay, cambiando el prompt, la
 semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a la carpeta de salida. Los flujos los convierte la
 propia web de ComfyUI en una ventana oculta: el nodo `workflow-to-api-converter-endpoint` se equivoca con los subgrafos. En
@@ -412,7 +415,7 @@ principio, o de la del principio y la del final; la misma duración y el mismo t
 las medidas van en las casillas con título `Width`, `Height` y `Duration`. En MiniMax todo va dentro del nodo Extender, y se le
 cambia el número para no pisar el proyecto del usuario. «Regenerate 1080p» no entra: parte de un vídeo ya hecho.
 
-El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Quedan visión, y quitar fondo y ampliar, que no llevan instrucción.
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Todas hechas menos quitar fondo y ampliar, que no llevan instrucción. Lo siguiente: adoptar o borrar candidatos (9.6).
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

@@ -232,7 +232,8 @@ fn por_que(registro: &str) -> String {
 /// La VRAM que va a ocupar, a ojo: el archivo, el contexto y lo que necesita para calcular. El que no cabe entero se
 /// reparte con la CPU, y le vale con lo que haya.
 fn ocupara(m: &Modelo, p: &Prueba, presupuesto: u32) -> u32 {
-    let mib = m.bytes.unwrap_or(0) / 1_048_576;
+    // Con lo que ve las imágenes y lo que le ocupa mirarlas.
+    let mib = m.bytes.unwrap_or(0) / 1_048_576 + if p.tipo == Tipo::Texto && p.imagenes() > 0 { 1200 } else { 0 };
     let n = mib + mib / 10 + 600 + u64::from(p.ajustes.contexto) / 16;
     if n > u64::from(presupuesto) { 9000.min(presupuesto) } else { n as u32 }
 }
@@ -433,12 +434,13 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         let mut respuestas = Vec::new();
         let (mut frio_s, mut caliente_s) = (0.0, 0.0);
         for (n, t) in prueba.textos.iter().enumerate() {
-            let x = preguntar(&base, &nombre, prueba, &t.texto);
+            let imagenes = t.imagenes.iter().map(|i| Ok(std::fs::read(Carpetas::de(app).imagen(i)?)?)).collect::<Result<Vec<_>>>()?;
+            let x = preguntar(&base, &nombre, prueba, &t.texto, &imagenes);
             if n == 0 {
                 frio_s = inicio.elapsed().as_secs_f64();
                 // La misma, ya cargado.
                 if x.error.is_none() {
-                    caliente_s = preguntar(&base, &nombre, prueba, &t.texto).total_s;
+                    caliente_s = preguntar(&base, &nombre, prueba, &t.texto, &imagenes).total_s;
                 }
             }
             ensure!(sigue(), "parado");
@@ -518,6 +520,11 @@ fn llama(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde, puerto: u16)
     let mut c = Command::new(&exe);
     c.arg("-m").arg(&gguf);
     c.args(["--jinja", "--load-mode", "none", "--parallel", "1", "--no-ui", "-lv", "4", "--host", "127.0.0.1", "--port", &puerto.to_string(), "-c", &prueba.ajustes.contexto.to_string()]);
+    if prueba.tipo == Tipo::Texto && prueba.imagenes() > 0 {
+        let ve = klab_core::modelos::mmproj_de(&gguf).context("le falta su mmproj, con lo que ve las imágenes")?;
+        enfriar(&ve);
+        c.arg("--mmproj").arg(ve);
+    }
     if prueba.tipo == Tipo::Embeddings {
         // Un texto tiene que caber entero en una tanda: no se puede leer a trozos.
         let n = prueba.ajustes.contexto.to_string();
@@ -589,20 +596,29 @@ fn esperar_carga(motor: &Motor, base: &str, swap: Option<&str>, salud: &str, vig
 
 // ---------- Una pregunta ----------
 
-fn preguntar(base: &str, modelo: &str, p: &Prueba, texto: &str) -> Respuesta {
+fn preguntar(base: &str, modelo: &str, p: &Prueba, texto: &str, imagenes: &[Vec<u8>]) -> Respuesta {
     let mut r = Respuesta::default();
-    if let Err(e) = pedir(base, modelo, p, texto, &mut r) {
+    if let Err(e) = pedir(base, modelo, p, texto, imagenes, &mut r) {
         r.error = Some(format!("{e:#}"));
     }
     r
 }
 
-fn pedir(base: &str, modelo: &str, p: &Prueba, texto: &str, r: &mut Respuesta) -> Result<()> {
+fn pedir(base: &str, modelo: &str, p: &Prueba, texto: &str, imagenes: &[Vec<u8>], r: &mut Respuesta) -> Result<()> {
     let mut mensajes = Vec::new();
     if !p.sistema.trim().is_empty() {
         mensajes.push(json!({ "role": "system", "content": p.sistema }));
     }
-    mensajes.push(json!({ "role": "user", "content": p.prompt.replace(HUECO, texto) }));
+    let pregunta = p.prompt.replace(HUECO, texto);
+    mensajes.push(if imagenes.is_empty() {
+        json!({ "role": "user", "content": pregunta })
+    } else {
+        // Las imágenes delante, en su orden, y la pregunta al final.
+        let url = |b: &Vec<u8>| format!("data:image/png;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b));
+        let mut partes: Vec<Value> = imagenes.iter().map(|b| json!({ "type": "image_url", "image_url": { "url": url(b) } })).collect();
+        partes.push(json!({ "type": "text", "text": pregunta }));
+        json!({ "role": "user", "content": partes })
+    });
     let a = &p.ajustes;
     let cuerpo = json!({
         "model": modelo,

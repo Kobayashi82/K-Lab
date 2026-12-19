@@ -1,5 +1,7 @@
-import type { Foto } from "../api";
+import { AppWindow } from "lucide-react";
+import type { Ficha, Foto } from "../api";
 import { memoria } from "../formato";
+import { Avatar, Barra } from "./comunes";
 
 /** Los que se enseñan; los demás, en Rendimiento. */
 const CABEN = 3;
@@ -11,8 +13,9 @@ export default function UsaGrafica({ foto, onClick }: { foto: Foto; onClick: () 
   const nombreDe = (cliente: string) => foto.programas.find((p) => p.id === cliente)?.nombre ?? (cliente === "k-lab" ? "K-Lab" : cliente);
   const suyos = new Set(foto.programas.map((p) => p.nombre.toLowerCase()));
   const juego = gpu.bloqueo === "juego" ? (gpu.juego_exe ?? "").replace(/\.exe$/i, "") : "";
-  const usan = [
-    ...foto.programas.filter((p) => p.ahora.vram_mb >= 200).map((p) => ({ nombre: p.nombre, vram: p.ahora.vram_mb })),
+  const total = gpu.medidor?.gpu.total ?? 12282;
+  const usan: { nombre: string; vram: number; p?: Ficha }[] = [
+    ...foto.programas.filter((p) => p.ahora.vram_mb >= 200).map((p) => ({ nombre: p.nombre, vram: p.ahora.vram_mb, p })),
     // Un navegador o un editor también ocupan algo: solo los que se llevan un buen trozo.
     ...(gpu.medidor?.grupos ?? []).filter((x) => !x.windows && x.vram >= 500 && !suyos.has(x.nombre.toLowerCase())).map((x) => ({ nombre: x.nombre, vram: x.vram })),
   ].sort((a, b) => b.vram - a.vram);
@@ -29,13 +32,25 @@ export default function UsaGrafica({ foto, onClick }: { foto: Foto; onClick: () 
   return (
     <button type="button" className="medidor" onClick={onClick}>
       <div className="medidor-cabeza">
-        <strong>EN LA GRÁFICA</strong>
+        <strong>LA GRÁFICA AHORA</strong>
         {!usan.length && !turno.length && !gpu.bloqueo && <span className="usa-libre">libre</span>}
       </div>
       {usan.slice(0, CABEN).map((u) => (
-        <div key={u.nombre} className="medidor-fila">
-          <span className="usa-nombre">{u.nombre}</span>
-          <span>{memoria(u.vram)}</span>
+        <div key={u.nombre} className="usa-fila">
+          {u.p ? (
+            <Avatar p={u.p} />
+          ) : (
+            <span className="avatar usa-ajeno">
+              <AppWindow size={14} />
+            </span>
+          )}
+          <div className="medidor-linea">
+            <div className="medidor-fila">
+              <span className="usa-nombre">{u.nombre}</span>
+              <span>{memoria(u.vram)}</span>
+            </div>
+            <Barra valor={u.vram} total={total} alto={4} color="var(--acento)" />
+          </div>
         </div>
       ))}
       {usan.length > CABEN && <div className="medidor-fila tenue">y {usan.length - CABEN} más</div>}

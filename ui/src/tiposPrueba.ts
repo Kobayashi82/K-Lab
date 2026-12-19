@@ -3,7 +3,7 @@ import type { TipoPrueba } from "./api";
 
 /** Las categorías del Sandbox: cómo se llaman y qué es cada cosa en ellas. */
 export const TIPOS: Record<TipoPrueba, { nombre: string; icono: LucideIcon; texto: string; uno: string; varios: string }> = {
-  texto: { nombre: "Texto", icono: MessageSquareText, texto: "Modelos de lenguaje y traductores.", uno: "texto", varios: "textos" },
+  texto: { nombre: "Texto", icono: MessageSquareText, texto: "Modelos de lenguaje y traductores, también preguntándoles sobre una imagen.", uno: "texto", varios: "textos" },
   imagen: { nombre: "Imagen", icono: Image, texto: "Los flujos de ComfyUI que hacen una imagen con un prompt, o que cambian o juntan las tuyas siguiendo una instrucción. Todos con la misma semilla.", uno: "prompt", varios: "prompts" },
   edicion: { nombre: "Edición", icono: ImagePlus, texto: "Los flujos de ComfyUI que cambian una imagen tuya siguiendo una instrucción. Los resultados se ven al lado de la original.", uno: "caso", varios: "casos" },
   video: { nombre: "Vídeo", icono: Video, texto: "Los flujos de ComfyUI que hacen un vídeo con un prompt, solo o a partir de una imagen. Todos con el mismo tamaño y la misma duración.", uno: "vídeo", varios: "vídeos" },

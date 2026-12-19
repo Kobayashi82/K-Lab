@@ -122,6 +122,11 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
 .medidor-cabeza span { font-variant-numeric: tabular-nums; color: var(--texto); font-weight: 600; }
 .medidor-linea { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .medidor-fila { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.usa-fila { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 9px; }
+.usa-fila .avatar { width: 24px; height: 24px; border-radius: 6px; }
+.usa-fila .avatar svg { width: 14px; height: 14px; }
+.usa-fila .medidor-linea { margin: 0; }
+.usa-ajeno { color: var(--tenue); background: var(--superficie-3); }
 .usa-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .medidor-fila > span:last-child:not(.usa-nombre) { flex: none; }
 .medidor-cabeza .usa-libre { color: var(--verde); font-weight: 500; }

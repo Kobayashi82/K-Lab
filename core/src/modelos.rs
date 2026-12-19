@@ -126,6 +126,37 @@ pub fn de_llama_swap(config: &str) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// Los de Llama-Swap que ven imágenes: los que cargan su `--mmproj`.
+pub fn de_llama_swap_que_ven(config: &str) -> Vec<String> {
+    let Ok(v) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(config) else { return vec![] };
+    let Some(m) = v.get("models").and_then(|m| m.as_mapping()) else { return vec![] };
+    m.iter().filter(|(_, x)| x.get("cmd").and_then(|c| c.as_str()).is_some_and(|c| c.contains("--mmproj"))).filter_map(|(k, _)| k.as_str().map(str::to_string)).collect()
+}
+
+/// Con qué ve imágenes un GGUF: el `mmproj` de su carpeta que más se parece en el nombre.
+pub fn mmproj_de(gguf: &Path) -> Option<PathBuf> {
+    let limpio = |p: &Path| p.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+    // Por palabras: por letras, un guion de más haría ganar a otro.
+    let partes = |s: &str| s.split(['-', '.', '_', ' ']).filter(|x| !x.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let suyo = partes(&limpio(gguf));
+    let mut v: Vec<(usize, usize, PathBuf)> = std::fs::read_dir(gguf.parent()?)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gguf")))
+        .filter_map(|p| {
+            let n = limpio(&p);
+            // Lo que dice de qué modelo es va antes o, si empieza por él, después.
+            let de = partes(n.strip_prefix("mmproj").unwrap_or(n.split_once("mmproj")?.0));
+            let comun = suyo.iter().zip(&de).take_while(|(a, b)| a == b).count();
+            Some((comun, de.len() - comun, p))
+        })
+        .collect();
+    // El que más coincide y, a igualdad, al que menos le sobra: el de la versión normal, y no el de una variante.
+    v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    v.into_iter().next().map(|x| x.2)
+}
+
 pub fn todos(programas: &[Programa], r: &Raiz) -> Vec<Modelo> {
     let raiz = r.raiz.join("Modelos");
     let mut v = Vec::new();
@@ -188,6 +219,20 @@ mod tests {
         let c = "models:\n  a:\n    cmd: x\n    filters: &t\n      setParamsByID:\n        \"${MODEL_ID}:nothink\": { x: 1 }\n  b:\n    filters: *t\n  c:\n    cmd: y\n";
         assert_eq!(de_llama_swap(c), [("a".into(), true), ("b".into(), true), ("c".into(), false)]);
         assert!(de_llama_swap("nada").is_empty());
+        assert_eq!(de_llama_swap_que_ven("models:\n  a:\n    cmd: >\n      x\n      --mmproj y\n  b:\n    cmd: x\n"), ["a"]);
+    }
+
+    #[test]
+    fn el_mmproj_de_cada_uno() {
+        let t = tempfile::tempdir().unwrap();
+        let g = t.path().join("Qwen3.5-4B-Q4_K_M.gguf");
+        assert_eq!(mmproj_de(&g), None);
+        for n in ["Qwen3.5-4B-Q4_K_M", "Qwen3.5-4B-heretic.mmproj-f16", "Qwen3.5-4B-mmproj-F16"] {
+            std::fs::write(t.path().join(format!("{n}.gguf")), "").unwrap();
+        }
+        let nombre = |g: &str| mmproj_de(&t.path().join(g)).unwrap().file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(nombre("Qwen3.5-4B-Q4_K_M.gguf"), "Qwen3.5-4B-mmproj-F16.gguf");
+        assert_eq!(nombre("Qwen3.5-4B-heretic-Q4_K_M.gguf"), "Qwen3.5-4B-heretic.mmproj-f16.gguf");
     }
 
     #[test]

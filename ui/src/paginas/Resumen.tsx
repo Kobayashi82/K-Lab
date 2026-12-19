@@ -1,7 +1,7 @@
 import { Activity, AlertTriangle, ArrowRight, CircleCheck, Gauge, PauseCircle, Power, RefreshCw } from "lucide-react";
 import Actividad from "../componentes/Actividad";
 import { Avatar, Barra, Boton, Panel, Vacio } from "../componentes/comunes";
-import FilasModelos, { hayModelos } from "../componentes/ActModelos";
+import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModelos";
 import { conFallos, conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
@@ -104,6 +104,8 @@ export default function Resumen() {
         </Panel>
 
         <Panel titulo="Actividad de la gráfica">{foto.gpu?.historial.length ? <Actividad historial={foto.gpu.historial} max={7} /> : <Vacio icono={Activity} titulo="Sin actividad" />}</Panel>
+
+        <ModelosNuevos m={foto.modelos} />
 
         {(avisosProg.length > 0 || foto.errores.length > 0) && (
           <Panel titulo="Avisos" className="ancho">

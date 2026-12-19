@@ -30,6 +30,8 @@ use crate::{App, act_modelos::escribir, novedades::ahora};
 const HUECO: &str = "{texto}";
 /// Las que admite el flujo que más (el de Flux 2 de varias).
 const MAX_IMAGENES: usize = 10;
+/// Sobre las que se puede preguntar a la vez: cada una ocupa más de mil tokens.
+const MAX_PARA_VER: usize = 4;
 /// Lo que puede ocupar una imagen de partida. La interfaz las deja en un megapíxel, que en PNG no pasa de 4 MB.
 const MAX_BYTES_IMAGEN: usize = 12 << 20;
 /// Un audio de 5 minutos, como los deja la interfaz.
@@ -46,7 +48,7 @@ pub struct Texto {
     /// Una respuesta buena, para tenerla al lado al comparar. No se le enseña al modelo.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     referencia: String,
-    /// Las imágenes de las que parte, en las de edición: sus archivos en `Pruebas\Imagenes`. El nombre es su huella.
+    /// Las imágenes de las que parte, en las de edición, o sobre las que se pregunta, en las de texto: sus archivos en `Pruebas\Imagenes`. El nombre es su huella.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     imagenes: Vec<String>,
     /// Lo que hay que oír, en las de oír: su archivo en `Pruebas\Audios`. El texto es lo que dice, para puntuar: si se
@@ -152,7 +154,8 @@ impl Prueba {
         let t: Vec<&str> = self.textos.iter().map(|t| t.texto.as_str()).collect();
         // Las de texto, igual que antes de que hubiera tipos: sus resultados siguen valiendo.
         let v = match self.tipo {
-            Tipo::Texto => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)),
+            Tipo::Texto if self.imagenes() == 0 => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)),
+            Tipo::Texto => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Imagen => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, t)),
             Tipo::Video => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, self.segundos, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Embeddings => serde_json::to_vec(&(&self.prompt, self.ajustes.contexto, t, &self.documentos)),
@@ -180,7 +183,10 @@ impl Prueba {
         ensure!(!self.textos.is_empty(), "hace falta algún texto");
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
         ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
-        ensure!(matches!(self.tipo, Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "solo las de edición y las de vídeo parten de una imagen");
+        ensure!(matches!(self.tipo, Tipo::Texto | Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "esas pruebas no llevan imágenes");
+        if self.tipo == Tipo::Texto && self.imagenes() > 0 {
+            ensure!(self.imagenes() <= MAX_PARA_VER && self.textos.iter().all(|t| !t.imagenes.is_empty()), "si se pregunta sobre imágenes, cada pregunta lleva entre 1 y {MAX_PARA_VER}");
+        }
         let de_voz = matches!(self.tipo, Tipo::Hablar | Tipo::Oir | Tipo::Musica);
         ensure!(self.tipo == Tipo::Musica || self.textos.iter().all(|t| t.letra.is_empty()), "solo las de música llevan letra");
         ensure!(de_voz || self.idioma.is_none(), "solo las de voz llevan idioma");
@@ -556,9 +562,12 @@ fn jsons(dir: &Path) -> Vec<PathBuf> {
 
 // ---------- Los modelos que se pueden probar ----------
 
+fn config_de_llama_swap(app: &App) -> String {
+    crate::llm::motor(app).and_then(|(p, _)| std::fs::read_to_string(p.carpeta(&app.raiz).join(app.raiz.expandir(p.modelos_en.first()?))).ok()).unwrap_or_default()
+}
+
 fn de_llama_swap(app: &App) -> Vec<(String, bool)> {
-    let config = crate::llm::motor(app).and_then(|(p, _)| std::fs::read_to_string(p.carpeta(&app.raiz).join(app.raiz.expandir(p.modelos_en.first()?))).ok());
-    klab_core::modelos::de_llama_swap(&config.unwrap_or_default())
+    klab_core::modelos::de_llama_swap(&config_de_llama_swap(app))
 }
 
 /// Si un modelo de Llama-Swap tiene su variante sin pensar.
@@ -574,6 +583,8 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar:
     if matches!(tipo, Tipo::Hablar | Tipo::Oir | Tipo::Musica) {
         return voz::modelos(app, tipo, idioma, clonar);
     }
+    const NO_VE: &str = "no ve imágenes";
+    let ver = tipo == Tipo::Texto && imagenes > 0;
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
     let motores: Vec<&str> = manifiestos.iter().filter(|p| p.categoria == "Motores").map(|p| p.id.as_str()).collect();
     let mut v: Vec<Modelo> = app
@@ -585,6 +596,7 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar:
         .filter_map(|m| {
             let r = Path::new(&m.ruta).strip_prefix(&raiz).ok()?.display().to_string();
             let motivo = match (tipo, embeddings::clase(Path::new(&m.ruta))) {
+                (Tipo::Texto, embeddings::Clase::Otra) if ver && klab_core::modelos::mmproj_de(Path::new(&m.ruta)).is_none() => Some(NO_VE.into()),
                 (Tipo::Embeddings, embeddings::Clase::Embeddings) | (Tipo::Texto, embeddings::Clase::Otra) => None,
                 (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
                 _ => return None,
@@ -595,7 +607,8 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar:
     if tipo == Tipo::Embeddings {
         return v;
     }
-    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false }));
+    let ven = if ver { klab_core::modelos::de_llama_swap_que_ven(&config_de_llama_swap(app)) } else { Vec::new() };
+    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), variante: None, bytes: None, motivo: (ver && !ven.contains(&m)).then(|| NO_VE.into()), nombre: m, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false }));
     v
 }
 
@@ -657,7 +670,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             Ok(Value::Null)
         }
         "sandbox_marcha" => Ok(json!(s.ver())),
-        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(1) as usize, a["idioma"].as_str(), a["clonar"] == true))),
+        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(0) as usize, a["idioma"].as_str(), a["clonar"] == true))),
         // Una imagen de partida, en base64. Devuelve el nombre con el que la nombra la prueba.
         "sandbox_imagen" => {
             c.estrenar()?;
@@ -858,6 +871,12 @@ mod tests {
         assert_ne!(p(caso(&["a.png", "b.png"])).huella(), p(caso(&["b.png", "a.png"])).huella());
         let mut texto = caso(&["a.png"]);
         texto["tipo"] = "texto".into();
+        // Sobre imágenes, también las de texto, y entonces todas sus preguntas.
+        p(texto.clone()).comprobar().unwrap();
+        assert_ne!(p(texto.clone()).huella(), p(json!({ "nombre": "a", "prompt": "{texto}", "textos": [{ "texto": "uno" }] })).huella());
+        texto["textos"].as_array_mut().unwrap().push(json!({ "texto": "dos" }));
+        assert!(p(texto.clone()).comprobar().is_err());
+        texto["tipo"] = "embeddings".into();
         assert!(p(texto).comprobar().is_err());
     }
 

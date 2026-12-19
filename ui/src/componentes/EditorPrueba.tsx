@@ -8,7 +8,7 @@ import CajaTexto from "./CajaTexto";
 import CampoNumero from "./CampoNumero";
 import { Boton, Interruptor } from "./comunes";
 
-const VACIA: Prueba = { id: "", nombre: "", prompt: "{texto}", sistema: "", ajustes: { temperatura: 0, semilla: 1, max_tokens: 1024, contexto: 8192, pensar: false }, textos: [{ texto: "" }] };
+const VACIA: Prueba = { id: "", nombre: "", descripcion: "", prompt: "{texto}", sistema: "", ajustes: { temperatura: 0, semilla: 1, max_tokens: 1024, contexto: 8192, pensar: false }, textos: [{ texto: "" }] };
 
 /** Crear o cambiar una prueba: su prompt, sus textos y cómo se pregunta. */
 export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuardada }: { prueba?: Prueba; conResultados?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
@@ -54,6 +54,10 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
           <label className="campo">
             <span>Nombre</span>
             <CajaTexto valor={p.nombre} onValor={(nombre) => poner({ nombre })} autoFocus={!prueba} maxLength={80} />
+          </label>
+          <label className="campo">
+            <span>Descripción</span>
+            <CajaTexto valor={p.descripcion} onValor={(descripcion) => poner({ descripcion })} placeholder="Para qué es (opcional)" maxLength={300} />
           </label>
           <label className="campo">
             <span>Prompt</span>
@@ -127,7 +131,7 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
             </div>
           </details>
         </div>
-        {conResultados && <p className="tenue act-nota">Si cambias el prompt, los textos o los ajustes, los resultados de antes se guardan aparte. El nombre y las referencias se pueden cambiar sin más.</p>}
+        {conResultados && <p className="tenue act-nota">Si cambias el prompt, los textos o los ajustes, los resultados de antes se guardan aparte. El nombre, la descripción y las referencias se pueden cambiar sin más.</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

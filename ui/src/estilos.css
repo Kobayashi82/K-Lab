@@ -920,8 +920,12 @@ svg.lucide-cpu { color: #a3e635; }
 .sb-referencia small { display: block; color: var(--tenue); }
 .sb-respuestas { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 10px; }
 .sb-respuestas article { min-width: 0; padding: 8px 12px 10px; background: var(--superficie-2); border: 1px solid var(--borde); border-radius: var(--radio-peq); }
-.sb-respuestas article.gana { border-color: var(--acento); background: var(--acento-suave); }
+.sb-respuestas article.buena { border-color: var(--acento); background: var(--acento-suave); }
 .sb-quien { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; color: var(--texto-2); }
+.sb-igual { display: inline-flex; align-items: center; gap: 6px; }
+.sb-igual.activo { background: var(--acento-fuerte); border-color: var(--acento-fuerte); color: #fff; }
+.sb-opciones { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; }
+.sb-opciones small { display: block; color: var(--tenue); }
 .sb-quien strong { font-weight: 500; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
 .sb-salida { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 4px; max-height: 420px; overflow: auto; }
 .sb-respuestas b { font-weight: 500; }

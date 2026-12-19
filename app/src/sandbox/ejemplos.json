@@ -1,6 +1,7 @@
 [
   {
     "nombre": "Traducir al español",
+    "descripcion": "Frases coloquiales, técnicas y con doble sentido, del inglés, el francés y el japonés.",
     "prompt": "Translate the following text into Spanish. Note that you should only output the translated result without any additional explanation:\n\n{texto}",
     "textos": [
       { "texto": "I'm running late, don't wait up for me. There's leftover pizza in the fridge.", "referencia": "Voy con retraso, no me esperes despierto. Queda pizza en la nevera." },
@@ -22,6 +23,7 @@
   },
   {
     "nombre": "General en español",
+    "descripcion": "Un poco de todo: resumir, razonar, seguir instrucciones, corregir, programar y escribir.",
     "prompt": "{texto}",
     "textos": [
       { "texto": "Resume en una sola frase: «El ayuntamiento cerrará el puente viejo desde el lunes durante tres semanas para reparar los pilares, dañados por la riada de octubre. Los autobuses 4 y 7 cambiarán de recorrido y los peatones podrán cruzar por la pasarela provisional.»" },

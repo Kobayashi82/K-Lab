@@ -241,12 +241,13 @@ export const cuentaPoner = (id: string, clave: string) => orden("cuenta_poner", 
 export const cuentaQuitar = (id: string) => orden("cuenta_quitar", { id });
 /** Una prueba del Sandbox: los mismos textos para todos los modelos. */
 export interface TextoPrueba { texto: string; referencia?: string }
-export interface Prueba { id: string; nombre: string; prompt: string; sistema: string; ajustes: { temperatura: number; semilla: number; max_tokens: number; contexto: number; pensar: boolean }; textos: TextoPrueba[] }
-export interface ResumenPrueba { id: string; nombre: string; prompt: string; textos: number; modelos: string[] }
+export interface Prueba { id: string; nombre: string; descripcion: string; prompt: string; sistema: string; ajustes: { temperatura: number; semilla: number; max_tokens: number; contexto: number; pensar: boolean }; textos: TextoPrueba[] }
+export interface ResumenPrueba { id: string; nombre: string; descripcion: string; prompt: string; primero: string | null; textos: number; modelos: string[] }
 export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null }
 export interface Pasada { id: string; cuando: number; huella: string; prueba: Prueba; modelo: ModeloSandbox; donde: "grafica" | "cpu"; carga_s: number; frio_s: number; caliente_s: number; tps: number; vram_mb: number; ram_mb: number; en_grafica: number | null; acompanado: boolean; respuestas: { texto: string; primera_s: number; total_s: number; tokens: number; tps: number; cortada: boolean; error?: string }[] }
-export interface VotoSandbox { huella: string; texto: number; entre: string[]; gana: string | null }
-export interface PruebaSandbox { prueba: Prueba; huella: string; pasadas: Pasada[]; votos: VotoSandbox[] }
+/** Lo que el usuario dice de una respuesta. */
+export interface MarcaSandbox { pasada: string; texto: number; bien: boolean }
+export interface PruebaSandbox { prueba: Prueba; huella: string; pasadas: Pasada[]; marcas: MarcaSandbox[] }
 export interface MarchaSandbox { prueba: string; nombre: string; textos: number; inicio: number; fin: number | null; pasos: { modelo: ModeloSandbox; donde: "grafica" | "cpu"; estado: "espera" | "turno" | "carga" | "responde" | "bien" | "mal" | "parado"; hechos: number; mensaje: string }[] }
 export const sandbox = () => orden<{ pruebas: ResumenPrueba[]; marcha: MarchaSandbox | null }>("sandbox");
 export const sandboxMarcha = () => orden<MarchaSandbox | null>("sandbox_marcha");
@@ -256,7 +257,7 @@ export const sandboxPrueba = (id: string) => orden<PruebaSandbox>("sandbox_prueb
 export const sandboxGuardar = (prueba: Prueba) => orden<string>("sandbox_guardar", { prueba });
 export const sandboxBorrar = (id: string) => orden("sandbox_borrar", { id });
 export const sandboxQuitar = (id: string, pasada: string) => orden("sandbox_quitar", { id, pasada });
-export const sandboxVotar = (id: string, voto: VotoSandbox, borrar = false) => orden<VotoSandbox[]>("sandbox_votar", { id, voto, borrar });
+export const sandboxMarcar = (id: string, marcas: MarcaSandbox[]) => orden<MarcaSandbox[]>("sandbox_marcar", { id, marcas });
 export const sandboxPasar = (id: string, modelos: { clave: string; donde: "grafica" | "cpu" }[]) => orden("sandbox_pasar", { id, modelos });
 export const sandboxParar = () => orden("sandbox_parar");
 export const abrirModelo = (ruta: string) => orden("abrir_modelo", { ruta });

@@ -56,6 +56,9 @@ pub struct Prueba {
     #[serde(default)]
     id: String,
     nombre: String,
+    /// Para qué es, en la lista de pruebas.
+    #[serde(default)]
+    descripcion: String,
     prompt: String,
     #[serde(default)]
     sistema: String,
@@ -65,7 +68,7 @@ pub struct Prueba {
 }
 
 impl Prueba {
-    /// Lo que hace que dos resultados se puedan comparar. El nombre y las referencias no cuentan.
+    /// Lo que hace que dos resultados se puedan comparar. El nombre, la descripción y las referencias no cuentan.
     fn huella(&self) -> String {
         let t: Vec<&str> = self.textos.iter().map(|t| t.texto.as_str()).collect();
         let v = serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)).unwrap_or_default();
@@ -74,6 +77,7 @@ impl Prueba {
 
     fn comprobar(&self) -> Result<()> {
         ensure!(!self.nombre.trim().is_empty() && self.nombre.chars().count() <= 80, "la prueba necesita un nombre (80 letras como mucho)");
+        ensure!(self.descripcion.chars().count() <= 300, "la descripción puede tener 300 letras como mucho");
         ensure!(self.prompt.contains(HUECO), "el prompt tiene que llevar {HUECO}, donde va cada texto");
         ensure!(!self.textos.is_empty(), "hace falta algún texto");
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
@@ -147,14 +151,37 @@ pub struct Pasada {
     respuestas: Vec<Respuesta>,
 }
 
-/// Cuál se prefiere en un texto, entre los que se comparaban. Sin `gana`, ninguno más que otro.
-#[derive(Clone, Serialize, Deserialize)]
+/// Si la respuesta de un modelo a un texto es buena, dicho por el usuario. Lo que no dice se marca solo en la interfaz: las que
+/// son iguales que la referencia o iguales entre ellas.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Marca {
+    pasada: String,
+    texto: usize,
+    bien: bool,
+}
+
+/// Los votos de antes: uno entre los que se comparaban o, sin `gana`, todos igual de bien.
+#[derive(Deserialize)]
 struct Voto {
-    huella: String,
     texto: usize,
     entre: Vec<String>,
     gana: Option<String>,
 }
+
+fn de_votos(l: Vec<Voto>) -> Vec<Marca> {
+    let mut m: Vec<Marca> = Vec::new();
+    for v in l {
+        for pasada in v.gana.map_or(v.entre, |g| vec![g]) {
+            if !m.iter().any(|x| x.pasada == pasada && x.texto == v.texto) {
+                m.push(Marca { pasada, texto: v.texto, bien: true });
+            }
+        }
+    }
+    m
+}
+
+/// Lo que hay en la carpeta de resultados que no es un resultado.
+const APARTE: [&str; 2] = ["votos", "marcas"];
 
 #[derive(Default)]
 pub struct Sandbox {
@@ -230,20 +257,47 @@ impl Carpetas {
 
     fn pasadas(&self, id: &str) -> Vec<Pasada> {
         let mut v: Vec<Pasada> =
-            jsons(&self.resultados.join(id)).into_iter().filter(|f| !f.ends_with("votos.json")).filter_map(|f| serde_json::from_slice(&std::fs::read(f).ok()?).ok()).collect();
+            jsons(&self.resultados.join(id)).into_iter().filter(|f| !APARTE.iter().any(|a| f.ends_with(format!("{a}.json")))).filter_map(|f| serde_json::from_slice(&std::fs::read(f).ok()?).ok()).collect();
         v.sort_by(|a, b| b.cuando.total_cmp(&a.cuando));
         v
     }
 
-    fn votos(&self, id: &str) -> Vec<Voto> {
-        std::fs::read(self.resultados.join(id).join("votos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    fn marcas(&self, id: &str) -> Vec<Marca> {
+        let d = self.resultados.join(id);
+        match std::fs::read(d.join("marcas.json")) {
+            Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
+            Err(_) => std::fs::read(d.join("votos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(de_votos).unwrap_or_default(),
+        }
+    }
+
+    fn guardar_marcas(&self, id: &str, l: &[Marca]) -> Result<()> {
+        let d = self.resultados.join(id);
+        std::fs::create_dir_all(&d)?;
+        escribir(&d.join("marcas.json"), &l)
     }
 
     fn guardar_pasada(&self, p: &Pasada) -> Result<()> {
         let d = self.resultados.join(&p.prueba.id);
         std::fs::create_dir_all(&d)?;
-        escribir(&d.join(format!("{}.json", p.id)), p)
+        // Si ya la había pasado y responde lo mismo, lo que se dijo de esa respuesta sigue valiendo.
+        let antes = self.pasadas(&p.prueba.id).into_iter().find(|x| x.huella == p.huella && x.modelo.clave == p.modelo.clave && x.donde == p.donde);
+        escribir(&d.join(format!("{}.json", p.id)), p)?;
+        if let Some(a) = antes {
+            let mut l = self.marcas(&p.prueba.id);
+            let nuevas = heredadas(&l, &a, p);
+            if !nuevas.is_empty() {
+                l.extend(nuevas);
+                self.guardar_marcas(&p.prueba.id, &l)?;
+            }
+        }
+        Ok(())
     }
+}
+
+/// Las marcas de una pasada que valen para otra del mismo modelo: las de las respuestas que no han cambiado.
+fn heredadas(l: &[Marca], antes: &Pasada, ahora: &Pasada) -> Vec<Marca> {
+    let igual = |i: usize| matches!((antes.respuestas.get(i), ahora.respuestas.get(i)), (Some(a), Some(b)) if a.error.is_none() && b.error.is_none() && a.texto == b.texto);
+    l.iter().filter(|m| m.pasada == antes.id && igual(m.texto)).map(|m| Marca { pasada: ahora.id.clone(), ..m.clone() }).collect()
 }
 
 fn jsons(dir: &Path) -> Vec<PathBuf> {
@@ -309,7 +363,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                     let mut m: Vec<String> = c.pasadas(&p.id).into_iter().filter(|x| x.huella == h).map(|x| x.modelo.nombre).collect();
                     m.sort();
                     m.dedup();
-                    json!({ "id": p.id, "nombre": p.nombre, "prompt": p.prompt, "textos": p.textos.len(), "modelos": m })
+                    json!({ "id": p.id, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "modelos": m })
                 })
                 .collect();
             Ok(json!({ "pruebas": lista, "marcha": s.ver() }))
@@ -318,11 +372,11 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
         "sandbox_modelos" => Ok(json!(modelos(&app))),
         "sandbox_prueba" => {
             let p = c.leer(texto(a, "id")?)?;
-            Ok(json!({ "huella": p.huella(), "pasadas": c.pasadas(&p.id), "votos": c.votos(&p.id), "prueba": p }))
+            Ok(json!({ "huella": p.huella(), "pasadas": c.pasadas(&p.id), "marcas": c.marcas(&p.id), "prueba": p }))
         }
         "sandbox_guardar" => {
             let mut p: Prueba = args(a, "prueba")?;
-            p.nombre = p.nombre.trim().into();
+            (p.nombre, p.descripcion) = (p.nombre.trim().into(), p.descripcion.trim().into());
             p.comprobar()?;
             std::fs::create_dir_all(&c.pruebas)?;
             if p.id.is_empty() {
@@ -348,23 +402,26 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
         }
         "sandbox_quitar" => {
             let (p, x) = (c.leer(texto(a, "id")?)?, texto(a, "pasada")?);
-            ensure!(valido(x) && x != "votos", "no existe ese resultado");
+            ensure!(valido(x) && !APARTE.contains(&x), "no existe ese resultado");
             std::fs::remove_file(c.resultados.join(&p.id).join(format!("{x}.json"))).context("no existe ese resultado")?;
+            let mut l = c.marcas(&p.id);
+            let n = l.len();
+            l.retain(|m| m.pasada != x);
+            if l.len() != n {
+                c.guardar_marcas(&p.id, &l)?;
+            }
             Ok(Value::Null)
         }
-        "sandbox_votar" => {
+        // Cuáles son buenas en un texto, y cuáles no.
+        "sandbox_marcar" => {
             let p = c.leer(texto(a, "id")?)?;
-            let (mut v, borrar): (Voto, bool) = (args(a, "voto")?, a.get("borrar").and_then(Value::as_bool).unwrap_or(false));
-            v.entre.sort();
-            ensure!((2..=50).contains(&v.entre.len()) && v.gana.as_ref().is_none_or(|g| v.entre.contains(g)), "el voto no vale");
-            let mut l = c.votos(&p.id);
-            l.retain(|x| !(x.huella == v.huella && x.texto == v.texto && x.entre == v.entre));
-            if !borrar {
-                l.push(v);
-            }
-            let d = c.resultados.join(&p.id);
-            std::fs::create_dir_all(&d)?;
-            escribir(&d.join("votos.json"), &l)?;
+            let nuevas: Vec<Marca> = args(a, "marcas")?;
+            let hay = c.pasadas(&p.id);
+            ensure!(nuevas.iter().all(|m| hay.iter().any(|x| x.id == m.pasada && m.texto < x.respuestas.len())), "no existe esa respuesta");
+            let mut l = c.marcas(&p.id);
+            l.retain(|x| !nuevas.iter().any(|n| n.pasada == x.pasada && n.texto == x.texto));
+            l.extend(nuevas);
+            c.guardar_marcas(&p.id, &l)?;
             Ok(json!(l))
         }
         "sandbox_pasar" => {
@@ -421,6 +478,18 @@ mod tests {
         q = p.clone();
         q.textos[0].texto = "dos".into();
         assert_ne!(p.huella(), q.huella());
+    }
+
+    #[test]
+    fn los_votos_de_antes_valen() {
+        let v: Vec<Voto> = serde_json::from_value(json!([
+            { "huella": "h", "texto": 3, "entre": ["a", "b"], "gana": "a" },
+            { "huella": "h", "texto": 4, "entre": ["a", "b"], "gana": null },
+            { "huella": "h", "texto": 4, "entre": ["b", "c"], "gana": "b" },
+        ]))
+        .unwrap();
+        let m: Vec<_> = de_votos(v).into_iter().map(|m| (m.pasada, m.texto, m.bien)).collect();
+        assert_eq!(m, [("a".into(), 3, true), ("a".into(), 4, true), ("b".into(), 4, true)]);
     }
 
     #[test]

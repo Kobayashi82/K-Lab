@@ -8,12 +8,13 @@ import ElegirModelos from "../componentes/ElegirModelos";
 import { useKLab } from "../estado";
 import { hora, memoria, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
+import { iguales } from "../iguales";
 
 const n1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const segundos = (s: number) => (s ? `${n1.format(s)} s` : "—");
 const dondeVa = (p: { modelo: { clave: string }; donde: string }) => (p.donde === "cpu" && !p.modelo.clave.startsWith("swap:") ? "CPU" : "gráfica");
 /** Un mismo modelo en la gráfica y en la CPU son dos que comparar. */
-const claveDe = (p: Pasada) => `${p.modelo.clave}|${dondeVa(p)}`;
+export const claveDe = (p: Pasada) => `${p.modelo.clave}|${dondeVa(p)}`;
 const PASOS = { espera: "en cola", turno: "esperando la gráfica", carga: "cargando", responde: "respondiendo", bien: "hecho", mal: "no ha podido", parado: "parado" };
 
 /** Un orden que parece al azar pero siempre es el mismo para el mismo texto: a ciegas, las columnas no bailan. */
@@ -48,6 +49,9 @@ function EnMarcha({ m }: { m: MarchaSandbox }) {
   );
 }
 
+/** Lo que se lee de una prueba en la lista: su descripción o, sin ella, lo que pregunta. */
+const queEs = (p: ResumenPrueba) => p.descripcion || p.prompt.replace("{texto}", "").trim() || p.primero || "";
+
 function Lista({ pruebas, marcha, nueva }: { pruebas: ResumenPrueba[]; marcha: MarchaSandbox | null; nueva: () => void }) {
   return (
     <div className="pagina">
@@ -63,7 +67,7 @@ function Lista({ pruebas, marcha, nueva }: { pruebas: ResumenPrueba[]; marcha: M
           {pruebas.map((p) => (
             <button key={p.id} type="button" className="sb-tarjeta" onClick={() => ir({ pagina: "sandbox", id: p.id })}>
               <strong>{p.nombre}</strong>
-              <span className="sb-prompt">{p.prompt}</span>
+              <span className="sb-prompt">{queEs(p)}</span>
               <small>
                 {plural(p.textos, "texto", "textos")} · {p.modelos.length ? plural(p.modelos.length, "modelo probado", "modelos probados") : "sin probar"}
               </small>
@@ -77,27 +81,43 @@ function Lista({ pruebas, marcha, nueva }: { pruebas: ResumenPrueba[]; marcha: M
   );
 }
 
-function Comparacion({ datos, pasadas, cambiar }: { datos: PruebaSandbox; pasadas: Pasada[]; cambiar: () => void }) {
+interface PropsComparacion {
+  datos: PruebaSandbox;
+  pasadas: Pasada[];
+  ocultos: string[];
+  setOcultos: (f: (l: string[]) => string[]) => void;
+  ciegas: boolean;
+  setCiegas: (si: boolean) => void;
+  cambiar: () => void;
+}
+
+function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, cambiar }: PropsComparacion) {
   const { hacer } = useKLab();
-  const [ocultos, setOcultos] = useState<string[]>([]);
-  const [ciegas, setCiegas] = useState(false);
   const [quitar, setQuitar] = useState<Pasada | null>(null);
-  const [votos, setVotos] = useState(datos.votos);
-  useEffect(() => setVotos(datos.votos), [datos.votos]);
+  const [marcas, setMarcas] = useState(datos.marcas);
+  useEffect(() => setMarcas(datos.marcas), [datos.marcas]);
 
   const prueba = pasadas[0].prueba;
   const huella = pasadas[0].huella;
   const vistas = useMemo(() => pasadas.filter((p) => !ocultos.includes(claveDe(p))), [pasadas, ocultos]);
-  const entre = useMemo(() => vistas.map((p) => p.id).sort(), [vistas]);
-  const misma = (v: api.VotoSandbox) => v.huella === huella && v.entre.join() === entre.join();
-  const suyos = votos.filter(misma);
   const referencias = datos.huella === huella ? datos.prueba.textos : prueba.textos;
 
-  const votar = (texto: number, gana: string | null) =>
-    hacer("No se pudo guardar el voto", async () => {
-      const ya = suyos.find((v) => v.texto === texto);
-      setVotos(await api.sandboxVotar(prueba.id, { huella, texto, entre, gana }, !!ya && ya.gana === gana));
-    });
+  // Por qué una respuesta cuenta como buena: lo ha dicho el usuario, o se marca sola.
+  const solas = useMemo(
+    () =>
+      prueba.textos.map((_, i) => {
+        const buenas = vistas.filter((p) => p.respuestas[i] && !p.respuestas[i].error);
+        const todas = vistas.length > 1 && buenas.length === vistas.length && buenas.every((p) => iguales(p.respuestas[i].texto, buenas[0].respuestas[i].texto));
+        const ref = referencias[i]?.referencia;
+        return new Map(buenas.flatMap((p): [string, string][] => (ref && iguales(p.respuestas[i].texto, ref) ? [[p.id, "igual que la referencia"]] : todas ? [[p.id, "todas dicen lo mismo"]] : [])));
+      }),
+    [prueba, vistas, referencias],
+  );
+  const dicho = useMemo(() => new Map(marcas.map((m) => [`${m.pasada}|${m.texto}`, m.bien])), [marcas]);
+  const esBuena = (p: Pasada, i: number) => dicho.get(`${p.id}|${i}`) ?? solas[i].has(p.id);
+  const marcar = (texto: number, l: Pasada[], bien: boolean) => hacer("No se pudo guardar", async () => setMarcas(await api.sandboxMarcar(prueba.id, l.map((p) => ({ pasada: p.id, texto, bien })))));
+  const mirados = prueba.textos.filter((_, i) => vistas.some((p) => dicho.has(`${p.id}|${i}`) || solas[i].has(p.id))).length;
+
   const mejor = (f: (p: Pasada) => number, mayor = false) => {
     const v = vistas.map(f).filter((x) => x > 0);
     return vistas.length > 1 && v.length ? (mayor ? Math.max(...v) : Math.min(...v)) : null;
@@ -124,7 +144,7 @@ function Comparacion({ datos, pasadas, cambiar }: { datos: PruebaSandbox; pasada
       >
         {ciegas ? (
           <p className="sb-ciegas">
-            Elige la mejor respuesta de cada texto sin saber de quién es. El orden cambia en cada uno. Llevas {suyos.length} de {prueba.textos.length}.
+            Marca las respuestas buenas de cada texto sin saber de quién son. El orden cambia en cada uno. Llevas {mirados} de {prueba.textos.length}.
           </p>
         ) : (
           <div className="sb-tabla">
@@ -137,8 +157,8 @@ function Comparacion({ datos, pasadas, cambiar }: { datos: PruebaSandbox; pasada
                       {c.titulo}
                     </th>
                   ))}
-                  <th className="num" title="Los textos en los que lo has preferido, entre los que se ven ahora">
-                    Preferido
+                  <th className="num" title="Las respuestas marcadas como buenas">
+                    Buenas
                   </th>
                   <th />
                 </tr>
@@ -168,7 +188,7 @@ function Comparacion({ datos, pasadas, cambiar }: { datos: PruebaSandbox; pasada
                           {c.ver(c.de(p))}
                         </td>
                       ))}
-                      <td className="num">{ve && suyos.length ? suyos.filter((v) => v.gana === p.id).length : "—"}</td>
+                      <td className="num">{ve && mirados ? `${prueba.textos.filter((_, i) => esBuena(p, i)).length}/${prueba.textos.length}` : "—"}</td>
                       <td>
                         <Boton icono={Trash2} tipo="fantasma" pequeno title="Quitar este resultado" onClick={() => setQuitar(p)} />
                       </td>
@@ -183,7 +203,8 @@ function Comparacion({ datos, pasadas, cambiar }: { datos: PruebaSandbox; pasada
 
       {prueba.textos.map((t, i) => {
         const orden = ciegas ? [...vistas].sort((a, b) => peso(`${i}${huella}${a.id}`) - peso(`${i}${huella}${b.id}`)) : vistas;
-        const voto = suyos.find((v) => v.texto === i);
+        const validas = vistas.filter((p) => p.respuestas[i] && !p.respuestas[i].error);
+        const todas = validas.length > 0 && validas.every((p) => esBuena(p, i));
         return (
           <section key={i} className="sb-texto">
             <header>
@@ -200,29 +221,29 @@ function Comparacion({ datos, pasadas, cambiar }: { datos: PruebaSandbox; pasada
               {orden.map((p, k) => {
                 const r = p.respuestas[i];
                 if (!r) return null;
-                const gana = voto?.gana === p.id;
+                const buena = esBuena(p, i);
+                const sola = buena && !dicho.has(`${p.id}|${i}`) ? solas[i].get(p.id) : null;
                 return (
-                  <article key={p.id} className={gana ? "gana" : undefined}>
+                  <article key={p.id} className={buena ? "buena" : undefined}>
                     <div className="sb-quien">
                       <strong>{ciegas ? `Respuesta ${String.fromCharCode(65 + k)}` : p.modelo.nombre}</strong>
-                      {vistas.length > 1 && (
-                        <Boton icono={Check} tipo={gana ? "primario" : "fantasma"} pequeno title={gana ? "Quitar el voto" : "Esta es la mejor"} onClick={() => votar(i, p.id)} />
-                      )}
+                      {!r.error && <Boton icono={Check} tipo={buena ? "primario" : "fantasma"} pequeno title={buena ? "Quitar de las buenas" : "Es buena"} onClick={() => marcar(i, [p], !buena)} />}
                     </div>
                     <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>
-                    {!ciegas && !r.error && (
+                    {!r.error && (!ciegas || sola) && (
                       <small className="tenue">
-                        {segundos(r.total_s)} · {plural(r.tokens, "token", "tokens")}
-                        {r.cortada && <b className="ambar"> · cortada al llegar al tope</b>}
+                        {!ciegas && `${segundos(r.total_s)} · ${plural(r.tokens, "token", "tokens")}`}
+                        {!ciegas && r.cortada && <b className="ambar"> · cortada al llegar al tope</b>}
+                        {sola && <span title="Se ha marcado sola: pulsa la marca para quitarla">{ciegas ? sola : ` · ${sola}`}</span>}
                       </small>
                     )}
                   </article>
                 );
               })}
             </div>
-            {vistas.length > 1 && (
-              <button type="button" className={voto && voto.gana === null ? "filtro activo" : "filtro"} onClick={() => votar(i, null)}>
-                Igual de bien
+            {validas.length > 1 && (
+              <button type="button" aria-pressed={todas} className={todas ? "filtro sb-igual activo" : "filtro sb-igual"} title={todas ? "Quitar la marca a todas" : "Marcar todas como buenas"} onClick={() => marcar(i, validas, !todas)}>
+                {todas && <Check size={14} />} Igual de bien
               </button>
             )}
           </section>
@@ -254,6 +275,14 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
   const [eligiendo, setEligiendo] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
+  const [ocultos, setOcultos] = useState<string[]>([]);
+  // A ciegas sigue a ciegas aunque se vuelva a cargar la página.
+  const [ciegas, ponerCiegas] = useState(() => localStorage.getItem(`klab-ciegas-${id}`) === "1");
+  const setCiegas = (si: boolean) => {
+    ponerCiegas(si);
+    if (si) localStorage.setItem(`klab-ciegas-${id}`, "1");
+    else localStorage.removeItem(`klab-ciegas-${id}`);
+  };
 
   const cargar = useCallback(async () => {
     try {
@@ -306,6 +335,7 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
           Probar modelos
         </Boton>
       </div>
+      {datos.prueba.descripcion && <p className="pagina-texto tenue">{datos.prueba.descripcion}</p>}
       <pre className="sb-elprompt">{datos.prueba.prompt}</pre>
       {suya && (!suya.fin || suya.pasos.some((p) => p.estado !== "bien")) && <EnMarcha m={suya} />}
       {versiones.length > 1 && (
@@ -320,8 +350,10 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
           })}
         </div>
       )}
-      {pasadas.length ? (
-        <Comparacion key={actual} datos={datos} pasadas={pasadas} cambiar={cargar} />
+      {ciegas && suya && !suya.fin ? (
+        <Vacio icono={EyeOff} titulo="A ciegas" texto="Las respuestas salen cuando acaben todos: si fueran llegando, se sabría de quién es cada una." />
+      ) : pasadas.length ? (
+        <Comparacion key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} ciegas={ciegas} setCiegas={setCiegas} cambiar={cargar} />
       ) : (
         <Vacio icono={FlaskConical} titulo={datos.pasadas.length ? "La prueba ha cambiado" : "Aún no la ha pasado ningún modelo"} texto={datos.pasadas.length ? "Los resultados de antes no se pueden comparar con lo que hay ahora. Vuelve a pasar los modelos." : `${plural(datos.prueba.textos.length, "texto", "textos")} listos. Elige qué modelos quieres comparar.`} />
       )}
@@ -341,10 +373,14 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
       {eligiendo && (
         <ElegirModelos
           id={id}
-          hechos={datos.pasadas.filter((p) => p.huella === datos.huella).map(claveDe)}
+          hechas={datos.pasadas}
+          huella={datos.huella}
+          ciegas={ciegas}
           onCerrar={() => setEligiendo(false)}
-          onEmpezada={() => {
+          onEmpezada={(fuera, aCiegas) => {
             setEligiendo(false);
+            setOcultos(fuera);
+            setCiegas(aCiegas);
             setVersion(null);
             mirar();
           }}

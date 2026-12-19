@@ -445,6 +445,14 @@ fn mirar_repo(repo: &str, todos: &Origenes, visto: Option<&String>, previa: Opti
     let cabeza = v["sha"].as_str().context("Hugging Face no dice su versión")?.to_string();
     let suyos: Vec<(PathBuf, Origen)> = todos.iter().filter(|(_, o)| o.repo.as_deref() == Some(repo) && !o.preparado).map(|(k, o)| (PathBuf::from(k), o.clone())).collect();
     let en_cache = suyos.iter().find(|(_, o)| o.archivo.is_none()).map(|(k, _)| k.clone());
+    // Para qué es: de los de la caché, que bajan los programas, no dice nada ni el nombre ni la carpeta.
+    if let (Some(k), Some(tarea)) = (&en_cache, v["pipeline_tag"].as_str()) {
+        st.act_modelos.cambiar_origenes(st.datos.dir(), |x| {
+            if let Some(o) = x.get_mut(&k.display().to_string()) {
+                o.resto.insert("tarea".into(), json!(tarea));
+            }
+        })?;
+    }
     let desde = match &en_cache {
         // Sin `refs\main`, su programa pide un commit concreto: no le toca otro.
         Some(k) => match std::fs::read_to_string(k.join("refs").join("main")) {

@@ -144,7 +144,14 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         }
         "modelos" => {
             let de_nuevo = a.get("de_nuevo").and_then(Value::as_bool).unwrap_or(false);
-            serde_json::to_value(app.detalles.modelos(&app.manifiestos(), &app.raiz, de_nuevo)).map_err(|e| e.to_string())
+            let candidatos = crate::sandbox::candidatos_con(&app);
+            let mut l = Vec::new();
+            for m in app.detalles.modelos(&app.manifiestos(), &app.raiz, de_nuevo) {
+                let mut v = serde_json::to_value(&m).map_err(|e| e.to_string())?;
+                v["candidatos"] = json!(candidatos(&m));
+                l.push(v);
+            }
+            Ok(json!(l))
         }
         // La carpeta de un modelo de la lista, en el Explorador.
         "abrir_modelo" => {

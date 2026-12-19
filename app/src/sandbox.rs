@@ -11,6 +11,8 @@ mod embeddings;
 mod pasar;
 mod voz;
 
+pub use voz::candidatos_con;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 

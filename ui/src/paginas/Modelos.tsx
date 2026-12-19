@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Boxes, CheckCircle2, Download, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
+import { ArrowDownWideNarrow, Boxes, CheckCircle2, Download, FlaskConical, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
@@ -10,6 +10,25 @@ import { Avatar, Boton, ChipVariante, nombreModelo, Panel, Vacio } from "../comp
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
+
+/** Para qué es un modelo, de lo que dice su página. */
+const TAREAS: Record<string, string> = {
+  "sentence-similarity": "Embeddings: buscar por el significado",
+  "feature-extraction": "Embeddings: buscar por el significado",
+  "text-to-speech": "Texto a voz",
+  "text-to-audio": "Texto a audio",
+  "audio-to-audio": "Convierte audio",
+  "automatic-speech-recognition": "Voz a texto",
+  "audio-classification": "Clasifica audio",
+  "text-generation": "Escribe texto",
+  "image-text-to-text": "Escribe texto a partir de imágenes",
+  "text-ranking": "Reordena resultados de búsqueda",
+  "text-to-image": "Texto a imagen",
+  "image-to-image": "Edita imágenes",
+  "text-to-video": "Texto a vídeo",
+  translation: "Traduce",
+};
+const sinDueno = (m: Modelo) => !m.usan.length && !m.candidatos.length;
 
 const suma = (l: Modelo[]) => l.reduce((s, m) => s + m.bytes, 0);
 
@@ -61,7 +80,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   const de = ruta.de ?? null;
   const vistos = useMemo(() => {
     const t = buscar.trim().toLowerCase();
-    return (lista ?? []).filter((m) => (!de || (de === "nadie" ? !m.usan.length : m.usan.includes(de))) && (!t || `${m.grupo} ${m.carpeta} ${m.nombre} ${m.variante ?? ""}`.toLowerCase().includes(t)));
+    return (lista ?? []).filter((m) => (!de || (de === "nadie" ? sinDueno(m) : m.usan.includes(de))) && (!t || `${m.grupo} ${m.carpeta} ${m.nombre} ${m.variante ?? ""}`.toLowerCase().includes(t)));
   }, [lista, de, buscar]);
   const grupos = useMemo(() => {
     const g = new Map<string, Modelo[]>();
@@ -78,7 +97,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
       {texto} · {bytes(suma(l))}
     </button>
   );
-  const sueltos = lista.filter((m) => !m.usan.length);
+  const sueltos = lista.filter(sinDueno);
 
   return (
     <div className="pagina">
@@ -162,6 +181,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
                     <small>
                       {m.carpeta || "—"}
                       {m.partes > 1 && ` · ${m.partes} partes`}
+                      {TAREAS[origenes[m.ruta]?.tarea ?? ""] && ` · ${TAREAS[origenes[m.ruta].tarea!]}`}
                     </small>
                   </span>
                   <span className="mod-tipo">
@@ -170,7 +190,13 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
                   </span>
                   <strong className="num">{bytes(m.bytes)}</strong>
                   <span className="mod-usan">
-                    {m.usan.length
+                    {m.candidatos.map((c) => (
+                      <button key={c} type="button" className="mod-dueno" onClick={() => ir({ pagina: "sandbox" })} title="Se está probando en el Sandbox">
+                        <FlaskConical size={13} />
+                        {c}
+                      </button>
+                    ))}
+                    {!sinDueno(m)
                       ? m.usan.map((id) => {
                           const p = foto.programas.find((x) => x.id === id);
                           return (

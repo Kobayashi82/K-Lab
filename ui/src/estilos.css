@@ -689,6 +689,7 @@ button.pestana-arriba { padding-right: 12px; }
 .mod-usan { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .mod-dueno { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; border: 1px solid var(--borde); border-radius: 7px; background: none; color: var(--texto-2); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .mod-dueno:hover { border-color: var(--borde-fuerte); color: var(--texto); }
+.mod-dueno > svg { margin-left: 4px; color: var(--acento); }
 .mod-dueno .avatar { width: 18px; height: 18px; border-radius: 5px; }
 .mod-dueno .avatar svg { width: 11px; height: 11px; }
 .editor .reg-barra { gap: 8px; padding: 8px 10px; }

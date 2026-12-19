@@ -152,7 +152,7 @@ idiomas = ["es"]
 clona = true
 grafica = true                   # con turno; sin ella, en la CPU
 mib = 4000                       # la VRAM que ocupa
-modelos = ['modelo.gguf']        # sus archivos, para medirlo en frío
+modelos = ['modelo.gguf']        # sus archivos, para medirlo en frío, y los repos que deja en la caché ("autor/modelo")
 
 [consola]                        # como la de los programas; {puerto} es obligatorio
 ejecutar = '.venv\Scripts\python.exe'

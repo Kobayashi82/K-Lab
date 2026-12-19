@@ -42,7 +42,7 @@ struct Candidato {
     /// Lo que ocupa en ella.
     #[serde(default)]
     mib: Option<u32>,
-    /// Sus archivos, para medirlo en frío.
+    /// Sus archivos, para medirlo en frío, y los repos (`autor/modelo`) que ha dejado en la caché de Hugging Face.
     #[serde(default)]
     modelos: Vec<String>,
     consola: Orden,
@@ -61,6 +61,7 @@ pub struct Motor {
     carpeta: PathBuf,
     consola: Orden,
     modelos: Vec<PathBuf>,
+    repos: Vec<String>,
 }
 
 fn de_klab(app: &App) -> Vec<Motor> {
@@ -72,7 +73,7 @@ fn de_klab(app: &App) -> Vec<Motor> {
             let suyo = v.motor.to_string();
             consola.argumentos.iter_mut().filter(|a| **a == suyo).for_each(|a| *a = PUERTO.into());
             let carpeta = p.carpeta(&app.raiz);
-            Some(Motor { grafica: v.recurso.is_some(), mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, carpeta, consola })
+            Some(Motor { grafica: v.recurso.is_some(), mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), repos: Vec::new(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, carpeta, consola })
         })
         .collect()
 }
@@ -94,9 +95,19 @@ fn candidatos(app: &App) -> Vec<Result<Motor, (String, String)>> {
 fn leer(t: &str, id: &str, carpeta: PathBuf, expandir: &dyn Fn(&str) -> String) -> Result<Motor> {
     let c: Candidato = toml::from_str(t).map_err(|e| anyhow::anyhow!("{}", e.message()))?;
     ensure!(c.consola.argumentos.iter().any(|a| a.contains(PUERTO)), "a sus argumentos les falta {PUERTO}");
-    let modelos = c.modelos.iter().map(|m| carpeta.join(expandir(m))).collect();
+    let (repos, modelos): (Vec<String>, Vec<String>) = c.modelos.into_iter().partition(|m| m.contains('/') && !m.contains('\\'));
+    let modelos = modelos.iter().map(|m| carpeta.join(expandir(m))).collect();
     let consola = Orden { ejecutar: expandir(&c.consola.ejecutar), ..c.consola };
-    Ok(Motor { id: limpio(id), nombre: c.nombre, hace: c.hace, voces: c.voces, idiomas: c.idiomas, clona: c.clona, grafica: c.grafica, mib: c.mib.unwrap_or(MIB), carpeta, consola, modelos })
+    Ok(Motor { id: limpio(id), nombre: c.nombre, hace: c.hace, voces: c.voces, idiomas: c.idiomas, clona: c.clona, grafica: c.grafica, mib: c.mib.unwrap_or(MIB), carpeta, consola, modelos, repos })
+}
+
+/// Los candidatos que usan un modelo de la lista de K-Lab.
+pub fn candidatos_con(app: &App) -> impl Fn(&klab_core::modelos::Modelo) -> Vec<String> + use<> {
+    let l: Vec<Motor> = candidatos(app).into_iter().flatten().collect();
+    move |m| {
+        let repo = format!("{}/{}", m.carpeta, m.nombre);
+        l.iter().filter(|c| c.repos.iter().any(|r| r.eq_ignore_ascii_case(&repo)) || c.modelos.iter().any(|d| Path::new(&m.ruta).starts_with(d))).map(|c| c.nombre.clone()).collect()
+    }
 }
 
 fn le_toca(tipo: Tipo, hace: HaceVoz) -> bool {
@@ -422,9 +433,10 @@ pub mod tests {
 
     #[test]
     fn lee_un_candidato() {
-        let t = "nombre = \"Otro\"\nhace = \"hablar\"\nidiomas = [\"es\", \"en\"]\ngrafica = true\n[voces]\nes = [\"ana\", \"luis\"]\nen = [\"tom\"]\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"--port\", \"{puerto}\"]";
+        let t = "nombre = \"Otro\"\nhace = \"hablar\"\nidiomas = [\"es\", \"en\"]\ngrafica = true\nmodelos = [\"autor/repo\", \"x.gguf\"]\n[voces]\nes = [\"ana\", \"luis\"]\nen = [\"tom\"]\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"--port\", \"{puerto}\"]";
         let dir = tempfile::tempdir().unwrap();
         let m = leer(t, "Otro Motor", dir.path().into(), &str::to_string).unwrap();
+        assert_eq!((m.repos.len(), m.modelos.clone()), (1, vec![dir.path().join("x.gguf")]));
         assert!(m.como_modelo(None, false).motivo.unwrap().starts_with("falta"));
         std::fs::write(dir.path().join("x.exe"), "").unwrap();
         let por_que = |i, c| m.como_modelo(i, c).motivo;

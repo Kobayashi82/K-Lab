@@ -22,7 +22,7 @@ export interface Paquete { nombre: string; version: string; clave: boolean }
 export interface EntornoPython { ruta: string; python: string | null; cuda: string | null; paquetes: Paquete[]; avisos: string[] }
 export interface Medida { cuando: number; partes: { nombre: string; bytes: number; archivos: number }[] }
 export interface Detalle { version: Instalada | null; version_error: string | null; entornos: EntornoPython[]; disco: Medida | null; midiendo: boolean }
-export interface Modelo { grupo: string; carpeta: string; nombre: string; ruta: string; bytes: number; partes: number; formato: string; variante: string | null; usan: string[] }
+export interface Modelo { grupo: string; carpeta: string; nombre: string; ruta: string; bytes: number; partes: number; formato: string; variante: string | null; usan: string[]; /** Los motores que se están probando en el Sandbox y lo usan. */ candidatos: string[] }
 export interface ArchivoConfiguracion { texto: string; marca: string; formato: string; copias: string[] }
 /** Un ajuste importante, para el formulario (su valor se pide aparte). */
 export type Ajuste = { en: string; titulo: string; ayuda: string } & (
@@ -221,7 +221,7 @@ export const noticias = () => orden<NoticiasDe>("noticias");
 export const noticiasPausa = (poner: boolean) => orden("noticias_pausa", { poner });
 export const noticiasBuscar = () => orden("noticias_buscar");
 /** De dónde salió cada modelo, por su ruta. */
-export interface Origen { repo?: string; url?: string; titulo?: string; archivo?: string | null }
+export interface Origen { repo?: string; url?: string; titulo?: string; archivo?: string | null; /** Para qué es, como lo llama Hugging Face. */ tarea?: string }
 export const origenes = () => orden<Record<string, Origen>>("origenes");
 export const modelos = (deNuevo = false) => orden<Modelo[]>("modelos", { de_nuevo: deNuevo });
 export const modelosMirar = () => orden("modelos_mirar");

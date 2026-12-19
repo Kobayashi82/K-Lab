@@ -55,6 +55,14 @@ async fn foto(State(app): State<AppHandle>) -> Response {
     }
 }
 
+/// Una imagen de un resultado del Sandbox. Su nombre lleva su huella: no cambia nunca.
+async fn del_sandbox(State(app): State<AppHandle>, Path((prueba, pasada, nombre)): Path<(String, String, String)>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::sandbox::archivo(&app.state::<crate::App>(), &prueba, &pasada, &nombre)).await {
+        Ok(Some(b)) => ([(header::CONTENT_TYPE, "image/webp"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn archivo(State(app): State<AppHandle>, partes: axum::http::request::Parts) -> Response {
     let csp = format!("{CSP}; {}", marcos(&crate::pasarela::host_de(&partes)));
     let uri = partes.uri;
@@ -86,6 +94,7 @@ pub fn router(app: AppHandle) -> Router {
     Router::new()
         .route("/api/foto", get(foto).post(foto))
         .route("/api/{orden}", post(orden))
+        .route("/sandbox/{prueba}/{pasada}/{nombre}", get(del_sandbox))
         .fallback(archivo)
         .layer(axum::middleware::from_fn_with_state(app.clone(), crate::pasarela::por_host))
         .with_state(app)

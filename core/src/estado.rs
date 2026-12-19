@@ -76,6 +76,8 @@ pub struct Sistema {
     pub nucleos: usize,
     /// Uso de toda la CPU, en %.
     pub cpu: f32,
+    /// El mismo, sin los picos de un momento: lo que se enseña como cifra.
+    pub cpu_suave: f32,
     pub ram_usada_mb: u64,
     pub ram_total_mb: u64,
     pub swap_usada_mb: u64,
@@ -94,6 +96,7 @@ pub struct Sondeo {
     uso_gpu: HashMap<u32, UsoGpu>,
     cpu_nombre: String,
     cuando: Option<std::time::Instant>,
+    cpu_suave: f32,
 }
 
 impl Default for Sondeo {
@@ -107,7 +110,7 @@ impl Sondeo {
         let mut sys = System::new().expect("sysinfo funciona en Windows");
         sys.refresh_cpu_all();
         let cpu_nombre = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
-        let mut s = Sondeo { sys, puertos: HashSet::new(), gpu: Contadores::abrir(), uso_gpu: HashMap::new(), cpu_nombre, cuando: None };
+        let mut s = Sondeo { sys, puertos: HashSet::new(), gpu: Contadores::abrir(), uso_gpu: HashMap::new(), cpu_nombre, cuando: None, cpu_suave: 0.0 };
         s.refrescar();
         s
     }
@@ -121,10 +124,12 @@ impl Sondeo {
     }
 
     pub fn refrescar_ya(&mut self) {
+        let pasado = self.cuando.map(|c| c.elapsed().as_secs_f32());
         self.cuando = Some(std::time::Instant::now());
         let que = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always).with_exe(UpdateKind::OnlyIfNotSet).with_memory().with_cpu();
         self.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, que);
         self.sys.refresh_cpu_usage();
+        self.cpu_suave = suavizar(self.cpu_suave, self.sys.global_cpu_usage(), pasado);
         self.sys.refresh_memory();
         self.puertos = puertos_en_escucha();
         self.uso_gpu = self.gpu.as_mut().map(Contadores::medir).unwrap_or_default();
@@ -229,6 +234,7 @@ impl Sondeo {
             cpu_nombre: self.cpu_nombre.clone(),
             nucleos: s.cpus().len(),
             cpu: s.global_cpu_usage(),
+            cpu_suave: self.cpu_suave,
             ram_usada_mb: s.used_memory() / MB,
             ram_total_mb: s.total_memory() / MB,
             swap_usada_mb: s.used_swap() / MB,
@@ -327,6 +333,15 @@ impl Sondeo {
             e.encendido = !e.puertos.is_empty() || !e.procesos.is_empty();
         }
         out
+    }
+}
+
+/// La media de los últimos segundos: cada medida pesa lo que ha durado, así que dos muy seguidas no la mueven.
+fn suavizar(antes: f32, ahora: f32, pasado_s: Option<f32>) -> f32 {
+    const SEGUNDOS: f32 = 6.0;
+    match pasado_s {
+        None => ahora,
+        Some(s) => antes + (ahora - antes) * (1.0 - (-s / SEGUNDOS).exp()),
     }
 }
 

@@ -166,7 +166,7 @@ export default function Rendimiento() {
           <GraficaApilada puntos={historia} total={(p) => p.ram} capacidad={sis.ram_total_mb} indice={1} series={series} resto="Windows y otras apps" colorResto={RESTO} />
           <div className="sensores tres">
             <div>
-              <Cpu size={15} /> <span>CPU</span> <strong>{porcentaje(sis.cpu)}</strong>
+              <Cpu size={15} /> <span>CPU</span> <strong>{porcentaje(sis.cpu_suave)}</strong>
               <MiniLinea puntos={historia} valor={(p) => p.cpu} max={100} />
             </div>
             <div>

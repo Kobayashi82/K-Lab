@@ -1,19 +1,28 @@
 import { ListPlus, Plus, Save, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import * as api from "../api";
-import type { Prueba, TextoPrueba } from "../api";
+import type { Prueba, TextoPrueba, TipoPrueba } from "../api";
 import { useKLab } from "../estado";
 import { plural } from "../formato";
+import { TIPOS } from "../tiposPrueba";
 import CajaTexto from "./CajaTexto";
 import CampoNumero from "./CampoNumero";
 import { Boton, Interruptor } from "./comunes";
 
-const VACIA: Prueba = { id: "", nombre: "", descripcion: "", prompt: "{texto}", sistema: "", ajustes: { temperatura: 0, semilla: 1, max_tokens: 1024, contexto: 8192, pensar: false }, textos: [{ texto: "" }] };
+const VACIA: Prueba = { id: "", tipo: "texto", nombre: "", descripcion: "", prompt: "{texto}", sistema: "", ajustes: { temperatura: 0, semilla: 1, max_tokens: 1024, contexto: 8192, pensar: false }, textos: [{ texto: "" }] };
 
 /** Crear o cambiar una prueba: su prompt, sus textos y cómo se pregunta. */
-export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuardada }: { prueba?: Prueba; conResultados?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
+const TAMANOS = [
+  { nombre: "Cuadrada", ancho: 1024, alto: 1024 },
+  { nombre: "Horizontal", ancho: 1344, alto: 768 },
+  { nombre: "Vertical", ancho: 768, alto: 1344 },
+];
+
+export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResultados, onCerrar, onGuardada }: { prueba?: Prueba; tipo?: TipoPrueba; conResultados?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
   const { hacer } = useKLab();
-  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? VACIA));
+  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}) }));
+  const { uno, varios: losTextos, nombre: suTipo } = TIPOS[p.tipo];
+  const img = p.imagen;
   const [pegar, setPegar] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const siguiente = useRef(p.textos.length);
@@ -32,7 +41,7 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
   };
 
   const buenos = p.textos.filter((t) => t.texto.trim());
-  const falta = !p.nombre.trim() ? "Ponle un nombre" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? "Escribe algún texto" : null;
+  const falta = !p.nombre.trim() ? "Ponle un nombre" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? `Escribe algún ${uno}` : null;
   const varios = (pegar ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 
   const guardar = async () => {
@@ -49,7 +58,7 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
   return (
     <div className="velo">
       <div className="dialogo ancho sb-editor" role="dialog" aria-modal aria-label={prueba ? "Editar la prueba" : "Nueva prueba"}>
-        <h3>{prueba ? "Editar la prueba" : "Nueva prueba"}</h3>
+        <h3>{prueba ? "Editar la prueba" : `Nueva prueba de ${suTipo.toLowerCase()}`}</h3>
         <div className="sb-editor-cuerpo">
           <label className="campo">
             <span>Nombre</span>
@@ -60,15 +69,40 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
             <CajaTexto valor={p.descripcion} onValor={(descripcion) => poner({ descripcion })} placeholder="Para qué es (opcional)" maxLength={300} />
           </label>
           <label className="campo">
-            <span>Prompt</span>
-            <textarea rows={4} value={p.prompt} onChange={(e) => poner({ prompt: e.target.value })} spellCheck={false} />
+            <span>{img ? "Para todos los prompts" : "Prompt"}</span>
+            <textarea rows={img ? 2 : 4} value={p.prompt} onChange={(e) => poner({ prompt: e.target.value })} spellCheck={false} />
             <small>
-              <code>{"{texto}"}</code> se cambia por cada uno de los textos de abajo. Para preguntar los textos tal cual, deja solo <code>{"{texto}"}</code>.
+              <code>{"{texto}"}</code> se cambia por cada uno de los {losTextos} de abajo. {img ? "Alrededor se puede poner algo común, como un estilo." : "Para preguntar los textos tal cual, deja solo {texto}."}
             </small>
           </label>
 
+          {img && (
+            <div className="sb-tamano">
+              <div className="campo">
+                <span>Tamaño</span>
+                <span className="segmentos">
+                  {TAMANOS.map((t) => (
+                    <button key={t.nombre} type="button" className={img.ancho === t.ancho && img.alto === t.alto ? "activo" : undefined} onClick={() => poner({ imagen: { ancho: t.ancho, alto: t.alto } })}>
+                      {t.nombre}
+                    </button>
+                  ))}
+                </span>
+              </div>
+              {(["ancho", "alto"] as const).map((k) => (
+                <label key={k} className="campo">
+                  <span>{k === "ancho" ? "Ancho" : "Alto"}</span>
+                  <CampoNumero valor={String(img[k])} onValor={(v) => poner({ imagen: { ...img, [k]: Math.round(Number(v)) } })} min={256} max={2048} unidad="px" />
+                </label>
+              ))}
+              <label className="campo">
+                <span>Semilla</span>
+                <CampoNumero valor={String(p.ajustes.semilla)} onValor={(v) => ajuste({ semilla: Math.max(0, Math.round(Number(v))) })} min={0} max={4294967295} />
+              </label>
+            </div>
+          )}
+
           <div className="sb-textos-cabeza">
-            <h4>{plural(buenos.length, "texto", "textos")}</h4>
+            <h4>{plural(buenos.length, uno, losTextos)}</h4>
             <Boton icono={ListPlus} tipo="fantasma" pequeno onClick={() => setPegar(pegar === null ? "" : null)}>
               Pegar varios
             </Boton>
@@ -94,16 +128,16 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
           )}
           <ul className="sb-textos">
             {p.textos.map((t, i) => (
-              <li key={claves[i]}>
+              <li key={claves[i]} className={img ? "sin-referencia" : undefined}>
                 <span className="sb-numero">{i + 1}</span>
-                <textarea rows={2} aria-label={`Texto ${i + 1}`} placeholder="Texto" value={t.texto} onChange={(e) => texto(i, { texto: e.target.value })} />
-                <textarea rows={2} aria-label={`Referencia del texto ${i + 1}`} placeholder="Respuesta de referencia (opcional)" value={t.referencia ?? ""} onChange={(e) => texto(i, { referencia: e.target.value })} />
+                <textarea rows={2} aria-label={`${i + 1}`} placeholder={img ? "A red fox sleeping in the snow, morning light" : "Texto"} value={t.texto} onChange={(e) => texto(i, { texto: e.target.value })} />
+                {!img && <textarea rows={2} aria-label={`Referencia del texto ${i + 1}`} placeholder="Respuesta de referencia (opcional)" value={t.referencia ?? ""} onChange={(e) => texto(i, { referencia: e.target.value })} />}
                 <Boton icono={Trash2} tipo="fantasma" pequeno title="Quitar" onClick={() => quitar(i)} />
               </li>
             ))}
           </ul>
 
-          <details className="sb-ajustes">
+          {!img && <details className="sb-ajustes">
             <summary>Cómo se pregunta</summary>
             <label className="campo">
               <span>Instrucciones de sistema</span>
@@ -129,9 +163,9 @@ export default function EditorPrueba({ prueba, conResultados, onCerrar, onGuarda
               <Interruptor encendido={p.ajustes.pensar} onClick={() => ajuste({ pensar: !p.ajustes.pensar })} />
               <span>Dejar que piensen antes de responder los que sepan</span>
             </div>
-          </details>
+          </details>}
         </div>
-        {conResultados && <p className="tenue act-nota">Si cambias el prompt, los textos o los ajustes, los resultados de antes se guardan aparte. El nombre, la descripción y las referencias se pueden cambiar sin más.</p>}
+        {conResultados && <p className="tenue act-nota">{img ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. El nombre, la descripción y las referencias se pueden cambiar sin más.</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

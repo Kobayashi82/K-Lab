@@ -1,7 +1,7 @@
 import { Eye, Play, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
-import type { ModeloSandbox, Pasada } from "../api";
+import type { ModeloSandbox, Pasada, TipoPrueba } from "../api";
 import { useKLab } from "../estado";
 import { bytes, plural } from "../formato";
 import CajaTexto from "./CajaTexto";
@@ -16,6 +16,7 @@ interface Elegido {
 
 interface Props {
   id: string;
+  tipo: TipoPrueba;
   /** Todos los resultados de la prueba, del más nuevo al más viejo, y la huella de como está ahora. */
   hechas: Pasada[];
   huella: string;
@@ -29,7 +30,7 @@ interface Props {
 const claveEn = (clave: string, donde: Donde) => `${clave}|${donde === "cpu" && !clave.startsWith("swap:") ? "CPU" : "gráfica"}`;
 
 /** Qué modelos se comparan: los que ya tienen resultado se mantienen o se repiten; los demás se generan. */
-export default function ElegirModelos({ id, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
+export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
   const { hacer } = useKLab();
   const [lista, setLista] = useState<ModeloSandbox[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +46,8 @@ export default function ElegirModelos({ id, hechas, huella, ciegas: antes, onCer
   const [ciegas, setCiegas] = useState(antes);
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
-    api.sandboxModelos().then(setLista, (e) => setError(String((e as Error).message ?? e)));
-  }, []);
+    api.sandboxModelos(tipo).then(setLista, (e) => setError(String((e as Error).message ?? e)));
+  }, [tipo]);
   useEffect(() => {
     const t = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
     document.addEventListener("keydown", t);
@@ -108,7 +109,7 @@ export default function ElegirModelos({ id, hechas, huella, ciegas: antes, onCer
     );
   const t = buscar.trim().toLowerCase();
   const vistos = (lista ?? []).filter((m) => !t || m.nombre.toLowerCase().includes(t));
-  const conGrafica = generar.some(([c, e]) => e.donde === "grafica" || c.startsWith("swap:"));
+  const conGrafica = generar.some(([c, e]) => e.donde === "grafica" || !c.startsWith("gguf:"));
   const cambiada = hechas.length > 0 && !conResultado.size;
 
   return (
@@ -120,6 +121,7 @@ export default function ElegirModelos({ id, hechas, huella, ciegas: antes, onCer
         {cambiada && <p className="tenue act-nota">La prueba ha cambiado desde la última vez: hay que volver a generarlos todos.</p>}
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
+          {grupo("Flujos de ComfyUI", "los de un prompt a una imagen", vistos.filter((m) => m.clave.startsWith("flujo:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
         <div className="sb-opciones">
@@ -129,7 +131,7 @@ export default function ElegirModelos({ id, hechas, huella, ciegas: antes, onCer
             <small>Las respuestas salen al acabar todos, sin decir de quién son.</small>
           </span>
         </div>
-        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.</p>}
+        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{tipo === "imagen" && " Si ComfyUI está cerrado, se abre."}</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

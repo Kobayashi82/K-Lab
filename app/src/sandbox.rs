@@ -6,6 +6,7 @@
 //! Solo se comparan resultados con la misma huella (el mismo prompt, los mismos textos y los mismos ajustes): si la prueba
 //! cambia, los de antes se siguen viendo, pero aparte.
 
+mod comfy;
 mod pasar;
 
 use std::collections::BTreeMap;
@@ -51,10 +52,30 @@ impl Default for Ajustes {
     }
 }
 
+/// Qué se compara: el tipo de modelo, qué responde y cómo se mide.
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tipo {
+    #[default]
+    Texto,
+    Imagen,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Tamano {
+    ancho: u32,
+    alto: u32,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Prueba {
     #[serde(default)]
     id: String,
+    #[serde(default)]
+    tipo: Tipo,
+    /// El tamaño, en las de imagen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    imagen: Option<Tamano>,
     nombre: String,
     /// Para qué es, en la lista de pruebas.
     #[serde(default)]
@@ -71,7 +92,12 @@ impl Prueba {
     /// Lo que hace que dos resultados se puedan comparar. El nombre, la descripción y las referencias no cuentan.
     fn huella(&self) -> String {
         let t: Vec<&str> = self.textos.iter().map(|t| t.texto.as_str()).collect();
-        let v = serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)).unwrap_or_default();
+        // Las de texto, igual que antes de que hubiera tipos: sus resultados siguen valiendo.
+        let v = match self.imagen {
+            None => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)),
+            Some(i) => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, i, t)),
+        }
+        .unwrap_or_default();
         ring::digest::digest(&ring::digest::SHA256, &v).as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect()
     }
 
@@ -82,6 +108,12 @@ impl Prueba {
         ensure!(!self.textos.is_empty(), "hace falta algún texto");
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
         ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
+        if self.tipo == Tipo::Imagen {
+            let t = self.imagen.context("falta el tamaño de la imagen")?;
+            ensure!([t.ancho, t.alto].iter().all(|x| (256..=2048).contains(x) && x % 16 == 0), "el tamaño va de 256 a 2048 px, de 16 en 16");
+            return Ok(());
+        }
+        ensure!(self.imagen.is_none(), "solo las de imagen llevan tamaño");
         let a = &self.ajustes;
         ensure!((0.0..=2.0).contains(&a.temperatura), "la temperatura va de 0 a 2");
         ensure!((1..=32768).contains(&a.max_tokens), "la respuesta puede tener entre 1 y 32768 tokens");
@@ -94,7 +126,8 @@ impl Prueba {
 /// Un modelo que se puede probar.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct Modelo {
-    /// `gguf:<ruta dentro de Modelos>`, que carga el Sandbox, o `swap:<nombre>`, que sirve Llama-Swap.
+    /// `gguf:<ruta dentro de Modelos>`, que carga el Sandbox; `swap:<nombre>`, que sirve Llama-Swap, o `flujo:<archivo>`, de
+    /// ComfyUI.
     clave: String,
     nombre: String,
     variante: Option<String>,
@@ -122,6 +155,9 @@ pub struct Respuesta {
     cortada: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    /// La imagen, en la carpeta del resultado. Su nombre lleva su huella: si se repite y sale igual, se llama igual.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    archivo: Option<String>,
 }
 
 /// Un modelo que ha pasado una prueba entera.
@@ -224,12 +260,14 @@ fn limpio(s: &str) -> String {
 struct Carpetas {
     pruebas: PathBuf,
     resultados: PathBuf,
+    /// Los flujos de ComfyUI ya convertidos.
+    flujos: PathBuf,
 }
 
 impl Carpetas {
     fn de(app: &App) -> Self {
         let s = app.raiz.raiz.join("Sandbox");
-        Carpetas { pruebas: s.join("Pruebas"), resultados: s.join("Resultados") }
+        Carpetas { pruebas: s.join("Pruebas"), resultados: s.join("Resultados"), flujos: s.join("Flujos") }
     }
 
     fn prueba(&self, id: &str) -> Result<PathBuf> {
@@ -296,7 +334,7 @@ impl Carpetas {
 
 /// Las marcas de una pasada que valen para otra del mismo modelo: las de las respuestas que no han cambiado.
 fn heredadas(l: &[Marca], antes: &Pasada, ahora: &Pasada) -> Vec<Marca> {
-    let igual = |i: usize| matches!((antes.respuestas.get(i), ahora.respuestas.get(i)), (Some(a), Some(b)) if a.error.is_none() && b.error.is_none() && a.texto == b.texto);
+    let igual = |i: usize| matches!((antes.respuestas.get(i), ahora.respuestas.get(i)), (Some(a), Some(b)) if a.error.is_none() && b.error.is_none() && a.texto == b.texto && a.archivo == b.archivo);
     l.iter().filter(|m| m.pasada == antes.id && igual(m.texto)).map(|m| Marca { pasada: ahora.id.clone(), ..m.clone() }).collect()
 }
 
@@ -318,7 +356,10 @@ fn sin_pensar(app: &App, modelo: &str) -> bool {
     de_llama_swap(app).iter().any(|(m, si)| m == modelo && *si)
 }
 
-fn modelos(app: &App) -> Vec<Modelo> {
+fn modelos(app: &App, tipo: Tipo) -> Vec<Modelo> {
+    if tipo == Tipo::Imagen {
+        return comfy::modelos(app);
+    }
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
     let motores: Vec<&str> = manifiestos.iter().filter(|p| p.categoria == "Motores").map(|p| p.id.as_str()).collect();
     let mut v: Vec<Modelo> = app
@@ -363,13 +404,13 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                     let mut m: Vec<String> = c.pasadas(&p.id).into_iter().filter(|x| x.huella == h).map(|x| x.modelo.nombre).collect();
                     m.sort();
                     m.dedup();
-                    json!({ "id": p.id, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "modelos": m })
+                    json!({ "id": p.id, "tipo": p.tipo, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "modelos": m })
                 })
                 .collect();
             Ok(json!({ "pruebas": lista, "marcha": s.ver() }))
         }
         "sandbox_marcha" => Ok(json!(s.ver())),
-        "sandbox_modelos" => Ok(json!(modelos(&app))),
+        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?))),
         "sandbox_prueba" => {
             let p = c.leer(texto(a, "id")?)?;
             Ok(json!({ "huella": p.huella(), "pasadas": c.pasadas(&p.id), "marcas": c.marcas(&p.id), "prueba": p }))
@@ -384,7 +425,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                 let libre = |i: &String| !c.pruebas.join(format!("{i}.json")).exists() && !c.resultados.join(i).exists();
                 p.id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(libre).unwrap_or(base.clone());
             } else {
-                c.leer(&p.id)?;
+                ensure!(c.leer(&p.id)?.tipo == p.tipo, "el tipo de una prueba no se cambia");
             }
             escribir(&c.prueba(&p.id)?, &p)?;
             Ok(json!(p.id))
@@ -404,6 +445,10 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             let (p, x) = (c.leer(texto(a, "id")?)?, texto(a, "pasada")?);
             ensure!(valido(x) && !APARTE.contains(&x), "no existe ese resultado");
             std::fs::remove_file(c.resultados.join(&p.id).join(format!("{x}.json"))).context("no existe ese resultado")?;
+            let imagenes = c.resultados.join(&p.id).join(x);
+            if imagenes.is_dir() {
+                std::fs::remove_dir_all(imagenes)?;
+            }
             let mut l = c.marcas(&p.id);
             let n = l.len();
             l.retain(|m| m.pasada != x);
@@ -432,7 +477,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             }
             let p = c.leer(texto(a, "id")?)?;
             p.comprobar()?;
-            let hay: BTreeMap<String, Modelo> = modelos(&app).into_iter().map(|m| (m.clave.clone(), m)).collect();
+            let hay: BTreeMap<String, Modelo> = modelos(&app, p.tipo).into_iter().map(|m| (m.clave.clone(), m)).collect();
             let mut l: Vec<(Modelo, Donde)> = Vec::new();
             for e in args::<Vec<Elegido>>(a, "modelos")? {
                 let m = hay.get(&e.clave).with_context(|| format!("no existe el modelo {}", e.clave))?;
@@ -456,6 +501,15 @@ fn id_de_pasada(m: &Modelo) -> String {
     format!("{}-{}", (ahora() * 1000.0) as u64, limpio(&m.nombre))
 }
 
+/// Una imagen de un resultado, para la web.
+pub fn archivo(app: &App, prueba: &str, pasada: &str, nombre: &str) -> Option<Vec<u8>> {
+    let tallo = nombre.strip_suffix(".webp")?;
+    if !valido(prueba) || !valido(pasada) || !valido(tallo) {
+        return None;
+    }
+    std::fs::read(Carpetas::de(app).resultados.join(prueba).join(pasada).join(nombre)).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,6 +519,8 @@ mod tests {
         let l: Vec<Prueba> = serde_json::from_str(EJEMPLOS).unwrap();
         assert!(l.len() >= 2);
         l.iter().for_each(|p| p.comprobar().unwrap());
+        // La huella de las de texto no puede cambiar: los resultados guardados dejarían de valer.
+        assert_eq!(l[0].huella(), "5bcf5df910c5");
     }
 
     #[test]

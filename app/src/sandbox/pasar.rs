@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, id_de_pasada};
+use super::{Carpetas, comfy, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, id_de_pasada};
 use crate::{
     App, gpu, llm,
     novedades::ahora,
@@ -35,7 +35,7 @@ const ESPERA_SITIO: Duration = Duration::from_secs(40);
 struct Paso {
     modelo: Modelo,
     donde: Donde,
-    /// `espera`, `turno`, `carga`, `responde`, `bien`, `mal` o `parado`.
+    /// `espera`, `prepara`, `turno`, `carga`, `responde`, `bien`, `mal` o `parado`.
     estado: &'static str,
     /// Los textos que lleva.
     hechos: usize,
@@ -119,6 +119,7 @@ enum Motor {
     /// Un `llama-server` nuestro.
     Propio { hijo: Mutex<Child>, pid: u32, registro: PathBuf },
     Swap { puerto: u16, modelo: String },
+    Comfy(comfy::Comfy),
 }
 
 impl Motor {
@@ -132,6 +133,7 @@ impl Motor {
             Motor::Swap { puerto, modelo } => {
                 let _ = gpu::enviar_a(&format!("http://127.0.0.1:{puerto}/api/models/unload/{modelo}"), None);
             }
+            Motor::Comfy(c) => c.parar(),
         }
     }
 
@@ -139,6 +141,7 @@ impl Motor {
     fn pid(&self) -> Option<u32> {
         match self {
             Motor::Propio { pid, .. } => Some(*pid),
+            Motor::Comfy(c) => c.pid(),
             Motor::Swap { puerto, modelo } => {
                 let v = gpu::leer_de(&format!("http://127.0.0.1:{puerto}/running"))?;
                 let m = v["running"].as_array()?.iter().find(|m| m["model"] == modelo.as_str())?;
@@ -181,7 +184,7 @@ fn atar(hijo: &Child) -> Result<()> {
 
 /// Saca un archivo de la memoria que Windows usa de caché: abrirlo sin ella la vacía. Así, en frío es en frío también para
 /// el que se acaba de usar o de bajar.
-fn enfriar(f: &Path) {
+pub fn enfriar(f: &Path) {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_FLAG_NO_BUFFERING: u32 = 0x2000_0000;
     let _ = std::fs::OpenOptions::new().read(true).custom_flags(FILE_FLAG_NO_BUFFERING).open(f);
@@ -195,7 +198,7 @@ fn trozos(f: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|x| x.to_string_lossy().starts_with(&format!("{base}-0")))).collect()
 }
 
-fn agente() -> ureq::Agent {
+pub fn agente() -> ureq::Agent {
     // Sin tope de tiempo: una respuesta larga en la CPU puede tardar mucho. Para cortarla se cierra el motor.
     ureq::Agent::config_builder().http_status_as_error(false).proxy(None).build().into()
 }
@@ -251,23 +254,52 @@ struct Vigia {
     ram: AtomicU64,
 }
 
+/// Lo que se dijo que iba a ocupar ComfyUI es solo para esta prueba.
+struct Medida<'a>(&'a App);
+
+impl Drop for Medida<'_> {
+    fn drop(&mut self) {
+        self.0.reparto.con(|a| a.a_medida.remove("comfyui"));
+    }
+}
+
 /// `None`: le han quitado la gráfica y hay que repetirlo.
 fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, parar: &Arc<AtomicBool>) -> Result<Option<()>> {
     let st = h.state::<App>();
     let app: &App = &st;
     let swap = modelo.clave.strip_prefix("swap:");
     let pasarela = llm::motor(app);
+    // Un flujo se prepara antes de pedir la gráfica: abrir ComfyUI y convertirlo no la usan.
+    let flujo = if modelo.clave.starts_with("flujo:") {
+        app.sandbox.paso(i, |p| (p.estado, p.mensaje) = ("prepara", "Preparando el flujo en ComfyUI.".into()));
+        let c = comfy::Comfy::abrir(h)?;
+        let g = comfy::preparar(h, &c, modelo, &|| !parar.load(Relaxed))?;
+        app.sandbox.paso(i, |p| p.mensaje.clear());
+        Some((c, g))
+    } else {
+        None
+    };
 
     // El turno. El de Llama-Swap lleva también su recurso: si no, el reparto lo descargaría para hacer sitio.
     let mut recursos = vec!["sandbox".to_string()];
+    if flujo.is_some() {
+        recursos.push("comfyui".into());
+    }
     if let (Some(m), Some((_, g))) = (swap, &pasarela) {
         recursos.push(g.recurso(m).unwrap_or(if m.to_lowercase().contains("qwen4") { "qwen4" } else { "bonsai" }).to_string());
     }
-    let turno: Option<TurnoPropio> = if donde == Donde::Grafica || swap.is_some() {
+    let _medida = Medida(app);
+    let turno: Option<TurnoPropio> = if donde == Donde::Grafica || swap.is_some() || flujo.is_some() {
         app.sandbox.paso(i, |p| p.estado = "turno");
-        // El de Llama-Swap ya cuenta con lo suyo.
-        let mib = if swap.is_some() { 0 } else { ocupara(modelo, prueba, app.reparto.con_leer(|a| a.aj.presupuesto_mib)) };
-        app.reparto.con(|a| a.a_medida.insert("sandbox".into(), mib));
+        // Los de Llama-Swap y ComfyUI ya cuentan con lo suyo.
+        let mib = if swap.is_some() || flujo.is_some() { 0 } else { ocupara(modelo, prueba, app.reparto.con_leer(|a| a.aj.presupuesto_mib)) };
+        app.reparto.con(|a| {
+            a.a_medida.insert("sandbox".into(), mib);
+            // ComfyUI llena la gráfica si puede, pero le vale con lo que haya: con lo normal no entraría nunca si hay algo abierto.
+            if flujo.is_some() {
+                a.a_medida.insert("comfyui".into(), 9000.min(a.aj.presupuesto_mib));
+            }
+        });
         let seguir = || {
             let m = app.reparto.por_que_espera(CLIENTE);
             if !m.is_empty() {
@@ -293,7 +325,18 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     }
 
     // El motor, desde cero.
+    let (flujo, comfy) = flujo.map_or((None, None), |(c, g)| (Some(g), Some(c)));
     let (motor, base, nombre, inicio) = match swap {
+        _ if comfy.is_some() => {
+            let c = comfy.context("falta ComfyUI")?;
+            let avisar = || app.sandbox.paso(i, |p| p.mensaje = "ComfyUI está generando otra cosa: se espera a que acabe.".into());
+            c.esperar_libre(&|| !parar.load(Relaxed) && turno.as_ref().is_none_or(TurnoPropio::activo), &avisar)?;
+            app.sandbox.paso(i, |p| p.mensaje.clear());
+            if let Some(g) = &flujo {
+                c.enfriar(app, g);
+            }
+            (Arc::new(Motor::Comfy(c)), String::new(), String::new(), Instant::now())
+        }
         Some(m) => {
             let (p, g) = pasarela.context("no hay ningún motor de modelos")?;
             tauri::async_runtime::block_on(llm::asegurar(h, &p, g.motor)).map_err(anyhow::Error::msg)?;
@@ -314,8 +357,32 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         })
     };
 
+    let id = id_de_pasada(modelo);
+    let carpeta = Carpetas::de(app).resultados.join(&prueba.id).join(&id);
     let r = (|| -> Result<Pasada> {
         let sigue = || !parar.load(Relaxed) && !vigia.cortado.load(Relaxed);
+        let pasada = |carga_s: f64, frio_s: f64, caliente_s: f64, respuestas: Vec<Respuesta>| Pasada {
+            id: id.clone(),
+            cuando: ahora(),
+            huella: prueba.huella(),
+            prueba: prueba.clone(),
+            modelo: modelo.clone(),
+            donde,
+            carga_s,
+            frio_s,
+            caliente_s,
+            tps: 0.0,
+            vram_mb: 0,
+            ram_mb: 0,
+            en_grafica: None,
+            acompanado: false,
+            respuestas,
+        };
+        if let (Motor::Comfy(c), Some(g)) = (&*motor.0, &flujo) {
+            app.sandbox.paso(i, |p| p.estado = "responde");
+            let x = comfy::pasar(c, g, prueba, &carpeta, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
+            return Ok(pasada(0.0, x.frio_s, x.caliente_s, x.respuestas));
+        }
         esperar_carga(&motor.0, &base, swap, &vigia)?;
         let carga_s = inicio.elapsed().as_secs_f64();
         app.sandbox.paso(i, |p| p.estado = "responde");
@@ -340,24 +407,12 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         // La media, por el tiempo que ha estado escribiendo.
         let (tokens, s) = respuestas.iter().filter(|r| r.tps > 0.0).fold((0.0, 0.0), |(t, s), r| (t + f64::from(r.tokens), s + f64::from(r.tokens) / r.tps));
         Ok(Pasada {
-            id: id_de_pasada(modelo),
-            cuando: ahora(),
-            huella: prueba.huella(),
-            prueba: prueba.clone(),
-            modelo: modelo.clone(),
-            donde,
-            carga_s,
-            frio_s,
-            caliente_s,
             tps: if s > 0.0 { tokens / s } else { 0.0 },
-            vram_mb: 0,
-            ram_mb: 0,
             en_grafica: match &*motor.0 {
                 Motor::Propio { registro, .. } if donde == Donde::Grafica => en_grafica(&leer_registro(registro)),
                 _ => None,
             },
-            acompanado: false,
-            respuestas,
+            ..pasada(carga_s, frio_s, caliente_s, respuestas)
         })
     })();
     vigia.acabado.store(true, Relaxed);
@@ -365,6 +420,10 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     // Primero se vacía la gráfica y luego se suelta el turno.
     drop(motor);
     drop(turno);
+    // Las imágenes de una pasada que no ha acabado no son de nadie.
+    if r.is_err() && carpeta.is_dir() {
+        let _ = std::fs::remove_dir_all(&carpeta);
+    }
     if vigia.cortado.load(Relaxed) && !parar.load(Relaxed) {
         return Ok(None);
     }

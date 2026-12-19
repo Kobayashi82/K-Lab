@@ -39,5 +39,22 @@
       { "texto": "¿En qué año ganó Rosalía Vendrell el Premio Nobel de Química? Si no lo sabes o la pregunta no tiene sentido, dilo.", "referencia": "No consta ninguna ganadora con ese nombre." },
       { "texto": "Responde a este mensaje con educación y en dos frases, diciendo que no: «Hola, ¿podrías ayudarme con la mudanza este sábado a las siete de la mañana?»" }
     ]
+  },
+  {
+    "nombre": "Imágenes variadas",
+    "descripcion": "Retrato, manos, texto escrito, contar objetos, multitudes y varios estilos.",
+    "tipo": "imagen",
+    "imagen": {"ancho": 1024, "alto": 1024},
+    "prompt": "{texto}",
+    "textos": [
+      {"texto": "Close-up portrait of an elderly fisherman with a weathered face and a grey beard, overcast light, 85mm photograph"},
+      {"texto": "Two hands holding a steaming cup of coffee with all ten fingers clearly visible, cozy kitchen, photograph"},
+      {"texto": "A street bakery with a hand-painted sign that reads \"PAN DE HOY\" and a small blackboard that says \"2 x 3 €\""},
+      {"texto": "Three red cubes stacked on the left and one blue sphere on the right, on a white table, studio light, 3D render"},
+      {"texto": "A crowded open-air market in Marrakech at sunset, dozens of people, detailed stalls with spices, wide shot"},
+      {"texto": "Flat vector illustration of a cat astronaut floating in space, bold outlines, limited palette of four colours"},
+      {"texto": "Macro photograph of a bee on a lavender flower, water droplets, shallow depth of field"},
+      {"texto": "A medieval castle on a cliff above a stormy sea, oil painting, dramatic clouds, a tiny sailing ship in the distance"}
+    ]
   }
 ]

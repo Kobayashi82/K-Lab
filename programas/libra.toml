@@ -27,6 +27,12 @@ argumentos = ["-Motor", "libra"]
 copia = ["pyproject.toml", "uv.lock"]
 aviso = "Cambia su código, no el modelo: es poca descarga. PyTorch no se toca."
 
+# Al cambiar el modelo por uno nuevo.
+[comprobar]
+ejecutar = '.venv\Scripts\python.exe'
+argumentos = ["servicio_libra.py", "--modelo", '..\..\..\Modelos\Voz\Libra', "--comprobar"]
+entorno = { HF_HUB_OFFLINE = "1" }
+
 [estado]
 puertos = [8084]
 procesos = [{ exe = "python.exe", contiene = "servicio_libra.py --puerto 8084" }]

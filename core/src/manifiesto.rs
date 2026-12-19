@@ -99,6 +99,9 @@ pub struct Programa {
     pub cerrar: Option<Accion>,
     #[serde(default)]
     pub actualizar: Option<Accion>,
+    /// Con qué se prueba que su modelo funciona, al cambiarlo por uno nuevo: acaba en 0 si va bien.
+    #[serde(default)]
+    pub comprobar: Option<Orden>,
     #[serde(default)]
     pub estado: Sondas,
     /// Notas para quien lo lea (no se usan).

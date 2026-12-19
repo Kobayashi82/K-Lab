@@ -842,3 +842,16 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 svg.lucide-cpu { color: #a3e635; }
 .sensores svg.lucide-cpu, .vacio svg.lucide-cpu { color: #a3e635; }
 .ajuste-icono:has(svg.lucide-cpu) { background: color-mix(in srgb, #a3e635 14%, transparent); }
+
+/* Modelos con archivos nuevos y cuentas */
+.nov-lista + .nov-lista { margin-top: 4px; }
+.nov-lista:empty { display: none; }
+.nov-abrir svg.ambar { color: var(--ambar); }
+.nov-abrir svg.tenue-icono { color: var(--tenue); }
+.nov-abrir > strong { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-nuevos { margin-bottom: 18px; }
+.mod-quien strong .chip { margin-left: 8px; }
+.cuenta-clave { display: flex; flex-direction: column; gap: 9px; margin: -2px 0 14px 48px; font-size: 12.5px; }
+.cuenta-clave > div { display: flex; align-items: center; gap: 8px; }
+.cuenta-clave .caja-texto { flex: 1; max-width: 420px; }
+.cuenta-clave a { color: var(--acento); white-space: nowrap; }

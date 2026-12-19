@@ -1,6 +1,7 @@
 import { Boxes, Gauge, Globe, LayoutDashboard, Monitor, Newspaper, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
 import { categoria } from "../categorias";
+import { modelosPendientes } from "./ActModelos";
 import { conNovedades } from "./Actualizaciones";
 import { useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
@@ -55,7 +56,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
   const malEntorno = foto?.entorno.filter((c) => c.resultado === "Mal").length ?? 0;
   const pausa = foto?.gpu?.bloqueo;
   const cats = foto?.categorias ?? [];
-  const nuevas = conNovedades(foto?.programas ?? []);
+  const nuevas = conNovedades(foto?.programas ?? []) + (foto ? modelosPendientes(foto.modelos) : 0);
 
   const enlaceCategoria = (c: string) => {
     const de = foto!.programas.filter((p) => p.categoria === c);

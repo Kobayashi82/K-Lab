@@ -45,6 +45,16 @@ pub fn recorrer(dir: &Path, f: &mut impl FnMut(&Path, u64)) {
     }
 }
 
+/// Lo que queda libre en el disco de una carpeta.
+pub fn libre(dir: &Path) -> std::io::Result<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    let ruta: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    let mut n = 0u64;
+    // SAFETY: `ruta` acaba en cero y `n` vive hasta que vuelve; los otros dos resultados no se piden.
+    let bien = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(ruta.as_ptr(), &mut n, std::ptr::null_mut(), std::ptr::null_mut()) };
+    if bien == 0 { Err(std::io::Error::last_os_error()) } else { Ok(n) }
+}
+
 /// Reparte lo que hay en la carpeta del programa; cada archivo va a la parte más concreta que lo contiene. Los modelos
 /// que guarda dentro (Echo) no se cuentan aquí.
 pub fn medir(p: &Programa, r: &Raiz) -> Vec<Parte> {

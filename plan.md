@@ -324,16 +324,18 @@ base `http://127.0.0.1:8082/v1`).
 
 ### Fase 7: actualizaciones y cuentas
 
-- 7.1 Cuentas: iniciar sesión en Hugging Face (token donde lo leen las herramientas), GitHub (para no quedarse sin
-  consultas a su API) y Civitai.
+- 7.1 Cuentas: Hugging Face (la clave, donde la leen las herramientas), GitHub (para no quedarse sin consultas a su API)
+  y Civitai. **Hecho** (`app/src/cuentas.rs`, en Ajustes): cada clave se comprueba en su web antes de guardarla.
 - 7.2 Comprobar si hay versión nueva del programa, de los nodos de ComfyUI y de los paquetes de Python, dos veces al
   día. **Hecho (2026-12-18, adelantado).** Los modelos, no.
 - 7.3 Antes de actualizar: novedades, tamaño de la descarga y qué se va a tocar. **Hecho** (el tamaño, cuando se sabe).
 - 7.4 Actualizar desde K-Lab con copia previa y vuelta atrás. **Hecho**: programas, nodos y paquetes sueltos. Los
   paquetes solo donde el programa no elige sus versiones (ComfyUI), sin tocar PyTorch y deshaciendo si algo no encaja.
 - 7.6 Novedades: modelos y herramientas que salen, por categorías, con resumen en inglés del Qwen 4 local. **Hecho** (`app/src/noticias.rs`).
-- 7.7 Actualizar modelos: de dónde salió cada uno ya se sabe (`datos\origenes.json`); falta comprobar si han cambiado y
-  bajarlos con copia. Un modelo que sustituye a otro, solo como aviso.
+- 7.7 Actualizar modelos. **Hecho** (`app/src/act_modelos.rs`): una vez al día se comparan con su página
+  (`datos\origenes.json` dice de dónde salió cada uno); al pedirlo se bajan diciendo antes los GB, se prueban y el de
+  antes se guarda hasta que el usuario dice que el nuevo funciona. Uno que sustituye a otro, solo como aviso. Falta que
+  los modelos que se bajen nuevos se apunten solos en `origenes.json`.
 - 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen (con un botón por fila), el menú y la ficha.
 
 **Hecho cuando:** se actualiza ACE Step o ComfyUI desde aquí y se puede deshacer.

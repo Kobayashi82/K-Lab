@@ -150,7 +150,26 @@ export interface Foto {
   entorno: Comprobacion[];
   gpu: Gpu | null;
   huecos: Hueco[];
+  modelos: EstadoModelos;
 }
+
+/** Un modelo con archivos nuevos en su página. `a_mano`: por qué no se puede actualizar desde aquí. */
+export interface ModeloNuevo { repo: string; nombre: string; commit: string; fecha: string; bytes: number; archivos: number; cambios: Cambio[]; avisos: string[]; a_mano: string | null; usan: string[]; modelos: string[] }
+/** El de antes, guardado hasta que se diga que el nuevo funciona. `probado`: K-Lab ha visto que carga. */
+export interface ModeloAnterior { repo: string; nombre: string; cuando: number; bytes: number; probado: boolean; usan: string[] }
+export interface EstadoModelos {
+  cuando: number;
+  mirando: boolean;
+  nuevas: ModeloNuevo[];
+  /** Ha salido otro que parece sustituir al de aquí: solo se avisa. */
+  sustitutos: { url: string; de: string; nuevo: string; fecha: string }[];
+  anteriores: ModeloAnterior[];
+  fallos: { repo: string; nombre: string; motivo: string; desde: number }[];
+  /** Por repo. */
+  trabajos: Record<string, Trabajo & { nombre: string }>;
+}
+/** Una cuenta. La clave no sale nunca de K-Lab. */
+export interface Cuenta { id: "huggingface" | "github" | "civitai"; hay: boolean; usuario: string | null; permiso: string | null; error: string | null }
 
 export async function orden<T = unknown>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
   if (enTauri) return invoke<T>("api", { orden: nombre, args });
@@ -188,6 +207,15 @@ export const noticiasBuscar = () => orden("noticias_buscar");
 export interface Origen { repo?: string; url?: string; titulo?: string; archivo?: string | null }
 export const origenes = () => orden<Record<string, Origen>>("origenes");
 export const modelos = (deNuevo = false) => orden<Modelo[]>("modelos", { de_nuevo: deNuevo });
+export const modelosMirar = () => orden("modelos_mirar");
+export const modelosActualizar = (repo: string) => orden("modelos_actualizar", { que: repo });
+export const modelosVolver = (repo: string) => orden("modelos_volver", { que: repo });
+export const modelosConfirmar = (repo: string) => orden("modelos_confirmar", { que: repo });
+/** No avisar más: un repo (hasta que cambie otra vez) o la dirección de un sustituto. */
+export const modelosDescartar = (que: string) => orden("modelos_descartar", { que });
+export const cuentas = () => orden<Cuenta[]>("cuentas");
+export const cuentaPoner = (id: string, clave: string) => orden("cuenta_poner", { id, clave });
+export const cuentaQuitar = (id: string) => orden("cuenta_quitar", { id });
 export const abrirModelo = (ruta: string) => orden("abrir_modelo", { ruta });
 export const configuracion = (id: string, indice: number) => orden<ArchivoConfiguracion>("configuracion", { id, indice });
 export const configuracionCopia = (id: string, indice: number, copia: string) => orden<string>("configuracion", { id, indice, copia });

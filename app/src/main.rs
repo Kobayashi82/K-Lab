@@ -2,10 +2,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acciones;
+mod act_modelos;
 mod actualizar;
 mod api_gpu;
 mod bandeja;
 mod casa;
+mod cuentas;
 mod datos;
 mod detalle;
 mod gpu;
@@ -63,6 +65,8 @@ pub struct App {
     pub novedades: novedades::Novedades,
     /// Los modelos y herramientas que van saliendo (la página «Novedades»).
     pub noticias: noticias::Noticias,
+    /// Los modelos que han cambiado en su página, y los de antes que se guardan.
+    pub act_modelos: act_modelos::ActModelos,
     /// Las actualizaciones en marcha y cómo acabaron.
     pub trabajos: actualizar::Trabajos,
     /// Los modelos de lenguaje, que pasan por K-Lab.
@@ -101,6 +105,8 @@ pub struct Foto {
     gpu: Option<Value>,
     /// Programas que necesitan sitio en la gráfica: si se cierra otro o no.
     huecos: Vec<hueco::Pregunta>,
+    /// Los modelos con archivos nuevos, los que se están bajando y los de antes que se guardan.
+    modelos: Value,
 }
 
 impl Foto {
@@ -254,6 +260,7 @@ impl App {
             entorno: self.entorno.lock().unwrap().clone(),
             gpu: self.reparto.estado(),
             huecos: self.huecos.preguntas(),
+            modelos: self.act_modelos.ver(self),
         };
         self.historia.apuntar(&f);
         f
@@ -434,6 +441,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![OCULTO])))
         .setup(move |app| {
             let datos = datos::Datos::new(&raiz);
+            cuentas::cargar(datos.dir(), &raiz.raiz);
             let reparto = reparto::Reparto::new(datos.dir());
             let huecos = hueco::Huecos::new(datos.dir());
             let st = App {
@@ -447,6 +455,7 @@ fn main() {
                 detalles: Default::default(),
                 novedades: Default::default(),
                 noticias: Default::default(),
+                act_modelos: Default::default(),
                 trabajos: Default::default(),
                 llm: Default::default(),
                 reparto,
@@ -459,6 +468,7 @@ fn main() {
             if !copia_de_pruebas() {
                 novedades::vigilar(app.handle().clone());
                 noticias::vigilar(app.handle().clone());
+                act_modelos::vigilar(app.handle().clone());
             }
             // Al arrancar se revisa el entorno y se rehace lo que falte (una copia de pruebas solo lo mira).
             let handle = app.handle().clone();

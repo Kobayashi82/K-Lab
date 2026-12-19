@@ -159,6 +159,17 @@ fn cambiar_carpeta(dir: &Path, nueva: &Path) -> Result<()> {
     quitar(&fuera)
 }
 
+/// Cierra un programa y espera a que no quede nada suyo en marcha.
+pub fn cerrar_y_esperar(app: &AppHandle, st: &App, p: &Programa) -> Result<()> {
+    crate::ordenes::ejecutar(app, "accion", &json!({ "id": p.id, "que": "cerrar" })).map_err(anyhow::Error::msg)?;
+    let fin = Instant::now() + Duration::from_secs(60);
+    while st.estado_de(p).encendido {
+        ensure!(Instant::now() < fin, "{} no se ha cerrado en un minuto: no se ha cambiado nada", p.nombre);
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Ok(())
+}
+
 // ---------- Un trabajo ----------
 
 struct Faena<'a> {
@@ -185,34 +196,17 @@ impl Faena<'_> {
     fn paso(&mut self, t: &str) -> Result<()> {
         self.comprobar_parada()?;
         self.decir(&format!("\n\u{1b}[1;36m── {t}\u{1b}[0m"));
-        if let Some(x) = self.st.trabajos.mapa.lock().unwrap().get_mut(&self.p.id) {
-            x.paso = t.into();
-        }
-        Ok(())
+        self.st.trabajos.paso(&self.p.id, t)
     }
 
     fn comprobar_parada(&self) -> Result<()> {
-        ensure!(!self.st.trabajos.parar.lock().unwrap().contains(&self.p.id), "la has parado");
-        Ok(())
+        self.st.trabajos.seguir(&self.p.id)
     }
 
     /// Ejecuta algo con la salida en el registro y espera a que acabe. Devuelve si ha ido bien.
     fn correr(&mut self, c: &mut Command) -> Result<bool> {
-        self.comprobar_parada()?;
-        let mut h = c
-            .stdin(Stdio::null())
-            .stdout(self.log.try_clone()?)
-            .stderr(self.log.try_clone()?)
-            .env("PYTHONUNBUFFERED", "1")
-            .env("PYTHONUTF8", "1")
-            .creation_flags(0x0800_0000)
-            .spawn()
-            .with_context(|| format!("no se pudo ejecutar {}", c.get_program().to_string_lossy()))?;
-        *self.st.trabajos.proceso.lock().unwrap() = Some((self.p.id.clone(), h.id()));
-        let s = h.wait();
-        *self.st.trabajos.proceso.lock().unwrap() = None;
-        self.comprobar_parada()?;
-        Ok(s?.success())
+        c.stdin(Stdio::null()).stdout(self.log.try_clone()?).stderr(self.log.try_clone()?).env("PYTHONUNBUFFERED", "1").env("PYTHONUTF8", "1").creation_flags(0x0800_0000);
+        self.st.trabajos.correr(&self.p.id, c)
     }
 
     fn entornos(&self) -> Vec<Entorno> {
@@ -221,13 +215,7 @@ impl Faena<'_> {
 
     fn cerrar(&mut self) -> Result<()> {
         self.paso("Cerrando el programa")?;
-        crate::ordenes::ejecutar(self.app, "accion", &json!({ "id": self.p.id, "que": "cerrar" })).map_err(anyhow::Error::msg)?;
-        let fin = Instant::now() + Duration::from_secs(60);
-        while self.st.estado_de(self.p).encendido {
-            ensure!(Instant::now() < fin, "no se ha cerrado en un minuto: no se ha cambiado nada");
-            std::thread::sleep(Duration::from_millis(500));
-        }
-        Ok(())
+        cerrar_y_esperar(self.app, self.st, self.p)
     }
 
     // ----- Programa -----
@@ -547,6 +535,58 @@ impl Trabajos {
         self.mapa.lock().unwrap().get(id).filter(|t| !caducado(t, ahora())).cloned()
     }
 
+    /// Apunta uno que empieza, si no hay ya otro de lo mismo.
+    pub fn nuevo(&self, id: &str, que: &str) -> Result<()> {
+        let mut m = self.mapa.lock().unwrap();
+        ensure!(m.get(id).is_none_or(|t| t.fin.is_some()), "ya se está actualizando");
+        m.insert(id.into(), Trabajo { que: que.into(), paso: "Esperando su turno".into(), inicio: ahora(), fin: None, bien: false, mensaje: String::new() });
+        self.parar.lock().unwrap().retain(|x| x != id);
+        Ok(())
+    }
+
+    pub fn en_marcha(&self, id: &str) -> bool {
+        self.mapa.lock().unwrap().get(id).is_some_and(|t| t.fin.is_none())
+    }
+
+    /// Van de uno en uno: mientras no se suelte, los demás esperan.
+    pub fn turno(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.turno.lock().unwrap()
+    }
+
+    /// Falla si se ha pedido pararlo.
+    pub fn seguir(&self, id: &str) -> Result<()> {
+        ensure!(!self.parar.lock().unwrap().iter().any(|x| x == id), "la has parado");
+        Ok(())
+    }
+
+    /// Por dónde va.
+    pub fn paso(&self, id: &str, t: &str) -> Result<()> {
+        self.seguir(id)?;
+        if let Some(x) = self.mapa.lock().unwrap().get_mut(id) {
+            x.paso = t.into();
+        }
+        Ok(())
+    }
+
+    /// Ejecuta algo, que se puede parar, y espera a que acabe. Devuelve si ha ido bien.
+    pub fn correr(&self, id: &str, c: &mut Command) -> Result<bool> {
+        self.seguir(id)?;
+        let mut h = c.spawn().with_context(|| format!("no se pudo ejecutar {}", c.get_program().to_string_lossy()))?;
+        *self.proceso.lock().unwrap() = Some((id.into(), h.id()));
+        let s = h.wait();
+        *self.proceso.lock().unwrap() = None;
+        self.seguir(id)?;
+        Ok(s?.success())
+    }
+
+    pub fn acabar(&self, id: &str, res: Result<String>) {
+        if let Some(t) = self.mapa.lock().unwrap().get_mut(id) {
+            t.fin = Some(ahora());
+            t.bien = res.is_ok();
+            t.mensaje = res.unwrap_or_else(|e| format!("{e:#}"));
+        }
+    }
+
     /// Olvida el resultado de uno que ya acabó.
     pub fn visto(&self, id: &str) {
         self.mapa.lock().unwrap().retain(|k, t| k != id || t.fin.is_none());
@@ -579,16 +619,11 @@ pub fn empezar(app: &AppHandle, p: Programa, pedido: Pedido, cerrar: bool) -> Re
     let hay_que_cerrar = en_marcha && !(matches!(pedido, Pedido::Programa) && p.actualizar.as_ref().is_some_and(|a| a.en_marcha));
     ensure!(!hay_que_cerrar || cerrar, "{} está en marcha: hay que cerrarlo antes", p.nombre);
     ensure!(!hay_que_cerrar || p.cerrar.is_some() || !p.arrancar.is_empty(), "{} está en marcha y K-Lab no puede cerrarlo: ciérralo tú antes", p.nombre);
-    {
-        let mut m = st.trabajos.mapa.lock().unwrap();
-        ensure!(m.get(&p.id).is_none_or(|t| t.fin.is_some()), "{} ya se está actualizando", p.nombre);
-        m.insert(p.id.clone(), Trabajo { que: que.clone(), paso: "Esperando su turno".into(), inicio: ahora(), fin: None, bien: false, mensaje: String::new() });
-    }
-    st.trabajos.parar.lock().unwrap().retain(|x| *x != p.id);
+    st.trabajos.nuevo(&p.id, &que)?;
     let app = app.clone();
     std::thread::spawn(move || {
         let st = app.state::<App>();
-        let _turno = st.trabajos.turno.lock().unwrap();
+        let _turno = st.trabajos.turno();
         let res = (|| -> Result<String> {
             let ruta_log = registro(st.datos.dir(), &p.id);
             std::fs::create_dir_all(ruta_log.parent().unwrap_or(Path::new(".")))?;
@@ -627,12 +662,7 @@ pub fn empezar(app: &AppHandle, p: Programa, pedido: Pedido, cerrar: bool) -> Re
             Pedido::Nodos { nombres } => Que::Nodos(nombres.clone()),
             Pedido::VolverNodo { nombre } => Que::Nodos(vec![nombre.clone()]),
         });
-        let mut m = st.trabajos.mapa.lock().unwrap();
-        if let Some(t) = m.get_mut(&p.id) {
-            t.fin = Some(ahora());
-            t.bien = res.is_ok();
-            t.mensaje = res.unwrap_or_else(|e| format!("{e:#}"));
-        }
+        st.trabajos.acabar(&p.id, res);
     });
     Ok(())
 }

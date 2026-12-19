@@ -78,6 +78,12 @@ copia = []                               # lo que se guarda antes: archivos, car
 en_marcha = false                        # true: se puede actualizar sin cerrarlo
 aviso = "Lo que conviene saber antes."
 
+# Con qué se prueba su modelo cuando se cambia por uno nuevo (opcional): acaba en 0 si funciona. Sin esto, lo prueba el
+# usuario.
+[comprobar]
+ejecutar = '.venv\Scripts\python.exe'
+argumentos = ["servicio.py", "--comprobar"]
+
 # Los ajustes importantes, con formulario. patron: expresión regular con un grupo, el valor (se cambian todas las veces).
 [[ajustes]]
 en = 'ACE Step\.env'                     # la ruta de una de sus configuraciones
@@ -193,3 +199,26 @@ empieza por `ERROR:`. Si en `copia` está `uv.lock`, volver atrás es recuperarl
 Lo que no se puede comprobar sale en el Resumen en cuanto la dirección no vale (404, repositorio borrado, la versión no
 aparece) o, si es cosa de la conexión, cuando lleva más de un día. Mientras, vale lo último que se supo. La dirección se
 cambia en `novedades` del manifiesto y, si la lleva, en su `.ps1`.
+
+## Modelos
+
+`datos\origenes.json` dice de qué página salió cada modelo, con su commit y su suma. Una vez al día K-Lab mira si esa página
+ha cambiado y, si han cambiado los archivos que hay aquí (los pesos y lo que los acompaña: `config.json`, el
+vocabulario...), lo enseña en el Resumen y en Modelos con lo que hay que bajar. Si solo cambia el texto de la página, no
+dice nada.
+
+Al actualizar, la descarga va a `Modelos\Descargas` (si se corta o se para, sigue donde estaba) y se comprueba su suma.
+Luego se cierran los programas que usan el modelo, los archivos de ahora pasan a `Modelos\Anteriores`, se ponen los nuevos y
+se prueban con `[comprobar]` del manifiesto. Si la prueba falla, vuelven los de antes. Si no, los de antes se quedan hasta que
+el usuario dice que el nuevo funciona (se borran) o que no (vuelven).
+
+No se actualizan desde K-Lab, solo se avisa: lo que está en la caché de Hugging Face (lo baja su programa), lo que
+Strata tiene preparado aparte, lo que en su página tiene ahora otro nombre, y un modelo distinto que parece sustituir a uno de
+aquí (mismo nombre con un número de versión mayor y un tamaño parecido; en Civitai, una versión posterior para el mismo
+modelo base).
+
+## Cuentas
+
+La clave de Hugging Face se guarda en `HF_HOME\token`, donde la leen sus herramientas. Las de GitHub y Civitai, en
+`datos\cuentas.json`, cifradas por Windows para el usuario. La interfaz las puede poner y quitar, pero nunca las lee, y cada
+una solo se manda a su web.

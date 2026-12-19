@@ -25,7 +25,7 @@ const MAX_CAMBIOS: usize = 40;
 /// A partir de cuántos commits un nodo da un salto grande (cambio de versión mayor, de dueño...).
 const SALTO: u64 = 200;
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Cambio {
     pub titulo: String,
     #[serde(default)]
@@ -63,7 +63,7 @@ pub struct Novedad {
 }
 
 /// Un fallo de la conexión o de la web, que se arregla solo, y no de que la dirección ya no valga.
-fn pasajero(error: &str) -> bool {
+pub fn pasajero(error: &str) -> bool {
     const SON: &[&str] = &["no se pudo preguntar", "no deja hacer más consultas", "ha respondido 5", "ha respondido 429", "unable to access", "Could not resolve", "timed out", "Connection", "ha tardado"];
     SON.iter().any(|x| error.contains(x))
 }
@@ -179,11 +179,27 @@ fn toca_avisar(cambios: &[Cambio], calma: u32) -> bool {
 // ---------- Internet ----------
 
 pub fn agente(segundos: u64) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(segundos))).user_agent("K-Lab").http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(segundos))).user_agent("K-Lab").http_status_as_error(false).redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost).build().into()
 }
 
+/// Una página o una API. Si hay una cuenta de esa web, se entra con ella; si la web la rechaza, sin ella.
 pub fn texto(url: &str) -> Result<String> {
-    let mut r = agente(30).get(url).call().with_context(|| format!("no se pudo preguntar a {}", url.split('/').nth(2).unwrap_or(url)))?;
+    let pedir = |clave: Option<&str>| {
+        let mut q = agente(30).get(url);
+        if let Some(c) = clave {
+            q = q.header("Authorization", format!("Bearer {c}"));
+        }
+        q.call().with_context(|| format!("no se pudo preguntar a {}", url.split('/').nth(2).unwrap_or(url)))
+    };
+    let cuenta = crate::cuentas::para(url);
+    let mut r = pedir(cuenta.as_ref().map(|c| c.1.as_str()))?;
+    if let (401, Some((id, _))) = (r.status().as_u16(), &cuenta) {
+        // Hugging Face responde 401 también a lo que no existe: solo es la clave si sin ella se puede.
+        r = pedir(None)?;
+        if r.status().is_success() {
+            crate::cuentas::rechazada(id);
+        }
+    }
     match r.status().as_u16() {
         200 => Ok(r.body_mut().with_config().limit(40 * 1024 * 1024).read_to_string()?),
         403 | 429 if url.contains("api.github.com") => bail!("GitHub no deja hacer más consultas por ahora: prueba dentro de una hora"),

@@ -190,6 +190,39 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         }
         // De dónde salió cada modelo de este PC (datos\origenes.json), por su ruta.
         "origenes" => Ok(std::fs::read(app.datos.dir().join("origenes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}))),
+        // Comprobar ahora si los modelos han cambiado en su página, en segundo plano.
+        "modelos_mirar" => {
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                if let Err(e) = crate::act_modelos::mirar(&h, None) {
+                    eprintln!("no se han podido comprobar los modelos: {e:#}");
+                }
+            });
+            Ok(Value::Null)
+        }
+        // Bajar el nuevo, volver al de antes, dar por bueno el nuevo (borra el de antes) o no querer lo que se ofrece.
+        "modelos_actualizar" | "modelos_volver" | "modelos_confirmar" | "modelos_descartar" => {
+            let que = a.get("que").and_then(Value::as_str).ok_or("falta el modelo")?;
+            match orden {
+                "modelos_actualizar" => crate::act_modelos::empezar(handle, que),
+                "modelos_volver" => crate::act_modelos::volver(handle, que),
+                "modelos_confirmar" => crate::act_modelos::confirmar(handle, que),
+                _ => app.act_modelos.descartar(app.datos.dir(), que),
+            }
+            .map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        // Las cuentas: cómo están, poner la clave de una o quitarla. La clave nunca sale de aquí.
+        "cuentas" => serde_json::to_value(crate::cuentas::ver()).map_err(|e| e.to_string()),
+        "cuenta_poner" | "cuenta_quitar" => {
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta la cuenta")?;
+            match orden {
+                "cuenta_poner" => crate::cuentas::poner(id, a.get("clave").and_then(Value::as_str).ok_or("falta la clave")?),
+                _ => crate::cuentas::quitar(id),
+            }
+            .map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
         // Los modelos y herramientas nuevos (la página «Novedades»), y buscarlos ahora.
         "noticias" => Ok(app.noticias.ver(app.datos.dir())),
         "noticias_pausa" => {

@@ -123,6 +123,8 @@ struct Guardado {
     intento: f64,
     /// El usuario ha parado los resúmenes, hasta que los reanude.
     pausa: bool,
+    /// Había cuenta de Hugging Face la última vez.
+    con_cuenta: bool,
     errores: Vec<String>,
     lista: Vec<Noticia>,
 }
@@ -156,6 +158,11 @@ impl Noticias {
     pub fn pausar(&self, datos: &Path, si: bool) {
         self.con(datos, |g| g.pausa = si);
         self.guardar(datos);
+    }
+
+    /// Los modelos que han salido, con su fecha.
+    pub fn repos(&self, datos: &Path) -> Vec<(String, String)> {
+        self.con(datos, |g| g.lista.iter().filter(|n| !n.github).flat_map(|n| std::iter::once(&n.repo).chain(n.variantes.iter().map(|v| &v.repo)).map(|r| (r.clone(), n.fecha.clone()))).collect())
     }
 
     /// Para la interfaz.
@@ -194,8 +201,8 @@ fn falta_resumen(n: &Noticia) -> bool {
 
 // ---------- Quitar el ruido ----------
 
-/// El nombre sin autor ni lo que dice cómo está empaquetado: los repos de un mismo modelo dan el mismo.
-fn familia(repo: &str) -> String {
+/// El nombre, en minúsculas, sin autor ni lo que dice cómo está empaquetado.
+pub fn sin_envase(repo: &str) -> String {
     static COLA: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)[-_. ]+(gguf|comfyui|comfy|diffusers|fp8|fp16|bf16|fp4|nf4|int[48]|[248]-?bits?|awq|gptq|exl[23]|mlx|onnx|hf|safetensors|repackaged|scaled|q\d\w*|nvfp4|mxfp4)$").unwrap()
     });
@@ -203,11 +210,16 @@ fn familia(repo: &str) -> String {
     while let Some(i) = COLA.find(&n).map(|m| m.start()) {
         n.truncate(i);
     }
-    n.replace(['_', '.', ' '], "-")
+    n
+}
+
+/// Los repos de un mismo modelo dan el mismo.
+fn familia(repo: &str) -> String {
+    sin_envase(repo).replace(['_', '.', ' '], "-")
 }
 
 /// Cómo está empaquetado, si el nombre lo dice.
-fn tipo_de(repo: &str) -> Option<&'static str> {
+pub fn tipo_de(repo: &str) -> Option<&'static str> {
     const TIPOS: &[(&str, &str)] = &[("gguf", "GGUF"), ("comfy", "ComfyUI"), ("fp8", "fp8"), ("int8", "int8"), ("nvfp4", "nvfp4"), ("awq", "AWQ"), ("gptq", "GPTQ"), ("4bit", "4 bits"), ("onnx", "ONNX")];
     let n = repo.to_lowercase();
     TIPOS.iter().find(|(x, _)| n.contains(x)).map(|(_, t)| *t)
@@ -274,7 +286,7 @@ fn cabe(lenguaje: bool, parametros: u64, archivos: &[(String, u64)]) -> Option<(
 const HF: &str = "https://huggingface.co/api/models";
 
 /// Una consulta a Hugging Face. Sin cuenta deja 500 cada 5 minutos: si se pasa, se espera.
-fn hf(url: &str) -> Result<Value> {
+pub fn hf(url: &str) -> Result<Value> {
     for _ in 0..5 {
         std::thread::sleep(PAUSA);
         match json_de(url) {
@@ -604,6 +616,19 @@ pub fn vigilar(app: AppHandle) {
             let (cuando, intento) = st.noticias.con(st.datos.dir(), |g| (g.cuando, g.intento));
             if ahora() - cuando > CADA_S && ahora() - intento > REPETIR_S {
                 buscar(&app);
+            }
+            // Con una cuenta recién puesta, las fichas que pedían entrar se vuelven a intentar.
+            let hay = crate::cuentas::hay(crate::cuentas::HF);
+            let cambia = st.noticias.con(st.datos.dir(), |g| {
+                let cambia = g.con_cuenta != hay;
+                if cambia && hay {
+                    g.lista.iter_mut().filter(|n| n.resumen.is_none()).for_each(|n| n.intentos = 0);
+                }
+                g.con_cuenta = hay;
+                cambia
+            });
+            if cambia {
+                st.noticias.guardar(st.datos.dir());
             }
             let quedan = resumir_unos(&app);
             std::thread::sleep(Duration::from_secs(if quedan { 10 } else { 60 }));

@@ -1,12 +1,13 @@
-import { ArrowDownWideNarrow, Boxes, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
+import { ArrowDownWideNarrow, Boxes, CheckCircle2, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
 import { categoria } from "../categorias";
+import FilasModelos, { hayModelos } from "../componentes/ActModelos";
 import CajaTexto from "../componentes/CajaTexto";
-import { Avatar, Boton, ChipVariante, nombreModelo, Vacio } from "../componentes/comunes";
+import { Avatar, Boton, ChipVariante, nombreModelo, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
-import { bytes, plural } from "../formato";
+import { bytes, hace, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
 
 const suma = (l: Modelo[]) => l.reduce((s, m) => s + m.bytes, 0);
@@ -46,6 +47,14 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
     cargar(false);
     api.origenes().then(setOrigenes, () => {});
   }, [cargar]);
+  // Al acabar de cambiar uno, su tamaño y su origen son otros.
+  const acabados = Object.values(foto?.modelos.trabajos ?? {}).map((t) => t.fin ?? 0).join();
+  useEffect(() => {
+    if (acabados) {
+      cargar(false);
+      api.origenes().then(setOrigenes, () => {});
+    }
+  }, [acabados, cargar]);
 
   const de = ruta.de ?? null;
   const vistos = useMemo(() => {
@@ -74,6 +83,26 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
       <p className="pagina-texto tenue">
         Los archivos de modelo de <code>Modelos</code>, los que guardan los programas en su carpeta y la caché de Hugging Face. Quién usa cada uno sale de los manifiestos y de las configuraciones que los nombran.
       </p>
+      <Panel
+        titulo="Actualizaciones"
+        className="mod-nuevos"
+        accion={
+          <span className="act-cuando">
+            {foto.modelos.mirando ? "comprobando…" : foto.modelos.cuando ? `comprobado hace ${hace(foto.modelos.cuando)}` : "sin comprobar todavía"}
+            <Boton icono={RefreshCw} pequeno tipo="fantasma" disabled={foto.modelos.mirando} onClick={() => hacer("No se pudo comprobar", () => api.modelosMirar())} title="Comprobar ahora si han cambiado en su página" />
+          </span>
+        }
+      >
+        {hayModelos(foto.modelos) ? (
+          <ul className="nov-lista">
+            <FilasModelos m={foto.modelos} />
+          </ul>
+        ) : (
+          <p className="act-al-dia">
+            <CheckCircle2 size={15} /> {foto.modelos.cuando ? "Los modelos son los mismos que hay en su página." : "Se comprueba una vez al día."}
+          </p>
+        )}
+      </Panel>
       <div className="filtros">
         {filtro(null, `Todos (${lista.length})`, lista)}
         {foto.programas
@@ -120,7 +149,10 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
               {l.map((m) => (
                 <div key={m.ruta} className="mod-fila">
                   <span className="mod-quien" title={m.ruta}>
-                    <strong>{nombreModelo(m)}</strong>
+                    <strong>
+                      {nombreModelo(m)}
+                      {foto.modelos.nuevas.some((n) => n.modelos.includes(m.ruta)) && <span className="chip chip-ambar">archivos nuevos</span>}
+                    </strong>
                     <small>
                       {m.carpeta || "—"}
                       {m.partes > 1 && ` · ${m.partes} partes`}

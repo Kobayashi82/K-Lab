@@ -1,6 +1,7 @@
 import { Activity, AlertTriangle, ArrowRight, CircleCheck, Gauge, PauseCircle, Power, RefreshCw } from "lucide-react";
 import Actividad from "../componentes/Actividad";
 import { Avatar, Barra, Boton, Panel, Vacio } from "../componentes/comunes";
+import FilasModelos, { hayModelos } from "../componentes/ActModelos";
 import { conFallos, conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
@@ -14,7 +15,8 @@ export default function Resumen() {
   const marcha = foto.programas.filter((p) => p.ahora.encendido);
   const g = foto.gpu?.medidor?.gpu;
   const avisosProg = foto.programas.filter((p) => p.avisos.length);
-  const mirando = foto.programas.some((p) => p.mirando);
+  const mirando = foto.programas.some((p) => p.mirando) || foto.modelos.mirando;
+  const conModelos = hayModelos(foto.modelos);
   const ultima = Math.min(...foto.programas.map((p) => p.nuevo?.cuando ?? 0));
   const turnos = [...(foto.gpu?.activos ?? []), ...(foto.gpu?.avisando ?? []), ...(foto.gpu?.cola ?? [])];
   // Quien usa la gráfica de verdad (la VRAM medida), pida turno o no (la web de ACE Step no lo pide).
@@ -79,7 +81,7 @@ export default function Resumen() {
               type="button"
               className="btn btn-fantasma btn-icono btn-peq nov-mirar"
               disabled={mirando}
-              onClick={() => hacer("No se pudo comprobar", () => api.novedadesMirar())}
+              onClick={() => hacer("No se pudo comprobar", () => Promise.all([api.novedadesMirar(), api.modelosMirar()]))}
               title={mirando ? "Comprobando…" : `Comprobar ahora si hay versiones nuevas${ultima ? ` (comprobado hace ${hace(ultima)})` : ""}`}
               aria-label="Comprobar si hay versiones nuevas"
             >
@@ -87,8 +89,15 @@ export default function Resumen() {
             </button>
           }
         >
-          {conNovedades(foto.programas) || conFallos(foto.programas) || foto.programas.some((p) => p.trabajo) ? (
-            <PanelNovedades programas={foto.programas} abrirFicha={(id) => ir({ pagina: "resumen" }, id)} />
+          {conNovedades(foto.programas) || conFallos(foto.programas) || foto.programas.some((p) => p.trabajo) || conModelos ? (
+            <>
+              <PanelNovedades programas={foto.programas} abrirFicha={(id) => ir({ pagina: "resumen" }, id)} />
+              {conModelos && (
+                <ul className="nov-lista">
+                  <FilasModelos m={foto.modelos} />
+                </ul>
+              )}
+            </>
           ) : (
             <Vacio icono={CircleCheck} titulo="Todo al día" texto={ultima ? `Comprobado hace ${hace(ultima)}` : "Aún no se ha comprobado."} />
           )}

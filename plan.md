@@ -266,9 +266,14 @@ bloquean entre ellos. Con un juego o en pausa se sigue sin turno. `code64k` (Con
 
 ### Fase 5: la gráfica (GPU Swap dentro)
 
-**A medias (2026-12-19), en la rama `fase-5`.** Hecho el reparto en Rust (`core/src/turnos.rs`, `core/src/juegos.rs`,
-`app/src/reparto.rs`, `app/src/api_gpu.rs`) y probado con los tests de GPU Swap y su cliente de Python. Falta la
-interfaz, traer sus datos, probarlo con los programas de verdad, 5.3, 5.4 y 5.5. GPU Swap sigue siendo quien reparte.
+**Hecha (2026-12-19).** Los turnos, en `core/src/turnos.rs`, `app/src/reparto.rs` y `app/src/api_gpu.rs`; los juegos, en
+`core/src/juegos.rs`; hacer sitio entre los programas que no piden turno, en `core/src/hueco.rs` y `app/src/hueco.rs`.
+Pasan los tests de GPU Swap con su cliente de Python, y se ha probado con Qwen4, ACE Music, Echo conectado y un trabajo de
+música de Radio Slop. Sin hacer: los horarios de 5.4. Lo que cambió al hacerlo:
+- Un juego solo cuenta si usa la gráfica (VRAM o motor 3D); K-Fitness y K-Movies no son juegos (usuario, 2026-12-19).
+- Ningún programa carga al abrirse, sino al usarlo: K-Lab mira cuándo empieza a cargar uno y no le cabe.
+- La pregunta y la cuenta atrás salen en el PC y también en la web, para cuando se usa desde fuera (usuario, 2026-12-19).
+- Lo de un turno no se toca, y Echo, Radio Slop y Anyone no llevan prioridad: ya la dicen al pedir turno.
 
 - 5.1 Reescribir GPU Swap en Rust, dentro del núcleo, sin cambiar su comportamiento. Sus 63 tests en Python son la
   especificación. La medición por proceso (contadores PDH) va con el crate `windows`.
@@ -291,7 +296,8 @@ interfaz, traer sus datos, probarlo con los programas de verdad, 5.3, 5.4 y 5.5.
   - No descargar por falta de sitio si nadie ha pedido turno. GPU Swap lo hace: si lo aprendido de un programa pasa
     del presupuesto (ComfyUI: 11.405 MB de 11.300), se lo pide cada 3 s aunque esté solo. Se arregla aquí, no allí
     (usuario, 2026-12-19).
-- 5.5 Retirar GPU Swap, su arranque con Windows y la categoría «Servicios»; dejar su repo archivado con una nota. `ProjectAI` queda vacío.
+- 5.5 Retirar GPU Swap, su arranque con Windows y la categoría «Servicios», y dejar su repo con una nota. **Hecho**; su carpeta sigue
+  en `ProjectAI` hasta que el usuario diga.
 
 **Hecho cuando:** solo queda un proceso en segundo plano, y Echo y Radio Slop siguen pidiendo turno igual que antes.
 
@@ -355,7 +361,7 @@ interfaz, traer sus datos, probarlo con los programas de verdad, 5.3, 5.4 y 5.5.
 | Ollama | **Se quita**: no aporta nada que no haga Llama-CPP y no tiene modelos (usuario, 2026-12-18) |
 | Pasarela de LLM | **Sí**, en el 8082 (usuario, 2026-12-18) |
 | Pasarela de voz | **Sí**, después de la de LLM; Echo y Radio Slop se adaptan (usuario, 2026-12-18) |
-| GPU Swap | **Se absorbe en la fase 5**, reescrito en Rust, misma API (usuario, 2026-12-18) |
+| GPU Swap | **Absorbido** (fase 5), reescrito en Rust, misma API (usuario, 2026-12-18) |
 | Temperatura y consumo de la CPU | **No se ponen**: harían falta LibreHardwareMonitor, su controlador y permisos de administrador siempre, por dos cifras informativas (usuario, 2026-12-18) |
 | Proyectos propios | Echo, Radio Slop, Anyone y K-Fitness **no se tocan hasta tener lo básico**; se cambian en las fases 4 y 6 (usuario, 2026-12-18) |
 | Nada fuera de K-Lab | Motores y datos grandes dentro de `E:\K-Lab` (Strata con `STRATA_COMPONENTS_DIR`) (usuario, 2026-12-18) |

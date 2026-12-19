@@ -118,7 +118,7 @@ export function Proveedor({ children }: { children: ReactNode }) {
   }, []);
 
   // Más a menudo mientras algo arranca o se cierra.
-  const prisa = Object.keys(enCurso).length > 0 || !!foto?.programas.some((p) => p.trabajo?.fin === null);
+  const prisa = Object.keys(enCurso).length > 0 || !!foto?.programas.some((p) => p.trabajo?.fin === null) || !!foto?.gpu?.avisando.length;
 
   // Cuando acaba una actualización, se avisa (también si se está en otra página).
   const actualizando = useRef<Set<string>>(new Set());

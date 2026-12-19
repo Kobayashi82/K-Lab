@@ -7,7 +7,7 @@ escrito hace que el manifiesto entero no se lea, y el error sale arriba en la ve
 
 ```toml
 nombre = "ACE Step"                      # obligatorio
-categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz, Motores o Servicios
+categoria = "Audio"                      # obligatorio: Texto, Audio, Imagen, Voz o Motores
 propio = false                           # true para los proyectos del usuario
 descripcion = "Música con ACE-Step 1.5 (Gradio)."
 carpeta = '{raiz}\Audio\ACE Step'        # obligatorio. {raiz} = E:\K-Lab; también vale %VARIABLE%

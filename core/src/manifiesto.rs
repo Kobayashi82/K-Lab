@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::rutas::Raiz;
 
 /// Las categorías, en el orden en que se enseñan. Las de programas son las carpetas de `E:\K-Lab`; «Motores» es lo que
-/// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap) y «Servicios», lo que funciona por debajo
-/// (GPU Swap, hasta que K-Lab lo absorba); las dos van con el sistema.
-pub const CATEGORIAS: &[&str] = &["Audio", "Imagen", "Texto", "Voz", "Motores", "Servicios"];
+/// carga los modelos para los demás (llama.cpp, Strata, Bonsai y Llama-Swap); va
+/// con el sistema.
+pub const CATEGORIAS: &[&str] = &["Audio", "Imagen", "Texto", "Voz", "Motores"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -1,6 +1,6 @@
-//! Hacer sitio en la gráfica entre los programas que no piden turno (la decisión, en `klab_core::hueco`). Cuándo:
-//! - al arrancar desde K-Lab uno que carga sus modelos al abrirse (ACE Music, ACE Step);
-//! - cuando uno está usando la gráfica y casi no queda VRAM: ComfyUI y los modelos de lenguaje cargan al usarlos.
+//! Hacer sitio en la gráfica entre los programas que no piden turno (la decisión, en `klab_core::hueco`). Todos cargan sus
+//! modelos al usarlos, no al abrirse: se hace cuando uno empieza a cargar y lo que suele ocupar no cabe, o cuando la está
+//! usando y casi no queda VRAM.
 //!
 //! Echo, Radio Slop y Anyone no entran: lo suyo lo llevan los turnos. Tampoco se toca lo que usa un turno. Se libera
 //! sin cerrar el programa si se puede (`suelta` en su manifiesto) y, si no, cerrándolo.
@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use klab_core::hueco::{Nivel, Ocupa, QUIETO_S, decidir};
+use klab_core::hueco::{Nivel, Ocupa, decidir};
 use klab_core::turnos::{self, Tamanos};
 use klab_core::{Programa, grafica};
 use serde::Serialize;
@@ -25,7 +25,9 @@ use crate::{App, ordenes, reparto};
 /// Con menos que esto libre, la gráfica está llena.
 const LLENA_MB: u64 = 1500;
 /// Lo que ocupa menos no merece la pena quitarlo.
-const ESTORBA_MB: u64 = 500;
+const ESTORBA_MB: u64 = 1000;
+/// Con menos que esto sin tocarla, se da por hecho que está en algo.
+const USANDO_S: f64 = 15.0;
 /// Cuánto se calla una pregunta que se contestó con «Dejarlo».
 const CALLAR: Duration = Duration::from_secs(30 * 60);
 /// Lo que dura una pregunta sin contestar.
@@ -117,7 +119,8 @@ pub fn mirar(app: &AppHandle) {
     let Some(g) = grafica::sensores() else { return };
     let ahora: Vec<(String, u64, f32, usize)> = st.con_sondeo(|_, p, e| p.iter().zip(e).map(|(p, e)| (p.id.clone(), e.vram_mb, e.gpu, e.procesos.len())).collect());
     st.huecos.picos.lock().unwrap().observar(&ahora.iter().map(|(id, v, ..)| (id.clone(), *v as u32)).collect::<BTreeMap<_, _>>());
-    let mut activos: Vec<&str> = Vec::new();
+    // Los que la usan, y si están cargando.
+    let mut activos: Vec<(&str, bool)> = Vec::new();
     {
         let mut usos = st.huecos.usos.lock().unwrap();
         for (id, vram, gpu, _) in &ahora {
@@ -132,7 +135,7 @@ pub fn mirar(app: &AppHandle) {
                 u.ultimo = Instant::now();
             }
             if *gpu >= 10.0 || carga {
-                activos.push(id);
+                activos.push((id, carga));
             }
             u.vram = *vram;
         }
@@ -149,9 +152,8 @@ pub fn mirar(app: &AppHandle) {
             let vivo = ahora.iter().any(|a| a.0 == q.quien && a.3 > 0);
             let cabe = libre >= q.necesita.max(LLENA_MB);
             let ocupan = q.programas.iter().any(|x| ahora.iter().any(|a| a.0 == x.id && a.1 >= ESTORBA_MB));
-            // Al arrancar tarda un poco en verse su proceso.
             let d = q.desde.map_or(Duration::MAX, |d| d.elapsed());
-            d > PREGUNTA || cabe || !ocupan || (!vivo && d > Duration::from_secs(30))
+            d > PREGUNTA || cabe || !ocupan || !vivo
         })
         .map(|q| q.id)
         .collect();
@@ -172,28 +174,25 @@ pub fn mirar(app: &AppHandle) {
             return aparte(&app.clone(), move || soltar(&app, &p, &format!("{min} min sin uso")));
         }
     }
-    if libre >= LLENA_MB {
+    // Lo que le falta a uno para lo que suele ocupar: lo medido del programa o, la primera vez, lo de su recurso.
+    let falta = |p: &Programa| {
+        let medido = st.huecos.pico(&p.id).into_iter();
+        let recurso = p.gpu.first().filter(|_| p.gpu.len() == 1).map(|r| st.reparto.con_leer(|a| a.mib(r)));
+        let tiene = ahora.iter().find(|a| a.0 == p.id).map_or(0, |a| a.1);
+        u64::from(medido.chain(recurso).max().unwrap_or(0)).saturating_sub(tiene).max(LLENA_MB)
+    };
+    let Some((p, necesita)) = activos
+        .iter()
+        .filter_map(|(id, carga)| Some((st.programa(id)?, *carga)))
+        .filter(|(p, _)| elegible(&st, p))
+        .map(|(p, carga)| (falta(&p), p, carga))
+        .find(|(n, _, carga)| libre < LLENA_MB || (*carga && libre < *n))
+        .map(|(n, p, _)| (p, n))
+    else {
         return;
-    }
-    let Some(p) = activos.iter().filter_map(|id| st.programa(id)).find(|p| elegible(&st, p)) else { return };
-    let tiene = ahora.iter().find(|a| a.0 == p.id).map_or(0, |a| a.1);
-    let necesita = u64::from(st.huecos.pico(&p.id).unwrap_or(0)).saturating_sub(tiene).max(LLENA_MB);
+    };
     let app = app.clone();
     aparte(&app.clone(), move || pedir_sitio(&app, &p, necesita, libre));
-}
-
-/// Antes de arrancar un programa que carga al abrirse. Espera a que se libere lo que no hace falta preguntar.
-pub fn antes_de_arrancar(app: &AppHandle, p: &Programa) {
-    let st = app.state::<App>();
-    if !st.reparto.activo() || !elegible(&st, p) || p.suelta.is_some() {
-        return;
-    }
-    let partida = match p.gpu.as_slice() {
-        [r] => Some(st.reparto.con_leer(|a| a.mib(r))),
-        _ => None,
-    };
-    let (Some(necesita), Some(g)) = (st.huecos.pico(&p.id).or(partida), grafica::sensores()) else { return };
-    pedir_sitio(app, p, u64::from(necesita), g.total.saturating_sub(g.usada));
 }
 
 fn aparte(app: &AppHandle, f: impl FnOnce() + Send + 'static) {
@@ -231,7 +230,7 @@ fn pedir_sitio(app: &AppHandle, p: &Programa, necesita: u64, libre: u64) {
         .preguntar
         .iter()
         .filter_map(|id| Some((de(id)?, otros.iter().find(|o| o.id == *id)?)))
-        .map(|(o, u)| Estorba { id: o.id.clone(), nombre: o.nombre.clone(), vram: u.vram, usando: u.quieto_s < QUIETO_S, cierra: o.suelta.is_none() })
+        .map(|(o, u)| Estorba { id: o.id.clone(), nombre: o.nombre.clone(), vram: u.vram, usando: u.quieto_s < USANDO_S, cierra: o.suelta.is_none() })
         .collect();
     let id = {
         let mut l = st.huecos.preguntas.lock().unwrap();

@@ -487,6 +487,9 @@ impl Arbitro {
             d["renovar_cada"] = r1(self.aj.tiempos.ttl_s / 3.0).into();
             d["lleva"] = r1(ahora - t.concedido).into();
         }
+        if t.estado == Estado::Avisando {
+            d["empieza_en"] = r1((t.creado + f64::from(self.aj.aviso_s) - ahora).max(0.0)).into();
+        }
         if t.estado == Estado::Cancelando {
             d["cancelar"] = true.into();
             d["plazo_en"] = r1(t.plazo - ahora).into();

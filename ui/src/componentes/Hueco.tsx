@@ -3,7 +3,7 @@
 import { Cpu } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
-import type { Hueco } from "../api";
+import type { Hueco, Turno } from "../api";
 import { memoria } from "../formato";
 import { useKLab } from "../estado";
 import { Boton } from "./comunes";
@@ -25,12 +25,43 @@ function textos(h: Hueco) {
   };
 }
 
-/** Dentro de K-Lab. */
+/** La cuenta atrás de un turno, también dentro de K-Lab: desde fuera no se ve la ventanita del PC (Aviso.tsx). */
+function CuentaAtras({ t, quien }: { t: Turno; quien: string }) {
+  const { hacer } = useKLab();
+  const contestar = (parado?: "cancelado" | "pospuesto") => hacer("No se pudo contestar", () => api.gpuAviso(Number(t.id.slice(1)), parado));
+  return (
+    <div className="pregunta-hueco" role="dialog" aria-label={`${quien} va a usar la gráfica`}>
+      <div className="aviso-turno-cabeza">
+        <span className="ajuste-icono">
+          <Cpu size={18} />
+        </span>
+        <div>
+          <strong>{quien} va a usar la gráfica</strong>
+          <span>{t.empieza_en ? `Empieza en ${Math.ceil(t.empieza_en)} s` : "Empieza ya"}</span>
+        </div>
+      </div>
+      <div className="aviso-turno-botones">
+        <Boton pequeno tipo="fantasma" onClick={() => contestar("cancelado")}>
+          Cancelar
+        </Boton>
+        <Boton pequeno onClick={() => contestar("pospuesto")}>
+          Posponer
+        </Boton>
+        <Boton pequeno tipo="primario" onClick={() => contestar()}>
+          Adelante
+        </Boton>
+      </div>
+    </div>
+  );
+}
+
+/** Dentro de K-Lab: la pregunta o, si no hay, la cuenta atrás de un turno. */
 export function PreguntaHueco() {
   const { foto, hacer } = useKLab();
   const [hechas, setHechas] = useState<number[]>([]);
   const h = foto?.huecos.find((x) => !hechas.includes(x.id));
-  if (!h) return null;
+  const turno = foto?.gpu?.avisando[0];
+  if (!h) return turno ? <CuentaAtras t={turno} quien={foto?.programas.find((p) => p.id === turno.cliente)?.nombre ?? turno.cliente} /> : null;
   const t = textos(h);
   const contestar = (si: boolean) => {
     setHechas((x) => [...x, h.id]);

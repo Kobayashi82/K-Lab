@@ -33,7 +33,7 @@
 | Echo | Texto | git + uv (Electron + núcleo Python) | 6,8 GB | `Echo.vbs` / `Echo Close.vbs` (Electron con `--quit`) | — | cliente | git | núcleo 3.12.11, torch 2.14.1+cu130 |
 | Radio Slop | Audio | git + uv | 14,2 GB | `Radio Slop.vbs` (emitir + producir), `Close` | 8088, 8089 | cliente | git | 3.12.11 |
 | Anyone | Texto | git + uv (aparcado) | 0,2 GB | `Anyone Worker.vbs`, `Close` | 8098 (traductor) | cliente | git | 3.13.13 |
-| GPU Swap | (se absorbe) | git + uv | < 0,1 GB | `GPU Swap.vbs` (arranca con Windows), `Close`, `Pausa` | 8095 | — | git | 3.12.11 |
+| GPU Swap | (absorbido el 2026-12-19) | git + uv | < 0,1 GB | `GPU Swap.vbs` (arranca con Windows), `Close`, `Pausa` | 8095 | — | git | 3.12.11 |
 | Pruebas | no se traslada | carpeta | 19,7 GB | — | — | — | — | varios |
 
 **Caché de Hugging Face** (1,5 GB): `all-MiniLM-L6-v2` (Open WebUI), `Paradee-8M` (Echo), `MioCodec-25Hz-24kHz`,
@@ -98,7 +98,7 @@ cerrado. Borrado el 2026-12-18 con el visto bueno del usuario; en K-Lab irá a `
 
 | Dónde | Apunta a |
 |---|---|
-| HKCU `Run` → `GPU Swap` | `E:\ProjectAI\GPU Swap\GPU Swap.vbs` |
+| HKCU `Run` → `GPU Swap` | quitado el 2026-12-19 |
 | Variable de usuario `HF_HOME` | `E:\ProjectAI\LLM\HuggingFace` |
 | Variable de usuario `OLLAMA_MODELS` | `E:\ProjectAI\LLM\Models\Ollama` |
 | K-Desktop `config.json` (17 rutas) | Start/Close de ACE Step (XL), ACE Music, ComfyUI, Open WebUI, Ollama, Llama-Swap, Radio Slop, Echo; Unload de Ollama, Llama-Swap y Bonsai; `GPU Swap - Pausa.vbs`; carpetas `ACE Step\Output`, `ACE Music\Output`, `ComfyUI\ComfyUI\input` y `output` |

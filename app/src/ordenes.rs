@@ -101,7 +101,6 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 return cerrar(&app, &p).map(|()| Value::Null);
             }
             let acc = p.arrancar.get(forma).filter(|_| que == "arrancar").cloned().ok_or("ese programa no tiene esa acción")?;
-            hueco::antes_de_arrancar(handle, &p);
             if let Some(o) = &acc.consola {
                 let nombre = acc.nombre.clone().unwrap_or_else(|| p.nombre.clone());
                 acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;

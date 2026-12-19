@@ -95,7 +95,7 @@ export interface Direccion { nombre: string; url: string }
 export interface Punto { t: number; vram: number; ram: number; cpu: number; uso: number; temp: number; w: number; p: Record<string, [number, number]> }
 
 // Los turnos de la gráfica (app/src/reparto.rs)
-export interface Turno { id: string; cliente: string; necesita: string[]; prioridad: string; estado: string; lleva?: number; posicion?: number; motivo?: string }
+export interface Turno { id: string; cliente: string; necesita: string[]; prioridad: string; estado: string; lleva?: number; posicion?: number; motivo?: string; empieza_en?: number }
 /** Los procesos de un programa que no es de K-Lab, o todos los de Windows. */
 export interface Grupo { nombre: string; windows: boolean; vram: number; ram: number; cpu: number; gpu: number }
 /** Lo que ocupa un recurso: `medido`, lo aprendido de sus últimas cargas (`picos`); si no hay, el de partida (`ajuste`). */

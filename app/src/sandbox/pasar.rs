@@ -1,6 +1,6 @@
 //! Pasar una prueba a unos modelos: de uno en uno y entera antes de seguir con el siguiente.
 //!
-//! Los GGUF los carga un `llama-server` propio, en un puerto libre; los de Llama-Swap, Llama-Swap. Con la gráfica se pide un
+//! Los GGUF los carga un `llama-server` propio, en un puerto libre; los de Llama-Swap, Llama-Swap; los de voz, un motor propio. Con la gráfica se pide un
 //! turno de fondo que la ocupa entera: si otro programa la necesita, se suelta y ese modelo se repite desde el principio
 //! cuando vuelva a tocar, porque unas medidas a medias no valen.
 
@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, Tipo, comfy, embeddings, id_de_pasada};
+use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, Tipo, comfy, embeddings, id_de_pasada, voz};
 use crate::{
     App, gpu, llm,
     novedades::ahora,
@@ -116,8 +116,8 @@ pub fn empezar(handle: &AppHandle, prueba: Prueba, modelos: Vec<(Modelo, Donde)>
 
 /// Lo que hace responder a un modelo, y cómo pararlo.
 enum Motor {
-    /// Un `llama-server` nuestro.
-    Propio { hijo: Mutex<Child>, pid: u32, registro: PathBuf },
+    /// Un `llama-server` nuestro, o un motor de voz.
+    Propio { hijo: Mutex<Child>, pid: u32, registro: PathBuf, trabajo: Trabajo },
     Swap { puerto: u16, modelo: String },
     Comfy(comfy::Comfy),
 }
@@ -125,7 +125,8 @@ enum Motor {
 impl Motor {
     fn parar(&self) {
         match self {
-            Motor::Propio { hijo, .. } => {
+            Motor::Propio { hijo, trabajo, .. } => {
+                trabajo.terminar();
                 let mut h = hijo.lock().unwrap();
                 let _ = h.kill();
                 let _ = h.wait();
@@ -160,26 +161,43 @@ impl Drop for Encendido {
     }
 }
 
-/// Los procesos que lanza el Sandbox se cierran con K-Lab, aunque K-Lab se cierre de golpe.
-fn atar(hijo: &Child) -> Result<()> {
+/// Un proceso que lanza el Sandbox y todos los que lance él: se cierran juntos, y también si K-Lab se cierra de golpe.
+struct Trabajo(windows::Win32::Foundation::HANDLE);
+
+// SAFETY: es un identificador de Windows, que vale en cualquier hilo.
+unsafe impl Send for Trabajo {}
+// SAFETY: lo mismo.
+unsafe impl Sync for Trabajo {}
+
+impl Trabajo {
+    fn terminar(&self) {
+        // SAFETY: el identificador está abierto hasta que se suelta.
+        let _ = unsafe { windows::Win32::System::JobObjects::TerminateJobObject(self.0, 1) };
+    }
+}
+
+impl Drop for Trabajo {
+    fn drop(&mut self) {
+        // SAFETY: es suyo y no se vuelve a usar.
+        let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+fn atar(hijo: &Child) -> Result<Trabajo> {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
     };
-    static TRABAJO: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    let t = *TRABAJO.get_or_init(|| {
-        // SAFETY: un trabajo sin nombre; la estructura y su tamaño son los que pide la llamada. No se cierra nunca: lo hace
-        // Windows al acabar K-Lab, y entonces termina lo que haya dentro.
-        unsafe {
-            let Ok(j) = CreateJobObjectW(None, None) else { return 0 };
-            let mut i = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            i.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let _ = SetInformationJobObject(j, JobObjectExtendedLimitInformation, std::ptr::from_ref(&i).cast(), size_of_val(&i) as u32);
-            j.0 as usize
-        }
-    });
-    // SAFETY: los dos identificadores están abiertos.
-    unsafe { AssignProcessToJobObject(HANDLE(t as *mut _), HANDLE(hijo.as_raw_handle())) }.context("no se ha podido atar el motor a K-Lab")
+    // SAFETY: un trabajo sin nombre; la estructura y su tamaño son los que pide la llamada, y los identificadores están abiertos.
+    // Al cerrarse el suyo, también si K-Lab acaba de golpe, Windows termina lo que haya dentro.
+    unsafe {
+        let t = Trabajo(CreateJobObjectW(None, None).context("no se ha podido atar el motor a K-Lab")?);
+        let mut i = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        i.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(t.0, JobObjectExtendedLimitInformation, std::ptr::from_ref(&i).cast(), size_of_val(&i) as u32)?;
+        AssignProcessToJobObject(t.0, HANDLE(hijo.as_raw_handle())).context("no se ha podido atar el motor a K-Lab")?;
+        Ok(t)
+    }
 }
 
 /// Saca un archivo de la memoria que Windows usa de caché: abrirlo sin ella la vacía. Así, en frío es en frío también para
@@ -269,6 +287,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     let app: &App = &st;
     let swap = modelo.clave.strip_prefix("swap:");
     let pasarela = llm::motor(app);
+    let de_voz = if modelo.clave.starts_with("voz:") { Some(voz::Motor::de(app, &modelo.clave)?) } else { None };
     // Un flujo se prepara antes de pedir la gráfica: abrir ComfyUI y convertirlo no la usan.
     let flujo = if modelo.clave.starts_with("flujo:") {
         app.sandbox.paso(i, |p| (p.estado, p.mensaje) = ("prepara", "Preparando el flujo en ComfyUI.".into()));
@@ -293,7 +312,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     let turno: Option<TurnoPropio> = if donde == Donde::Grafica || swap.is_some() || flujo.is_some() {
         app.sandbox.paso(i, |p| p.estado = "turno");
         // Los de Llama-Swap y ComfyUI ya cuentan con lo suyo.
-        let mib = if swap.is_some() || flujo.is_some() { 0 } else { ocupara(modelo, prueba, app.reparto.con_leer(|a| a.aj.presupuesto_mib)) };
+        let mib = if swap.is_some() || flujo.is_some() { 0 } else if let Some((m, _)) = &de_voz { m.mib } else { ocupara(modelo, prueba, app.reparto.con_leer(|a| a.aj.presupuesto_mib)) };
         app.reparto.con(|a| {
             a.a_medida.insert("sandbox".into(), mib);
             // ComfyUI llena la gráfica si puede, pero le vale con lo que haya: con lo normal no entraría nunca si hay algo abierto.
@@ -346,7 +365,15 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
             let nombre = if !prueba.ajustes.pensar && super::sin_pensar(app, m) { format!("{m}:nothink") } else { m.to_string() };
             (motor, format!("http://127.0.0.1:{}", g.motor), nombre, Instant::now())
         }
-        None => lanzar(app, prueba, modelo, donde)?,
+        None => {
+            let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+            let c = match &de_voz {
+                Some((m, _)) => m.orden(app, puerto)?,
+                None => llama(app, prueba, modelo, donde, puerto)?,
+            };
+            let (motor, inicio) = lanzar(app, c)?;
+            (motor, format!("http://127.0.0.1:{puerto}"), modelo.nombre.clone(), inicio)
+        }
     };
     let motor = Encendido(motor);
     let vigia = Arc::new(Vigia::default());
@@ -385,13 +412,20 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
             let x = comfy::pasar(app, c, g, prueba, &carpeta, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
             return Ok(pasada(0.0, x.frio_s, x.caliente_s, x.respuestas));
         }
-        esperar_carga(&motor.0, &base, swap, &vigia)?;
+        esperar_carga(&motor.0, &base, swap, if de_voz.is_some() { "/estado" } else { "/health" }, &vigia)?;
+        if de_voz.is_some() {
+            voz::cargar(&base)?;
+        }
         let carga_s = inicio.elapsed().as_secs_f64();
         app.sandbox.paso(i, |p| p.estado = "responde");
         let en_grafica = || match &*motor.0 {
             Motor::Propio { registro, .. } if donde == Donde::Grafica => en_grafica(&leer_registro(registro)),
             _ => None,
         };
+        if let Some((_, v)) = &de_voz {
+            let x = voz::pasar(app, &base, v.as_deref(), prueba, inicio, &carpeta, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
+            return Ok(Pasada { tps: x.tps, ..pasada(carga_s, x.frio_s, x.caliente_s, x.respuestas) });
+        }
         if prueba.tipo == Tipo::Embeddings {
             let x = embeddings::pasar(&base, &nombre, prueba, inicio, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
             return Ok(Pasada { tps: x.tps, dimensiones: Some(x.dimensiones), en_grafica: en_grafica(), ..pasada(carga_s, x.frio_s, x.caliente_s, x.respuestas) });
@@ -427,7 +461,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     // Primero se vacía la gráfica y luego se suelta el turno.
     drop(motor);
     drop(turno);
-    // Las imágenes de una pasada que no ha acabado no son de nadie.
+    // Las imágenes y los audios de una pasada que no ha acabado no son de nadie.
     if r.is_err() && carpeta.is_dir() {
         let _ = std::fs::remove_dir_all(&carpeta);
     }
@@ -472,21 +506,14 @@ fn vigilar(h: &AppHandle, v: &Vigia, motor: &Motor, turno: Option<&TurnoPropio>,
     }
 }
 
-/// El motor, su dirección, el nombre por el que se le piden las cosas y cuándo ha empezado a cargar.
-type Lanzado = (Arc<Motor>, String, String, Instant);
-
-/// Un `llama-server` con ese GGUF, en un puerto libre.
-fn lanzar(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde) -> Result<Lanzado> {
+/// La orden de un `llama-server` con ese GGUF.
+fn llama(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde, puerto: u16) -> Result<Command> {
     let gguf = app.raiz.raiz.join("Modelos").join(modelo.clave.strip_prefix("gguf:").context("ese modelo no se puede cargar")?);
     let llama = app.manifiestos().into_iter().find(|p| p.id == "llama-cpp").context("falta llama.cpp")?;
     let exe = llama.carpeta(&app.raiz).join("llama-server.exe");
     for f in [&exe, &gguf] {
         ensure!(f.is_file(), "falta {}", f.display());
     }
-    let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-    let registro = app.datos.dir().join("consolas").join("sandbox.log");
-    std::fs::create_dir_all(registro.parent().unwrap_or(&registro))?;
-    let log = std::fs::File::create(&registro)?;
     trozos(&gguf).iter().for_each(|f| enfriar(f));
     let mut c = Command::new(&exe);
     c.arg("-m").arg(&gguf);
@@ -501,18 +528,30 @@ fn lanzar(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde) -> Result<L
         Donde::Grafica => c.args(["-fa", "on", "-ngl", "auto"]),
         Donde::Cpu => c.args(["--device", "none", "-ngl", "0"]),
     };
-    c.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log).creation_flags(CREATE_NO_WINDOW);
-    let inicio = Instant::now();
-    let mut hijo = c.spawn().context("no se ha podido lanzar llama-server")?;
-    if let Err(e) = atar(&hijo) {
-        let _ = hijo.kill();
-        return Err(e);
-    }
-    let pid = hijo.id();
-    Ok((Arc::new(Motor::Propio { hijo: Mutex::new(hijo), pid, registro }), format!("http://127.0.0.1:{puerto}"), modelo.nombre.clone(), inicio))
+    Ok(c)
 }
 
-fn esperar_carga(motor: &Motor, base: &str, swap: Option<&str>, vigia: &Vigia) -> Result<()> {
+/// Lanza un motor nuestro, sin ventana y con lo que diga en `sandbox.log`. Devuelve también cuándo ha empezado.
+fn lanzar(app: &App, mut c: Command) -> Result<(Arc<Motor>, Instant)> {
+    let registro = app.datos.dir().join("consolas").join("sandbox.log");
+    std::fs::create_dir_all(registro.parent().unwrap_or(&registro))?;
+    let log = std::fs::File::create(&registro)?;
+    c.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log).creation_flags(CREATE_NO_WINDOW);
+    let inicio = Instant::now();
+    let mut hijo = c.spawn().context("no se ha podido lanzar el motor")?;
+    let trabajo = match atar(&hijo) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = hijo.kill();
+            return Err(e);
+        }
+    };
+    let pid = hijo.id();
+    Ok((Arc::new(Motor::Propio { hijo: Mutex::new(hijo), pid, registro, trabajo }), inicio))
+}
+
+/// `salud`: la dirección en la que dice que ya está.
+fn esperar_carga(motor: &Motor, base: &str, swap: Option<&str>, salud: &str, vigia: &Vigia) -> Result<()> {
     if let Some(m) = swap {
         // Llama-Swap carga el modelo con cualquier petición a él, y responde cuando está listo.
         let r = agente().get(format!("{base}/upstream/{m}/v1/models")).call().context("Llama-Swap no ha cargado el modelo")?;
@@ -525,9 +564,9 @@ fn esperar_carga(motor: &Motor, base: &str, swap: Option<&str>, vigia: &Vigia) -
     while Instant::now() < fin {
         ensure!(!vigia.cortado.load(Relaxed), "parado");
         if hijo.lock().unwrap().try_wait()?.is_some() {
-            bail!("llama-server no ha podido con él: {}", por_que(&leer_registro(registro)));
+            bail!("el motor se ha cerrado: {}", por_que(&leer_registro(registro)));
         }
-        if a.get(format!("{base}/health")).call().is_ok_and(|r| r.status().is_success()) {
+        if a.get(format!("{base}{salud}")).call().is_ok_and(|r| r.status().is_success()) {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(50));

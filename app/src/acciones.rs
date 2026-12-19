@@ -84,10 +84,7 @@ pub fn lanzar_con_consola(carpeta: &Path, o: &Orden, datos: &Path, id: &str, for
         .current_dir(o.carpeta.as_ref().map_or_else(|| carpeta.to_path_buf(), |x| carpeta.join(x)))
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONUTF8", "1");
-    // Las de otro Python que K-Lab pueda haber heredado: con ellas, Strata busca sus paquetes donde no es.
-    for v in ["PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__", "VIRTUAL_ENV", "UV_INTERNAL__PYTHONHOME", "UV_RUN_RECURSION_DEPTH"] {
-        c.env_remove(v);
-    }
+    sin_python_ajeno(&mut c);
     c.envs(&o.entorno)
         .stdin(std::process::Stdio::null())
         .stdout(f.try_clone()?)
@@ -95,6 +92,13 @@ pub fn lanzar_con_consola(carpeta: &Path, o: &Orden, datos: &Path, id: &str, for
         .creation_flags(CREATE_NO_WINDOW);
     let hijo = c.spawn().with_context(|| format!("no se pudo lanzar {}", ruta.display()))?;
     Ok(hijo.id())
+}
+
+/// Quita las variables de otro Python que K-Lab pueda haber heredado: con ellas, Strata busca sus paquetes donde no es.
+pub fn sin_python_ajeno(c: &mut Command) {
+    for v in ["PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__", "VIRTUAL_ENV", "UV_INTERNAL__PYTHONHOME", "UV_RUN_RECURSION_DEPTH"] {
+        c.env_remove(v);
+    }
 }
 
 /// Termina unos procesos y lo que cuelga de ellos (`taskkill /T /F`).

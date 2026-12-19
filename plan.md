@@ -369,7 +369,14 @@ textos, con su respuesta de referencia si se quiere, en `Sandbox\Pruebas`. Cada 
 se ven aparte. Los GGUF los carga un `llama-server` del Sandbox (gráfica o CPU); los de Llama-Swap, Llama-Swap. Turno
 `sandbox`, de fondo y con la gráfica entera: si se la quitan, ese modelo se repite.
 
-La voz se compara hablando directamente con cada motor, sin pasar por Echo ni por ningún otro programa.
+**Voz: hecho, en los dos sentidos** (`sandbox/voz.rs`). Se habla directamente con cada motor, sin pasar por Echo ni por ningún otro
+programa: el Sandbox abre uno propio en un puerto libre, y el que usan los programas no se toca.
+- **Hablar**: cada voz de cada motor (`voces` en `[voz]` de su manifiesto) lee los mismos textos. Se juzga de oído, a ciegas si se
+  quiere, y todas suenan al mismo volumen.
+- **Oír**: audios (elegidos o grabados con el micrófono) y lo que dicen. Se puntúa solo, por las palabras falladas, con cada fallo
+  señalado. La interfaz deja los audios en WAV de 16 kHz, en `Sandbox\Pruebas\Audios`.
+- **Candidatos**: un motor que se está probando solo necesita `Sandbox\Candidatos\<nombre>\motor.toml` (ver
+  `docs/manifiestos.md`). El primero, ZONOS3 Mini.
 
 **Imagen: hecho** (`sandbox/comfy.rs`). K-Lab lanza en ComfyUI los flujos de texto a imagen que ya hay, cambiando el prompt, la
 semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a la carpeta de salida. Los flujos los convierte la
@@ -394,8 +401,7 @@ principio, o de la del principio y la del final; la misma duración y el mismo t
 las medidas van en las casillas con título `Width`, `Height` y `Duration`. En MiniMax todo va dentro del nodo Extender, y se le
 cambia el número para no pisar el proyecto del usuario. «Regenerate 1080p» no entra: parte de un vídeo ya hecho.
 
-El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Lo siguiente, la voz: hablar y oír (palabras
-falladas). Quedan también visión, música, y quitar fondo y ampliar, que no llevan instrucción.
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Quedan visión, música, y quitar fondo y ampliar, que no llevan instrucción.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

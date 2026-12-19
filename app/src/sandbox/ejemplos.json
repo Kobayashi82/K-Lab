@@ -105,5 +105,18 @@
       {"texto": "Ejercicios para la zona lumbar", "buenos": [17]},
       {"texto": "¿Puedo quedarme más tiempo con una novela prestada?", "buenos": [19]}
     ]
+  },
+  {
+    "tipo": "hablar",
+    "nombre": "Voces en español",
+    "descripcion": "Narración, diálogo, números y una frase corta.",
+    "idioma": "es",
+    "prompt": "{texto}",
+    "textos": [
+      {"texto": "Hay días en que los momentos más pequeños son los que más recordamos. El café estaba frío, el tren llegó tarde y, aun así, de algún modo, fue una buena mañana."},
+      {"texto": "¿Cómo? ¿Que has vendido el coche? ¿Por veinte euros? Venga ya, no puede ser verdad. ¡Ese coche era mío!"},
+      {"texto": "Buenas noches. Son las 21:45 del viernes 18 de diciembre, y esta noche tenemos 3 canciones nuevas, una idea terrible y un oyente que jura que su gato sabe cantar."},
+      {"texto": "La verdad es que no esperaba verte aquí esta noche."}
+    ]
   }
 ]

@@ -134,6 +134,9 @@ pub struct Voz {
     /// El que atiende cuando la petición no dice cuál (`model` = el id de su programa).
     #[serde(default)]
     pub normal: bool,
+    /// Las voces que tiene, para compararlas en el Sandbox.
+    #[serde(default)]
+    pub voces: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

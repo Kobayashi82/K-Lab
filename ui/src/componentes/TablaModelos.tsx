@@ -17,6 +17,8 @@ export interface Columna {
   ver: (x: number, p: Pasada) => string;
   /** Si es mejor cuanto más alto. */
   mayor?: boolean;
+  /** Un cero es un valor como otro, y no que falte. */
+  vale0?: boolean;
   /** Sin señalar cuál es el mejor. */
   sinMejor?: boolean;
 }
@@ -36,7 +38,7 @@ export default function TablaModelos({ pasadas, columnas, ocultos, setOcultos, c
   const [quitar, setQuitar] = useState<Pasada | null>(null);
   const vistas = pasadas.filter((p) => !ocultos.includes(claveDe(p)));
   const mejor = (c: Columna) => {
-    const v = vistas.map(c.de).filter((x) => x > 0);
+    const v = vistas.map(c.de).filter((x) => x > 0 || c.vale0);
     return !c.sinMejor && vistas.length > 1 && v.length ? (c.mayor ? Math.max(...v) : Math.min(...v)) : null;
   };
   return (

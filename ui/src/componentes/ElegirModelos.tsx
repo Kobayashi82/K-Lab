@@ -45,7 +45,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
     for (const p of ultimas) e[p.modelo.clave] ??= { donde: p.donde, repetir: false };
     return e;
   });
-  const [ciegas, setCiegas] = useState(antes);
+  const [ciegas, setCiegas] = useState(antes || (tipo === "hablar" && !hechas.length));
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
     api.sandboxModelos(tipo, imagenes).then(setLista, (e) => setError(String((e as Error).message ?? e)));
@@ -66,7 +66,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
   const alternar = (c: string) =>
     setElegidos((x) => {
       const { [c]: ya, ...resto } = x;
-      return ya ? resto : { ...x, [c]: { donde: tiene(c, "cpu") && !tiene(c, "grafica") ? "cpu" : "grafica", repetir: false } };
+      return ya ? resto : { ...x, [c]: { donde: lista?.find((m) => m.clave === c)?.donde ?? (tiene(c, "cpu") && !tiene(c, "grafica") ? "cpu" : "grafica"), repetir: false } };
     });
   const empezar = async () => {
     setEnviando(true);
@@ -94,7 +94,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
           {l.map((m) => {
             const e = elegidos[m.clave];
             // El que ya tiene resultado se puede comparar aunque ahora no se pueda repetir.
-            if (m.motivo && !tiene(m.clave, "grafica"))
+            if (m.motivo && !tiene(m.clave, m.donde ?? "grafica"))
               return (
                 <li key={m.clave} className="sb-elegir sb-no-vale" aria-disabled>
                   <label>
@@ -112,6 +112,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
                   <input type="checkbox" checked={!!e} onChange={() => alternar(m.clave)} />
                   <span className="desc-nombre">{m.nombre}</span>
                   {!e && (tiene(m.clave, "grafica") || tiene(m.clave, "cpu")) && <span className="chip chip-verde">ya probado</span>}
+                  {m.donde && <span className="num">{m.donde === "cpu" ? "CPU" : "gráfica"}</span>}
                   {m.bytes != null && <span className="num">{bytes(m.bytes)}</span>}
                 </label>
                 {e && m.clave.startsWith("gguf:") && opciones(e.donde, [["grafica", "Gráfica"], ["cpu", "CPU"]] as const, (donde) => cambiar(m.clave, { donde }))}
@@ -124,7 +125,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
     );
   const t = buscar.trim().toLowerCase();
   const vistos = (lista ?? []).filter((m) => !t || m.nombre.toLowerCase().includes(t));
-  const conGrafica = generar.some(([c, e]) => e.donde === "grafica" || !c.startsWith("gguf:"));
+  const conGrafica = generar.some(([c, e]) => e.donde === "grafica" || /^(flujo|swap):/.test(c));
   const cambiada = hechas.length > 0 && !conResultado.size;
 
   return (
@@ -137,10 +138,11 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
           {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
+          {grupo(tipo === "oir" ? "Motores" : "Voces", "el Sandbox abre un motor aparte: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
         {lista?.length === 0 && <p className="tenue act-nota">{tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}
-        {tipo !== "embeddings" && (
+        {tipo !== "embeddings" && tipo !== "oir" && (
           <div className="sb-opciones">
             <Interruptor encendido={ciegas} onClick={() => setCiegas(!ciegas)} />
             <span>

@@ -9,6 +9,7 @@
 mod comfy;
 mod embeddings;
 mod pasar;
+mod voz;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,8 @@ const HUECO: &str = "{texto}";
 const MAX_IMAGENES: usize = 10;
 /// Lo que puede ocupar una imagen de partida. La interfaz las deja en un megapíxel, que en PNG no pasa de 4 MB.
 const MAX_BYTES_IMAGEN: usize = 12 << 20;
+/// Un audio de 5 minutos, como los deja la interfaz.
+const MAX_BYTES_AUDIO: usize = 10 << 20;
 /// Las que hay al estrenar el Sandbox.
 const EJEMPLOS: &str = include_str!("sandbox/ejemplos.json");
 
@@ -39,6 +42,10 @@ pub struct Texto {
     /// Las imágenes de las que parte, en las de edición: sus archivos en `Pruebas\Imagenes`. El nombre es su huella.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     imagenes: Vec<String>,
+    /// Lo que hay que oír, en las de oír: su archivo en `Pruebas\Audios`. El texto es lo que dice, para puntuar: si se
+    /// corrige, los resultados de antes siguen valiendo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    audio: Option<String>,
     /// Qué documentos responden a la pregunta, en las de embeddings. Como la referencia: si se corrige, los resultados de
     /// antes siguen valiendo y solo cambia su nota.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -77,6 +84,10 @@ pub enum Tipo {
     Video,
     /// Unos documentos y unas preguntas: cuál es el que responde a cada una.
     Embeddings,
+    /// Un texto y que lo diga en voz alta.
+    Hablar,
+    /// Un audio y que escriba lo que dice.
+    Oir,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -97,6 +108,9 @@ pub struct Prueba {
     /// Lo que dura cada uno, en las de vídeo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     segundos: Option<u32>,
+    /// El idioma que se le dice al motor, en las de voz. Sin él, lo reconoce solo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    idioma: Option<String>,
     nombre: String,
     /// Para qué es, en la lista de pruebas.
     #[serde(default)]
@@ -122,6 +136,8 @@ impl Prueba {
             Tipo::Imagen => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, t)),
             Tipo::Video => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, self.segundos, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Embeddings => serde_json::to_vec(&(&self.prompt, self.ajustes.contexto, t, &self.documentos)),
+            Tipo::Hablar => serde_json::to_vec(&(self.ajustes.semilla, &self.idioma, t)),
+            Tipo::Oir => serde_json::to_vec(&(&self.idioma, self.textos.iter().map(|t| &t.audio).collect::<Vec<_>>())),
             Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
         }
         .unwrap_or_default();
@@ -141,6 +157,15 @@ impl Prueba {
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
         ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
         ensure!(matches!(self.tipo, Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "solo las de edición y las de vídeo parten de una imagen");
+        let de_voz = matches!(self.tipo, Tipo::Hablar | Tipo::Oir);
+        ensure!(de_voz || self.idioma.is_none(), "solo las de voz llevan idioma");
+        ensure!(self.idioma.as_deref().is_none_or(|i| i.len() == 2 && i.bytes().all(|b| b.is_ascii_lowercase())), "el idioma son dos letras: es, en...");
+        ensure!(self.textos.iter().all(|t| t.audio.is_some() == (self.tipo == Tipo::Oir)), "{}", if self.tipo == Tipo::Oir { "hay un caso sin audio" } else { "solo las de oír parten de un audio" });
+        if de_voz {
+            ensure!(self.imagen.is_none() && self.segundos.is_none() && self.documentos.is_empty(), "las de voz solo llevan textos");
+            ensure!(self.textos.iter().all(|t| t.texto.chars().count() <= 5000), "cada texto puede tener 5000 letras como mucho");
+            return Ok(());
+        }
         ensure!(self.tipo == Tipo::Video || self.segundos.is_none(), "solo las de vídeo llevan duración");
         if self.tipo == Tipo::Video {
             let n = self.imagenes();
@@ -186,8 +211,8 @@ impl Prueba {
 /// Un modelo que se puede probar.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct Modelo {
-    /// `gguf:<ruta dentro de Modelos>`, que carga el Sandbox; `swap:<nombre>`, que sirve Llama-Swap, o `flujo:<archivo>`, de
-    /// ComfyUI.
+    /// `gguf:<ruta dentro de Modelos>`, que carga el Sandbox; `swap:<nombre>`, que sirve Llama-Swap; `flujo:<archivo>`, de
+    /// ComfyUI, o `voz:<motor>:<voz>`.
     clave: String,
     nombre: String,
     variante: Option<String>,
@@ -195,6 +220,9 @@ pub struct Modelo {
     /// Por qué no se puede usar en esta prueba: se enseña en gris.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     motivo: Option<String>,
+    /// Dónde va, si no se puede elegir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    donde: Option<Donde>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -224,6 +252,12 @@ pub struct Respuesta {
     /// Todos los documentos, del más parecido a la pregunta al que menos, y cuánto se parece cada uno.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     orden: Vec<(u32, f64)>,
+    /// Lo que dura el audio, en las de voz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    audio_s: Option<f64>,
+    /// Cómo de fuerte suena, en decibelios, en las de hablar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nivel: Option<f64>,
 }
 
 /// Un modelo que ha pasado una prueba entera.
@@ -240,7 +274,7 @@ pub struct Pasada {
     /// Desde que no estaba cargado hasta tener entera la primera respuesta, y esa misma respuesta ya cargado.
     frio_s: f64,
     caliente_s: f64,
-    /// En las de embeddings, documentos por segundo.
+    /// En las de embeddings, documentos por segundo; en las de voz, segundos de audio por segundo.
     tps: f64,
     /// Lo que mide cada vector, en las de embeddings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -345,12 +379,16 @@ struct Carpetas {
     flujos: PathBuf,
     /// Las imágenes de las que parten las pruebas de edición.
     imagenes: PathBuf,
+    /// Los audios de las de oír.
+    audios: PathBuf,
+    /// Los motores de voz que se están probando.
+    candidatos: PathBuf,
 }
 
 impl Carpetas {
     fn de(app: &App) -> Self {
         let s = app.raiz.raiz.join("Sandbox");
-        Carpetas { pruebas: s.join("Pruebas"), resultados: s.join("Resultados"), flujos: s.join("Flujos"), imagenes: s.join(r"Pruebas\Imagenes") }
+        Carpetas { pruebas: s.join("Pruebas"), resultados: s.join("Resultados"), flujos: s.join("Flujos"), imagenes: s.join(r"Pruebas\Imagenes"), audios: s.join(r"Pruebas\Audios"), candidatos: s.join("Candidatos") }
     }
 
     /// Guarda una imagen de partida y devuelve su nombre. La misma, dos veces, es un solo archivo.
@@ -358,15 +396,20 @@ impl Carpetas {
         ensure!(b.len() <= MAX_BYTES_IMAGEN, "la imagen es demasiado grande");
         let (ancho, alto) = medidas_png(b).context("no es una imagen PNG")?;
         ensure!([ancho, alto].iter().all(|x| (256..=4096).contains(x)), "la imagen tiene que medir al menos 256 px de lado");
-        let n = format!("{}.png", huella_de(b, 12));
-        std::fs::create_dir_all(&self.imagenes)?;
-        let f = self.imagenes.join(&n);
-        if !f.is_file() {
-            let a_medias = f.with_extension("tmp");
-            std::fs::write(&a_medias, b)?;
-            std::fs::rename(a_medias, f)?;
-        }
-        Ok(n)
+        guardar_una(&self.imagenes, b, "png")
+    }
+
+    fn guardar_audio(&self, b: &[u8]) -> Result<String> {
+        ensure!(b.len() <= MAX_BYTES_AUDIO, "el audio es demasiado largo");
+        voz::comprobar_audio(b)?;
+        guardar_una(&self.audios, b, "wav")
+    }
+
+    fn audio(&self, nombre: &str) -> Result<PathBuf> {
+        ensure!(voz::nombre_valido(nombre), "no existe ese audio");
+        let f = self.audios.join(nombre);
+        ensure!(f.is_file(), "falta un audio de la prueba: {nombre}");
+        Ok(f)
     }
 
     fn imagen(&self, nombre: &str) -> Result<PathBuf> {
@@ -376,17 +419,17 @@ impl Carpetas {
         Ok(f)
     }
 
-    /// Borra las imágenes que ya no usa ninguna prueba ni ningún resultado. Las de hoy se dejan: pueden ser de una prueba que
-    /// se está escribiendo y aún no se ha guardado. Si algún archivo no se entiende, no se borra nada.
-    fn limpiar_imagenes(&self) -> Result<()> {
+    /// Borra las imágenes y los audios que ya no usa ninguna prueba ni ningún resultado. Los de hoy se dejan: pueden ser de
+    /// una prueba que se está escribiendo y aún no se ha guardado. Si algún archivo no se entiende, no se borra nada.
+    fn limpiar_partidas(&self) -> Result<()> {
         let resultados = std::fs::read_dir(&self.resultados).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
         let mut usadas = std::collections::HashSet::new();
         for f in jsons(&self.pruebas).into_iter().chain(resultados.flat_map(|d| jsons(&d))).filter(|f| !APARTE.iter().any(|a| f.ends_with(format!("{a}.json")))) {
             let v: Value = serde_json::from_slice(&std::fs::read(&f)?)?;
             let textos = v["textos"].as_array().or(v["prueba"]["textos"].as_array()).context("sin textos")?;
-            usadas.extend(textos.iter().flat_map(|t| t["imagenes"].as_array().into_iter().flatten()).filter_map(|i| i.as_str().map(str::to_string)));
+            usadas.extend(textos.iter().flat_map(|t| t["imagenes"].as_array().into_iter().flatten().chain([&t["audio"]])).filter_map(|i| i.as_str().map(str::to_string)));
         }
-        for e in std::fs::read_dir(&self.imagenes).into_iter().flatten().flatten() {
+        for e in [&self.imagenes, &self.audios].into_iter().flat_map(std::fs::read_dir).flatten().flatten() {
             let vieja = e.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|t| t.as_secs() > 86_400);
             if vieja && !usadas.contains(&*e.file_name().to_string_lossy()) {
                 std::fs::remove_file(e.path())?;
@@ -463,6 +506,19 @@ fn heredadas(l: &[Marca], antes: &Pasada, ahora: &Pasada) -> Vec<Marca> {
     l.iter().filter(|m| m.pasada == antes.id && igual(m.texto)).map(|m| Marca { pasada: ahora.id.clone(), ..m.clone() }).collect()
 }
 
+/// Guarda un archivo con su huella por nombre: el mismo, dos veces, es uno solo.
+fn guardar_una(dir: &Path, b: &[u8], ext: &str) -> Result<String> {
+    let n = format!("{}.{ext}", huella_de(b, 12));
+    std::fs::create_dir_all(dir)?;
+    let f = dir.join(&n);
+    if !f.is_file() {
+        let a_medias = f.with_extension("tmp");
+        std::fs::write(&a_medias, b)?;
+        std::fs::rename(a_medias, f)?;
+    }
+    Ok(n)
+}
+
 fn jsons(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
     v.sort();
@@ -486,6 +542,9 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
     if matches!(tipo, Tipo::Imagen | Tipo::Edicion | Tipo::Video) {
         return comfy::modelos(app, tipo, imagenes);
     }
+    if matches!(tipo, Tipo::Hablar | Tipo::Oir) {
+        return voz::modelos(app, tipo);
+    }
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
     let motores: Vec<&str> = manifiestos.iter().filter(|p| p.categoria == "Motores").map(|p| p.id.as_str()).collect();
     let mut v: Vec<Modelo> = app
@@ -501,13 +560,13 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
                 (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
                 _ => return None,
             };
-            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo })
+            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None })
         })
         .collect();
     if tipo == Tipo::Embeddings {
         return v;
     }
-    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None }));
+    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None }));
     v
 }
 
@@ -551,6 +610,12 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("la imagen ha llegado mal")?;
             Ok(json!(c.guardar_imagen(&b)?))
         }
+        // Un audio para las de oír, igual.
+        "sandbox_audio" => {
+            c.estrenar()?;
+            let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("el audio ha llegado mal")?;
+            Ok(json!(c.guardar_audio(&b)?))
+        }
         "sandbox_prueba" => {
             let p = c.leer(texto(a, "id")?)?;
             Ok(json!({ "huella": p.huella(), "pasadas": c.pasadas(&p.id), "marcas": c.marcas(&p.id), "prueba": p }))
@@ -561,6 +626,9 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             p.comprobar()?;
             for i in p.textos.iter().flat_map(|t| &t.imagenes) {
                 c.imagen(i)?;
+            }
+            for i in p.textos.iter().filter_map(|t| t.audio.as_deref()) {
+                c.audio(i)?;
             }
             std::fs::create_dir_all(&c.pruebas)?;
             if p.id.is_empty() {
@@ -630,8 +698,9 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                 if let Some(x) = &m.motivo {
                     bail!("{} no se puede usar: {x}", m.nombre);
                 }
-                if !l.iter().any(|(x, d)| x == m && *d == e.donde) {
-                    l.push((m.clone(), e.donde));
+                let donde = m.donde.unwrap_or(e.donde);
+                if !l.iter().any(|(x, d)| x == m && *d == donde) {
+                    l.push((m.clone(), donde));
                 }
             }
             ensure!(!l.is_empty(), "elige algún modelo");
@@ -646,10 +715,10 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
     }
 }
 
-/// Que sobre una imagen no impide guardar ni borrar.
+/// Que sobre una imagen o un audio no impide guardar ni borrar.
 fn limpiar(c: &Carpetas) {
-    if let Err(e) = c.limpiar_imagenes() {
-        eprintln!("Sandbox: no se han limpiado las imágenes: {e:#}");
+    if let Err(e) = c.limpiar_partidas() {
+        eprintln!("Sandbox: no se han limpiado los archivos que sobran: {e:#}");
     }
 }
 
@@ -662,9 +731,14 @@ pub fn imagen(app: &App, nombre: &str) -> Option<Vec<u8>> {
     std::fs::read(Carpetas::de(app).imagen(nombre).ok()?).ok()
 }
 
-/// Una imagen o un vídeo de un resultado, para la web.
+/// Un audio de una prueba de oír, para la web.
+pub fn audio(app: &App, nombre: &str) -> Option<Vec<u8>> {
+    std::fs::read(Carpetas::de(app).audio(nombre).ok()?).ok()
+}
+
+/// Una imagen, un vídeo o un audio de un resultado, para la web.
 pub fn archivo(app: &App, prueba: &str, pasada: &str, nombre: &str) -> Option<Vec<u8>> {
-    let tallo = nombre.strip_suffix(".webp").or(nombre.strip_suffix(".mp4"))?;
+    let tallo = [".webp", ".mp4", ".wav"].iter().find_map(|e| nombre.strip_suffix(e))?;
     if !valido(prueba) || !valido(pasada) || !valido(tallo) {
         return None;
     }
@@ -743,10 +817,25 @@ mod tests {
     }
 
     #[test]
-    fn guarda_y_limpia_imagenes() {
+    fn las_de_voz() {
+        let p = |tipo: &str, t: Value| serde_json::from_value::<Prueba>(json!({ "tipo": tipo, "nombre": "a", "prompt": "{texto}", "idioma": "es", "textos": [t] })).unwrap();
+        let oir = |x: &str, a: &str| p("oir", json!({ "texto": x, "audio": a }));
+        p("hablar", json!({ "texto": "hola" })).comprobar().unwrap();
+        oir("hola", "a.wav").comprobar().unwrap();
+        assert!(p("oir", json!({ "texto": "hola" })).comprobar().is_err() && p("hablar", json!({ "texto": "hola", "audio": "a.wav" })).comprobar().is_err() && p("texto", json!({ "texto": "hola" })).comprobar().is_err());
+        // Corregir lo que dice el audio solo cambia la nota.
+        assert_eq!(oir("hola", "a.wav").huella(), oir("ola", "a.wav").huella());
+        assert_ne!(oir("hola", "a.wav").huella(), oir("hola", "b.wav").huella());
+        let mut q = p("hablar", json!({ "texto": "hola" }));
+        q.idioma = None;
+        assert_ne!(q.huella(), p("hablar", json!({ "texto": "hola" })).huella());
+    }
+
+    #[test]
+    fn guarda_y_limpia_lo_de_partida() {
         let t = tempfile::tempdir().unwrap();
         let d = |n: &str| t.path().join(n);
-        let c = Carpetas { pruebas: d("Pruebas"), resultados: d("Resultados"), flujos: d("Flujos"), imagenes: d(r"Pruebas\Imagenes") };
+        let c = Carpetas { pruebas: d("Pruebas"), resultados: d("Resultados"), flujos: d("Flujos"), imagenes: d(r"Pruebas\Imagenes"), audios: d(r"Pruebas\Audios"), candidatos: d("Candidatos") };
         assert_eq!(medidas_png(&png(640, 480)), Some((640, 480)));
         assert!(c.guardar_imagen(b"GIF89a").is_err() && c.guardar_imagen(&png(100, 480)).is_err());
         let l: Vec<String> = [300, 400, 500, 600].iter().map(|x| c.guardar_imagen(&png(*x, 512)).unwrap()).collect();
@@ -760,7 +849,12 @@ mod tests {
         escribir(&c.resultados.join(r"a\marcas.json"), &json!([])).unwrap();
         let ayer = std::time::SystemTime::now() - std::time::Duration::from_secs(90_000);
         l[..3].iter().for_each(|i| std::fs::File::options().write(true).open(c.imagenes.join(i)).unwrap().set_modified(ayer).unwrap());
-        c.limpiar_imagenes().unwrap();
+        let a: Vec<String> = [0.3, 0.5].iter().map(|f| c.guardar_audio(&voz::tests::wav(16_000, 1.0, *f)).unwrap()).collect();
+        assert!(c.guardar_audio(b"RIFF").is_err() && c.audio(r"..\x.wav").is_err());
+        escribir(&c.pruebas.join("b.json"), &json!({ "textos": [{ "texto": "x", "audio": a[0] }] })).unwrap();
+        a.iter().for_each(|i| std::fs::File::options().write(true).open(c.audios.join(i)).unwrap().set_modified(ayer).unwrap());
+        c.limpiar_partidas().unwrap();
+        assert!(c.audio(&a[0]).is_ok() && c.audio(&a[1]).is_err());
         assert_eq!(l.iter().map(|i| c.imagen(i).is_ok()).collect::<Vec<_>>(), [true, true, false, true]);
     }
 

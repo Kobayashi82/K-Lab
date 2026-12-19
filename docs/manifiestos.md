@@ -128,10 +128,30 @@ hace = "hablar"   # o "oir"
 motor = 8084
 recurso = "voz"
 normal = true
+voces = ["nina", "jon"]   # las que se comparan en el Sandbox
 ```
 
 Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manifiesto y, si usa la gráfica, su recurso en
 `core/src/turnos.rs`.
+
+### Un candidato, solo para el Sandbox
+
+Para comparar un motor antes de instalarlo basta con `Sandbox\Candidatos\<nombre>\motor.toml`: sale en «Probar modelos» y solo
+se abre mientras dura la prueba. Tiene que hablar como los demás (`voz/comun.py`): `GET /estado`, `POST /v1/audio/load` y
+`/v1/audio/speech` (devuelve un WAV de 16 bits o de 32 en coma flotante) o `/v1/audio/transcriptions`.
+
+```toml
+nombre = "Otro"
+hace = "hablar"                  # o "oir"
+voces = ["ana", "luis"]
+grafica = true                   # con turno; sin ella, en la CPU
+mib = 4000                       # la VRAM que ocupa
+modelos = ['modelo.gguf']        # sus archivos, para medirlo en frío
+
+[consola]                        # como la de los programas; {puerto} es obligatorio
+ejecutar = '.venv\Scripts\python.exe'
+argumentos = ["conecta.py", "{puerto}"]
+```
 
 ## Lanzadores
 

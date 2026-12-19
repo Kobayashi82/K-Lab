@@ -17,6 +17,7 @@ hace = "hablar"
 motor = 8084
 recurso = "voz"
 normal = true
+voces = ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]
 
 [[arrancar]]
 consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_libra.py", "--puerto", "8084", "--modelo", '..\..\..\Modelos\Voz\Libra'], entorno = { HF_HUB_OFFLINE = "1" } }

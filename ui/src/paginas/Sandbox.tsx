@@ -4,8 +4,10 @@ import * as api from "../api";
 import type { MarchaSandbox, Pasada, PruebaSandbox, ResumenPrueba, TipoPrueba } from "../api";
 import { Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
 import ComparacionBusqueda from "../componentes/ComparacionBusqueda";
+import ComparacionOido from "../componentes/ComparacionOido";
 import EditorPrueba from "../componentes/EditorPrueba";
 import ElegirModelos from "../componentes/ElegirModelos";
+import Sonido from "../componentes/Sonido";
 import VisorImagenes from "../componentes/VisorImagenes";
 import { useKLab } from "../estado";
 import { hora, memoria, plural } from "../formato";
@@ -50,7 +52,7 @@ function EnMarcha({ m }: { m: MarchaSandbox }) {
               {p.mensaje && <small>{p.mensaje}</small>}
             </span>
             <span className="tenue">
-              {p.estado === "responde" && p.modelo.clave.startsWith("flujo:") ? "generando" : PASOS[p.estado]}
+              {p.estado === "responde" && p.modelo.clave.startsWith("flujo:") ? "generando" : p.modelo.clave.startsWith("voz:") ? "trabajando" : PASOS[p.estado]}
               {p.estado === "responde" && ` ${p.hechos}/${m.textos}`}
             </span>
           </li>
@@ -123,7 +125,8 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   useEffect(() => setMarcas(datos.marcas), [datos.marcas]);
 
   const prueba = pasadas[0].prueba;
-  const imagen = prueba.tipo !== "texto";
+  const hablar = prueba.tipo === "hablar";
+  const imagen = prueba.tipo !== "texto" && !hablar;
   const video = prueba.tipo === "video";
   const deQue = (i: number) => (prueba.textos[i].imagenes ?? []).map((n, k, l) => ({ id: `original-${k}`, url: urlPartida(n), nombre: video ? (k ? "Final" : "Principio") : l.length > 1 ? `Imagen ${k + 1}` : "Original" }));
   const url = (p: Pasada, i: number) => `/sandbox/${prueba.id}/${p.id}/${p.respuestas[i].archivo}`;
@@ -131,6 +134,11 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const enOrden = (i: number) => (ciegas ? [...vistas].sort((a, b) => peso(`${i}${huella}${a.id}`) - peso(`${i}${huella}${b.id}`)) : vistas);
   const nombreDe = (p: Pasada, k: number) => (ciegas ? `Respuesta ${String.fromCharCode(65 + k)}` : p.modelo.nombre);
   const huella = pasadas[0].huella;
+  /** Todos suenan como el que menos: si no, gusta más el que suena más fuerte. */
+  const volumen = (p: Pasada, i: number) => {
+    const n = p.respuestas[i].nivel ?? 0;
+    return Math.min(1, 10 ** ((Math.min(n, ...vistas.flatMap((x) => x.respuestas[i]?.nivel ?? [])) - n) / 20));
+  };
   const vistas = useMemo(() => pasadas.filter((p) => !ocultos.includes(claveDe(p))), [pasadas, ocultos]);
   const referencias = datos.huella === huella ? datos.prueba.textos : prueba.textos;
 
@@ -153,9 +161,10 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const total = prueba.textos.length;
   const columnas: Columna[] = [
     ...(imagen ? [] : [{ titulo: "Carga", ayuda: "Desde el disco hasta estar listo", de: (p: Pasada) => p.carga_s, ver: segundos }]),
-    { titulo: "1.ª en frío", ayuda: video ? "Cargar los modelos y generar el primer vídeo" : imagen ? "Cargar los modelos y generar la primera imagen" : "Cargar y responder entero al primer texto", de: (p) => p.frio_s, ver: segundos },
+    { titulo: "1.ª en frío", ayuda: hablar ? "Cargar y decir el primer texto" : video ? "Cargar los modelos y generar el primer vídeo" : imagen ? "Cargar los modelos y generar la primera imagen" : "Cargar y responder entero al primer texto", de: (p) => p.frio_s, ver: segundos },
     { titulo: "Ya cargado", ayuda: video ? "La media de los demás, sin tener que cargar" : imagen ? "La media de las demás imágenes, sin tener que cargar" : "La misma respuesta, sin tener que cargar", de: (p) => p.caliente_s, ver: segundos },
-    ...(imagen ? [] : [{ titulo: "Tokens/s", ayuda: "De media, mientras escribe", de: (p: Pasada) => p.tps, ver: (x: number) => (x ? n1.format(x) : "—"), mayor: true }]),
+    ...(hablar ? [{ titulo: "Velocidad", ayuda: "Los segundos de voz que hace en cada segundo", de: (p: Pasada) => p.tps, ver: (x: number) => (x ? `${n1.format(x)}×` : "—"), mayor: true }] : []),
+    ...(imagen || hablar ? [] : [{ titulo: "Tokens/s", ayuda: "De media, mientras escribe", de: (p: Pasada) => p.tps, ver: (x: number) => (x ? n1.format(x) : "—"), mayor: true }]),
     { titulo: "VRAM", ayuda: "Lo más que ha ocupado", de: (p) => p.vram_mb, ver: (x) => (x ? memoria(x) : "—") },
     { titulo: "RAM", ayuda: "Lo más que ha ocupado", de: (p) => p.ram_mb, ver: (x) => (x ? memoria(x) : "—") },
     { titulo: "Buenas", ayuda: "Las respuestas marcadas como buenas", de: (p) => prueba.textos.filter((_, i) => esBuena(p, i)).length, ver: (x, p) => (mirados && vistas.includes(p) ? `${x}/${total}` : "—"), sinMejor: true },
@@ -217,17 +226,17 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
                     key={p.id}
                     className={`${buena ? "buena" : ""}${r.error ? "" : " pulsable"}`}
                     // Todo el cuadro marca, menos sus botones y cuando se está seleccionando texto para copiarlo.
-                    onClick={(e) => !r.error && !(e.target as HTMLElement).closest("button, video") && !getSelection()?.toString() && marcar(i, [p], !buena)}
+                    onClick={(e) => !r.error && !(e.target as HTMLElement).closest("button, video, .sonido") && !getSelection()?.toString() && marcar(i, [p], !buena)}
                   >
                     <div className="sb-quien">
                       <strong>{nombreDe(p, k)}</strong>
-                      {r.archivo && !video && <Boton icono={Maximize2} tipo="fantasma" pequeno title="Ver en grande" onClick={() => setGrande({ texto: i, pasada: p.id })} />}
+                      {r.archivo && imagen && !video && <Boton icono={Maximize2} tipo="fantasma" pequeno title="Ver en grande" onClick={() => setGrande({ texto: i, pasada: p.id })} />}
                       {!r.error && <Boton icono={Check} tipo={buena ? "primario" : "fantasma"} pequeno title={buena ? "Quitar de las buenas" : "Es buena"} onClick={() => marcar(i, [p], !buena)} />}
                     </div>
-                    {r.archivo && video ? <video className="sb-imagen" src={url(p, i)} controls loop playsInline preload="metadata" /> : r.archivo ? <img className="sb-imagen" src={url(p, i)} alt={`${nombreDe(p, k)}: ${t.texto}`} loading="lazy" draggable={false} /> : <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>}
+                    {r.archivo && hablar ? <Sonido src={url(p, i)} volumen={volumen(p, i)} /> : r.archivo && video ? <video className="sb-imagen" src={url(p, i)} controls loop playsInline preload="metadata" /> : r.archivo ? <img className="sb-imagen" src={url(p, i)} alt={`${nombreDe(p, k)}: ${t.texto}`} loading="lazy" draggable={false} /> : <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>}
                     {!r.error && (!ciegas || sola) && (
                       <small className="tenue">
-                        {!ciegas && (imagen ? segundos(r.total_s) : `${segundos(r.total_s)} · ${plural(r.tokens, "token", "tokens")}`)}
+                        {!ciegas && (hablar ? `${segundos(r.audio_s ?? 0)} de voz en ${segundos(r.total_s)}` : imagen ? segundos(r.total_s) : `${segundos(r.total_s)} · ${plural(r.tokens, "token", "tokens")}`)}
                         {!ciegas && r.cortada && <b className="ambar"> · cortada al llegar al tope</b>}
                         {sola && <span title="Se ha marcado sola: pulsa la marca para quitarla">{ciegas ? sola : ` · ${sola}`}</span>}
                       </small>
@@ -349,7 +358,9 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
       {ciegas && suya && !suya.fin ? (
         <Vacio icono={EyeOff} titulo="A ciegas" texto="Las respuestas salen cuando acaben todos: si fueran llegando, se sabría de quién es cada una." />
       ) : pasadas.length ? (
-datos.prueba.tipo === "embeddings" ? (
+        datos.prueba.tipo === "oir" ? (
+          <ComparacionOido key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} cambiar={cargar} />
+        ) : datos.prueba.tipo === "embeddings" ? (
           <ComparacionBusqueda key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} cambiar={cargar} />
         ) : (
           <Comparacion key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} ciegas={ciegas} setCiegas={setCiegas} cambiar={cargar} />

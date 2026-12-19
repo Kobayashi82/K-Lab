@@ -1,10 +1,12 @@
-import { CopyPlus, ListPlus, Plus, Save, Trash2 } from "lucide-react";
+import { AudioLines, CopyPlus, ListPlus, Plus, Save, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import * as api from "../api";
 import type { Prueba, TextoPrueba, TipoPrueba } from "../api";
 import { useKLab } from "../estado";
 import { plural } from "../formato";
 import { TIPOS } from "../tiposPrueba";
+import { subirAudio } from "../audioPartida";
+import AudioCaso, { esAudio } from "./AudioCaso";
 import CajaTexto from "./CajaTexto";
 import CampoNumero from "./CampoNumero";
 import { Boton, Interruptor } from "./comunes";
@@ -24,6 +26,11 @@ const TAMANOS_VIDEO = [
   { nombre: "Vertical", ancho: 768, alto: 1344 },
   { nombre: "Pequeño", ancho: 896, alto: 512 },
 ];
+const IDIOMAS = [
+  { nombre: "El que reconozca", id: undefined },
+  { nombre: "Español", id: "es" },
+  { nombre: "Inglés", id: "en" },
+];
 /** De qué puede partir un vídeo: el número de imágenes de cada caso. */
 const PARTIDAS = [
   { nombre: "Solo el prompt", imagenes: [] },
@@ -33,7 +40,7 @@ const PARTIDAS = [
 
 export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResultados, onCerrar, onGuardada }: { prueba?: Prueba; tipo?: TipoPrueba; conResultados?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
   const { hacer } = useKLab();
-  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
+  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "hablar" || deTipo === "oir" ? { idioma: "es" } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
   const { uno, varios: losTextos, nombre: suTipo } = TIPOS[p.tipo];
   const img = p.imagen;
   const edicion = p.tipo === "edicion";
@@ -41,6 +48,8 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
   /** Las que lanzan flujos de ComfyUI: sin referencia ni ajustes de texto. */
   const visual = p.tipo === "imagen" || p.tipo === "video" || edicion;
   const video = p.tipo === "video";
+  const oir = p.tipo === "oir";
+  const voz = oir || p.tipo === "hablar";
   const [partida, setPartida] = useState(() => (video ? (p.textos[0]?.imagenes?.length ?? 0) : 0));
   const tamanos = video ? TAMANOS_VIDEO : TAMANOS;
   const partirDe = (n: number) => {
@@ -66,6 +75,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
   const orden = useRef(claves);
   orden.current = claves;
   const imagenes = (clave: number, f: (l: string[]) => string[]) => setP((x) => ({ ...x, textos: x.textos.map((t, k) => (orden.current[k] === clave ? { ...t, imagenes: f(t.imagenes ?? []) } : t)) }));
+  const audioDe = (clave: number, audio?: string) => setP((x) => ({ ...x, textos: x.textos.map((t, k) => (orden.current[k] === clave ? { ...t, audio } : t)) }));
   const anadir = (l: TextoPrueba[]) => {
     setP((x) => ({ ...x, textos: [...x.textos, ...l] }));
     setClaves((k) => [...k, ...l.map(() => siguiente.current++)]);
@@ -75,10 +85,22 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
     setClaves((k) => k.filter((_, x) => x !== i));
   };
 
-  const buenos = p.textos.filter((t) => t.texto.trim() || t.imagenes?.length);
+  const losAudios = useRef<HTMLInputElement>(null);
+  const [subiendo, setSubiendo] = useState(0);
+  const anadirAudios = async (l: File[]) => {
+    const audios = l.filter(esAudio);
+    setSubiendo(audios.length);
+    // De uno en uno, y cada uno en su caso.
+    for (const f of audios) {
+      await hacer(`No se pudo añadir ${f.name}`, async () => anadir([{ texto: "", audio: await subirAudio(f) }]));
+      setSubiendo((n) => n - 1);
+    }
+  };
+
+  const buenos = p.textos.filter((t) => t.texto.trim() || t.imagenes?.length || t.audio);
   const sinSusImagenes = video && buenos.some((t) => (t.imagenes?.length ?? 0) !== partida);
   const aMedias = edicion && buenos.findIndex((t) => !t.texto.trim() || !t.imagenes?.length);
-  const falta = !p.nombre.trim() ? "Ponle un nombre" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? (edicion ? "Añade algún caso" : `Escribe algún ${uno}`) : typeof aMedias === "number" && aMedias >= 0 ? (buenos[aMedias].texto.trim() ? "Hay un caso sin imagen" : "Hay un caso sin instrucción") : sinSusImagenes ? (partida > 1 ? "Faltan imágenes del principio o del final" : "Falta alguna imagen") : video && buenos.some((t) => !t.texto.trim()) ? "Hay un vídeo sin prompt" : video && img && (img.ancho % 64 || img.alto % 64) ? "El tamaño va de 64 en 64" : !documentos ? null : documentos.length < 2 ? "Hacen falta dos documentos" : documentos.some((d) => !d.trim()) ? "Hay un documento vacío" : buenos.some((t) => !t.buenos?.length) ? "Falta decir qué documento responde" : null;
+  const falta = !p.nombre.trim() ? "Ponle un nombre" : subiendo ? "Preparando los audios" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? (edicion ? "Añade algún caso" : `Escribe algún ${uno}`) : typeof aMedias === "number" && aMedias >= 0 ? (buenos[aMedias].texto.trim() ? "Hay un caso sin imagen" : "Hay un caso sin instrucción") : oir && buenos.some((t) => !t.audio) ? "Hay un caso sin audio" : oir && buenos.some((t) => !t.texto.trim()) ? "Falta lo que dice algún audio" : sinSusImagenes ? (partida > 1 ? "Faltan imágenes del principio o del final" : "Falta alguna imagen") : video && buenos.some((t) => !t.texto.trim()) ? "Hay un vídeo sin prompt" : video && img && (img.ancho % 64 || img.alto % 64) ? "El tamaño va de 64 en 64" : !documentos ? null : documentos.length < 2 ? "Hacen falta dos documentos" : documentos.some((d) => !d.trim()) ? "Hay un documento vacío" : buenos.some((t) => !t.buenos?.length) ? "Falta decir qué documento responde" : null;
   const varios = (pegar ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 
   const guardar = async () => {
@@ -105,13 +127,29 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             <span>Descripción</span>
             <CajaTexto valor={p.descripcion} onValor={(descripcion) => poner({ descripcion })} placeholder="Para qué es (opcional)" maxLength={300} />
           </label>
-          <label className="campo">
+          {!voz && <label className="campo">
             <span>{img || video ? "Para todos los prompts" : edicion ? "Para todas las instrucciones" : documentos ? "Para todas las preguntas" : "Prompt"}</span>
             <textarea rows={visual || documentos ? 2 : 4} value={p.prompt} onChange={(e) => poner({ prompt: e.target.value })} spellCheck={false} />
             <small>
               <code>{"{texto}"}</code> se cambia por {edicion ? "la instrucción de cada caso" : video ? "el prompt de cada vídeo" : `cada uno de los ${losTextos} de abajo`}. {visual ? "Alrededor se puede poner algo común, como un estilo." : documentos ? "Lo que cada modelo necesita delante lo pone K-Lab solo." : "Para preguntar los textos tal cual, deja solo {texto}."}
             </small>
-          </label>
+          </label>}
+
+          {voz && (
+            <div className="sb-voz">
+              <div className="campo">
+                <span>Idioma</span>
+                <span className="segmentos">
+                  {[...IDIOMAS, ...(IDIOMAS.some((x) => x.id === p.idioma) ? [] : [{ nombre: p.idioma!, id: p.idioma }])].map((x) => (
+                    <button key={x.nombre} type="button" aria-pressed={p.idioma === x.id} className={p.idioma === x.id ? "activo" : undefined} onClick={() => poner({ idioma: x.id })}>
+                      {x.nombre}
+                    </button>
+                  ))}
+                </span>
+              </div>
+              {!oir && semilla}
+            </div>
+          )}
 
           {video && (
             <div className="sb-video">
@@ -160,7 +198,13 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
 
           <div className="sb-textos-cabeza">
             <h4>{plural(buenos.length, uno, losTextos)}</h4>
-            {!edicion && !partida && (
+            {oir && (
+              <Boton icono={AudioLines} tipo="fantasma" pequeno disabled={subiendo > 0} onClick={() => losAudios.current?.click()}>
+                {subiendo ? `Preparando ${plural(subiendo, "audio", "audios")}` : "Elegir varios"}
+              </Boton>
+            )}
+            <input ref={losAudios} type="file" accept="audio/*,video/*" multiple hidden onChange={(e) => (anadirAudios([...(e.target.files ?? [])]), (e.target.value = ""))} />
+            {!edicion && !partida && !oir && (
               <Boton icono={ListPlus} tipo="fantasma" pequeno onClick={() => setPegar(pegar === null ? "" : null)}>
                 Pegar varios
               </Boton>
@@ -187,15 +231,17 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
           )}
           {edicion && <p className="tenue act-nota">Cada caso es una imagen, o varias, y lo que hay que hacer con ella. Con varias, la instrucción puede nombrarlas por su número (image 1, image 2), y el resultado toma el tamaño de la primera. Las imágenes se reducen a un megapíxel.</p>}
           {video && partida > 0 && <p className="tenue act-nota">El vídeo toma el tamaño de la imagen del principio, que se reduce a un megapíxel.</p>}
+          {oir && <p className="tenue act-nota">Cada caso es un audio y lo que dice, palabra por palabra. También puedes escribir primero una frase y grabarte leyéndola.</p>}
           <ul className="sb-textos">
             {p.textos.map((t, i) => (
-              <li key={claves[i]} className={edicion || partida ? "con-imagenes" : visual ? "sin-referencia" : undefined}>
+              <li key={claves[i]} className={oir ? "con-audio" : edicion || partida ? "con-imagenes" : visual || voz ? "sin-referencia" : undefined}>
                 <span className="sb-numero">{i + 1}</span>
                 {edicion && <ImagenesCaso imagenes={t.imagenes ?? []} onImagenes={(f) => imagenes(claves[i], f)} />}
                 {partida > 0 && <ImagenesCaso imagenes={t.imagenes ?? []} onImagenes={(f) => imagenes(claves[i], f)} nombres={PARTIDAS[partida].imagenes} multiplo={64} />}
-                <textarea rows={edicion || partida ? 3 : 2} aria-label={`${i + 1}`} placeholder={documentos ? "¿…?" : edicion ? "Change the jacket to red, keep everything else unchanged" : video ? "A red fox wakes up, stretches and walks towards the camera. Birds singing, wind in the trees" : visual ? "A red fox sleeping in the snow, morning light" : "Texto"} value={t.texto} onChange={(e) => texto(i, { texto: e.target.value })} />
+                {oir && <AudioCaso audio={t.audio} onAudio={(audio) => audioDe(claves[i], audio)} />}
+                <textarea rows={edicion || partida ? 3 : 2} aria-label={`${i + 1}`} placeholder={oir ? "Lo que dice" : voz ? "Lo que tienen que leer" : documentos ? "¿…?" : edicion ? "Change the jacket to red, keep everything else unchanged" : video ? "A red fox wakes up, stretches and walks towards the camera. Birds singing, wind in the trees" : visual ? "A red fox sleeping in the snow, morning light" : "Texto"} value={t.texto} onChange={(e) => texto(i, { texto: e.target.value })} />
                 {documentos && <Responden documentos={documentos} buenos={t.buenos ?? []} onBuenos={(b) => texto(i, { buenos: b })} />}
-                {!visual && !documentos && <textarea rows={2} aria-label={`Referencia del texto ${i + 1}`} placeholder="Respuesta de referencia (opcional)" value={t.referencia ?? ""} onChange={(e) => texto(i, { referencia: e.target.value })} />}
+                {!visual && !documentos && (!voz || oir) && <textarea rows={2} aria-label={`Referencia del texto ${i + 1}`} placeholder={oir ? "Otra forma válida de escribirlo (opcional): 20 por veinte" : "Respuesta de referencia (opcional)"} value={t.referencia ?? ""} onChange={(e) => texto(i, { referencia: e.target.value })} />}
                 <span className="sb-caso-botones">
                   {(edicion || partida > 0) && <Boton icono={CopyPlus} tipo="fantasma" pequeno title="Otro caso con la misma imagen" disabled={!t.imagenes?.length} onClick={() => anadir([{ texto: "", imagenes: t.imagenes }])} />}
                   <Boton icono={Trash2} tipo="fantasma" pequeno title="Quitar" onClick={() => quitar(i)} />
@@ -204,7 +250,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             ))}
           </ul>
 
-          {!visual && !documentos && <details className="sb-ajustes">
+          {!visual && !documentos && !voz && <details className="sb-ajustes">
             <summary>Cómo se pregunta</summary>
             <label className="campo">
               <span>Instrucciones de sistema</span>
@@ -232,7 +278,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             </div>
           </details>}
         </div>
-        {conResultados && <p className="tenue act-nota">{edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : video ? "Si cambias los prompts, las imágenes, el tamaño, la duración o la semilla" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {documentos ? "El nombre, la descripción y qué documento responde" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
+        {conResultados && <p className="tenue act-nota">{oir ? "Si cambias los audios o el idioma" : voz ? "Si cambias los textos, el idioma o la semilla" : edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : video ? "Si cambias los prompts, las imágenes, el tamaño, la duración o la semilla" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {oir ? "El nombre, la descripción y lo que dice cada audio" : documentos ? "El nombre, la descripción y qué documento responde" : voz ? "El nombre y la descripción" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

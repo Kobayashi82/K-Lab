@@ -23,7 +23,7 @@ pub const PUERTO: u16 = 7120;
 /// `frame-src`: las pestañas con la web de cada programa (en este PC, en la red o por KobaNet).
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:";
 
-/// Lo más que puede traer una orden: una imagen del Sandbox, que viaja en base64.
+/// Lo más que puede traer una orden: una imagen o un audio del Sandbox, que viaja en base64.
 const MAX_ORDEN: usize = 20 << 20;
 
 /// Quién puede enseñar K-Lab dentro de su página. Por un nombre (`home.<dominio>`, desde casa), también el dominio y
@@ -58,12 +58,21 @@ async fn foto(State(app): State<AppHandle>) -> Response {
     }
 }
 
-/// Una imagen o un vídeo de un resultado del Sandbox. Su nombre lleva su huella: no cambia nunca.
+/// Una imagen, un vídeo o un audio de un resultado del Sandbox. Su nombre lleva su huella: no cambia nunca.
 async fn del_sandbox(State(app): State<AppHandle>, Path((prueba, pasada, nombre)): Path<(String, String, String)>, pide: HeaderMap) -> Response {
-    let tipo = if nombre.ends_with(".mp4") { "video/mp4" } else { "image/webp" };
+    let tipo = match nombre.rsplit('.').next() {
+        Some("mp4") => "video/mp4",
+        Some("wav") => "audio/wav",
+        _ => "image/webp",
+    };
     let Ok(Some(b)) = tokio::task::spawn_blocking(move || crate::sandbox::archivo(&app.state::<crate::App>(), &prueba, &pasada, &nombre)).await else { return StatusCode::NOT_FOUND.into_response() };
+    a_trozos(b, tipo, &pide)
+}
+
+/// Un archivo que no cambia nunca, entero o el trozo que se pida.
+fn a_trozos(b: Vec<u8>, tipo: &'static str, pide: &HeaderMap) -> Response {
     let cabeceras = [(header::CONTENT_TYPE, tipo), (header::CACHE_CONTROL, "private, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff"), (header::ACCEPT_RANGES, "bytes")];
-    // Un trozo: sin esto no se puede mover un vídeo adelante y atrás, y en un iPhone ni se ve.
+    // Un trozo: sin esto no se puede mover un vídeo o un audio adelante y atrás, y en un iPhone ni se ve.
     match pide.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| trozo(r, b.len())) {
         Some((de, a)) => (StatusCode::PARTIAL_CONTENT, cabeceras, [(header::CONTENT_RANGE, format!("bytes {de}-{a}/{}", b.len()))], b[de..=a].to_vec()).into_response(),
         None => (cabeceras, b).into_response(),
@@ -86,6 +95,14 @@ fn trozo(r: &str, largo: usize) -> Option<(usize, usize)> {
 async fn de_partida(State(app): State<AppHandle>, Path(nombre): Path<String>) -> Response {
     match tokio::task::spawn_blocking(move || crate::sandbox::imagen(&app.state::<crate::App>(), &nombre)).await {
         Ok(Some(b)) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Un audio de una prueba de oír.
+async fn audio_de_partida(State(app): State<AppHandle>, Path(nombre): Path<String>, pide: HeaderMap) -> Response {
+    match tokio::task::spawn_blocking(move || crate::sandbox::audio(&app.state::<crate::App>(), &nombre)).await {
+        Ok(Some(b)) => a_trozos(b, "audio/wav", &pide),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -122,6 +139,7 @@ pub fn router(app: AppHandle) -> Router {
         .route("/api/foto", get(foto).post(foto))
         .route("/api/{orden}", post(orden).layer(DefaultBodyLimit::max(MAX_ORDEN)))
         .route("/sandbox/imagenes/{nombre}", get(de_partida))
+        .route("/sandbox/audios/{nombre}", get(audio_de_partida))
         .route("/sandbox/{prueba}/{pasada}/{nombre}", get(del_sandbox))
         .fallback(archivo)
         .layer(axum::middleware::from_fn_with_state(app.clone(), crate::pasarela::por_host))

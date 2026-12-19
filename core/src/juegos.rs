@@ -3,11 +3,15 @@
 //! Juego: la ventana de delante ocupa su monitor entero (o Windows dice que hay una aplicación 3D a pantalla completa) y
 //! su programa no está en la lista de los que no lo son. También los de `juegos_siempre`, aunque vayan en ventana.
 //!
-//! El bloqueo empieza tras unos segundos seguidos y dura mientras el juego siga abierto, aunque se pase a otra ventana;
-//! acaba un rato después de cerrarlo. Los de `juegos_solo_delante` solo bloquean mientras están delante.
+//! Y tiene que usar la gráfica de verdad (VRAM o 3D): uno que apenas la usa no estorba, ni tampoco un vídeo. Los de
+//! `juegos_siempre` cuentan sin mirarlo.
+//!
+//! El bloqueo empieza tras unos segundos seguidos y dura mientras el juego siga abierto y usándola, aunque se pase a
+//! otra ventana; acaba un rato después de cerrarlo o de que la suelte. Los de `juegos_solo_delante` solo bloquean mientras están delante.
 
 use std::collections::BTreeMap;
 
+use crate::grafica::UsoGpu;
 use crate::turnos::{Ajustes, Arbitro};
 
 /// `SHQueryUserNotificationState`: una aplicación Direct3D a pantalla completa.
@@ -32,6 +36,12 @@ fn es_juego(d: &Delante, aj: &Ajustes) -> bool {
     aj.juegos_siempre.contains(&d.exe) || (!aj.juegos_excluir.contains(&d.exe) && (d.completa || d.aviso == D3D_COMPLETA))
 }
 
+/// Si usa la gráfica como un juego. Sin medida, se da por hecho. Con vídeo descomprimiéndose, el 3D no dice nada: solo
+/// lo está pintando.
+fn la_usa(u: Option<UsoGpu>, aj: &Ajustes) -> bool {
+    u.is_none_or(|u| u.vram_mb >= u64::from(aj.juego_vram_mib) || (u.tres_d >= aj.juego_uso as f32 && u.video < 1.0))
+}
+
 /// Lo mira cada segundo y se lo dice al árbitro.
 #[derive(Default)]
 pub struct Vigia {
@@ -44,7 +54,7 @@ pub struct Vigia {
 }
 
 impl Vigia {
-    pub fn mirar(&mut self, arb: &mut Arbitro, d: &Delante, ahora: f64, abierto: impl Fn(u32, &str) -> bool) {
+    pub fn mirar(&mut self, arb: &mut Arbitro, d: &Delante, ahora: f64, abierto: impl Fn(u32, &str) -> bool, uso: impl Fn(u32) -> Option<UsoGpu>) {
         let aj = arb.aj.clone();
         if !aj.juegos_auto {
             self.abiertos.clear();
@@ -55,7 +65,8 @@ impl Vigia {
             let en = |l: &[String]| l.iter().any(|x| x == e);
             (en(&aj.juegos_excluir) && !en(&aj.juegos_siempre)) || en(&aj.juegos_solo_delante) || DE_WINDOWS.contains(&e)
         };
-        let juego = es_juego(d, &aj);
+        let usa = |p: u32, e: &str| aj.juegos_siempre.iter().any(|x| x == e) || la_usa(if p == 0 { None } else { uso(p) }, &aj);
+        let juego = es_juego(d, &aj) && usa(d.pid, &d.exe);
         if !juego || self.antes != d.pid {
             self.visto = None;
         }
@@ -72,10 +83,10 @@ impl Vigia {
             return;
         }
         // Se cerró uno y queda otro.
-        if let Some(e) = self.abiertos.values().next().filter(|_| !self.abiertos.values().any(|e| *e == arb.bloqueo.juego_exe)) {
+        if let Some(e) = self.abiertos.iter().find(|(p, e)| usa(**p, e)).map(|x| x.1).filter(|_| !self.abiertos.values().any(|e| *e == arb.bloqueo.juego_exe)) {
             arb.bloqueo.juego_exe = e.clone();
         }
-        if juego || !self.abiertos.is_empty() {
+        if juego || self.abiertos.iter().any(|(p, e)| usa(*p, e)) {
             self.libre = None;
         } else if ahora - *self.libre.get_or_insert(ahora) >= aj.juego_salir_s {
             self.libre = None;
@@ -172,6 +183,8 @@ mod tests {
             (v("chrome.exe", true, 0, 1), false),
             (v("electron.exe", true, D3D_COMPLETA, 1), false),
             (v("telegram.exe", true, 0, 1), false), // vídeos a pantalla completa: no es un juego (usuario)
+            (v("k-fitness.exe", true, 2, 1), false),
+            (v("k-movies.exe", true, D3D_COMPLETA, 1), false),
             (v("minecraft.exe", false, 5, 1), true),
         ] {
             assert_eq!(es_juego(&d, &aj), si, "{d:?}");
@@ -183,7 +196,7 @@ mod tests {
         let (mut a, mut x) = (Arbitro::new(Ajustes::default(), || 0.0), Vigia::default());
         let (juego, escritorio) = (v("game.exe", true, 3, 0), v("explorer.exe", false, 5, 0));
         for (t, d, bloquea) in [(0., &escritorio, false), (10., &juego, false), (12., &juego, false), (13., &juego, true), (20., &escritorio, true), (25., &juego, true), (30., &escritorio, true), (49., &escritorio, true), (50., &escritorio, false)] {
-            x.mirar(&mut a, d, t, |_, _| false);
+            x.mirar(&mut a, d, t, |_, _| false, |_| None);
             assert_eq!(a.bloqueo.juego, bloquea, "{t}");
         }
     }
@@ -193,7 +206,7 @@ mod tests {
         let (mut a, mut x) = (Arbitro::new(Ajustes::default(), || 0.0), Vigia::default());
         let escritorio = v("explorer.exe", false, 5, 1);
         let mut mira = |t: f64, d: &Delante, vivos: &[u32]| {
-            x.mirar(&mut a, d, t, |p, _| vivos.contains(&p));
+            x.mirar(&mut a, d, t, |p, _| vivos.contains(&p), |_| None);
             (a.bloqueo.juego, a.bloqueo.juego_exe.clone())
         };
         mira(0., &v("game.exe", true, 3, 7), &[7, 8]);
@@ -209,28 +222,44 @@ mod tests {
 
     #[test]
     fn solo_delante_y_cambios_sobre_la_marcha() {
-        let (mut a, mut x) = (Arbitro::new(Ajustes::default(), || 0.0), Vigia::default());
+        let (mut a, mut x) = (Arbitro::new(Ajustes { juegos_solo_delante: vec!["panel.exe".into()], ..Default::default() }, || 0.0), Vigia::default());
         let escritorio = v("explorer.exe", false, 5, 1);
-        for (t, exe) in [(0., "k-fitness.exe"), (1000., "visor.exe")] {
+        for (t, exe) in [(0., "panel.exe"), (1000., "visor.exe")] {
             for d in [0., 3.] {
-                x.mirar(&mut a, &v(exe, true, 2, 7), t + d, |_, _| true);
+                x.mirar(&mut a, &v(exe, true, 2, 7), t + d, |_, _| true, |_| None);
             }
             assert!(a.bloqueo.juego);
             for d in [10., 30.] {
-                x.mirar(&mut a, &escritorio, t + d, |_, _| true);
+                x.mirar(&mut a, &escritorio, t + d, |_, _| true, |_| None);
             }
             assert_eq!(a.bloqueo.juego, exe == "visor.exe");
         }
         a.aj.juegos_excluir.push("visor.exe".into());
         for t in [1040., 1060.] {
-            x.mirar(&mut a, &escritorio, t, |_, _| true);
+            x.mirar(&mut a, &escritorio, t, |_, _| true, |_| None);
         }
         assert!(!a.bloqueo.juego);
         a.aj.juegos_auto = false;
         for t in 0..10 {
-            x.mirar(&mut a, &v("game.exe", true, 3, 9), 2000. + f64::from(t), |_, _| true);
+            x.mirar(&mut a, &v("game.exe", true, 3, 9), 2000. + f64::from(t), |_, _| true, |_| None);
         }
         assert!(!a.bloqueo.juego);
+    }
+
+    #[test]
+    fn solo_si_usa_la_grafica() {
+        let uso = |vram_mb: u64, tres_d: f32, video: f32| Some(UsoGpu { vram_mb, tres_d, video, ..Default::default() });
+        let aj = Ajustes::default();
+        for (u, si) in [(uso(3000, 0., 0.), true), (uso(300, 80., 0.), true), (uso(300, 5., 0.), false), (uso(600, 45., 20.), false), (None, true)] {
+            assert_eq!(la_usa(u, &aj), si, "{u:?}");
+        }
+        // Uno de cartas a pantalla completa no bloquea; si empieza a usarla, sí; y al soltarla, se acaba.
+        let (mut a, mut x) = (Arbitro::new(Ajustes::default(), || 0.0), Vigia::default());
+        let juego = v("game.exe", true, 3, 7);
+        for (t, vram, bloquea) in [(0., 200, false), (10., 200, false), (11., 4000, false), (14., 4000, true), (20., 200, true), (39., 200, true), (40., 200, false), (60., 200, false)] {
+            x.mirar(&mut a, &juego, t, |_, _| true, |_| uso(vram, 3., 0.));
+            assert_eq!(a.bloqueo.juego, bloquea, "{t}");
+        }
     }
 
     #[test]

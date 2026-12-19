@@ -79,7 +79,14 @@ export interface Ficha {
   trabajo: Trabajo | null;
   /** La versión a la que se puede volver. */
   anterior: string | null;
+  /** El recurso que se descarga para que deje la gráfica sin cerrarlo. */
+  suelta: string | null;
+  /** Su trato cuando la gráfica se llena; nada si no la usa o va por turnos. */
+  trato: Trato | null;
 }
+export interface Trato { prioridad: "alta" | "normal" | "baja"; liberar_min: number; pico: number | null }
+/** Un programa necesita sitio en la gráfica: si se cierran (o se descargan) otros. MB. */
+export interface Hueco { id: number; quien: string; nombre: string; necesita: number; libre: number; programas: { id: string; nombre: string; vram: number; usando: boolean; cierra: boolean }[] }
 export type Resultado = "Bien" | "Arreglado" | "Mal" | "Aviso";
 export interface Comprobacion { seccion: string; indice: number; grupo: string; temporal: boolean; que: string; resultado: Resultado; detalle: string; motivo: string }
 export interface Sistema { cpu_nombre: string; nucleos: number; cpu: number; ram_usada_mb: number; ram_total_mb: number; swap_usada_mb: number; swap_total_mb: number; vram_procesos_mb: number }
@@ -87,9 +94,23 @@ export interface Direccion { nombre: string; url: string }
 /** Un punto de lo medido (app/src/historia.rs): MB, %, °C y W; `p` = cada programa, [VRAM, RAM]. */
 export interface Punto { t: number; vram: number; ram: number; cpu: number; uso: number; temp: number; w: number; p: Record<string, [number, number]> }
 
-// GPU Swap (lo que da su /estado; solo lo que se usa)
+// Los turnos de la gráfica (app/src/reparto.rs)
 export interface Turno { id: string; cliente: string; necesita: string[]; prioridad: string; estado: string; lleva?: number; posicion?: number; motivo?: string }
-export interface Grupo { id: string; nombre: string; tipo: string; recurso: string | null; vram: number; ram: number; cpu: number; gpu?: number }
+/** Los procesos de un programa que no es de K-Lab, o todos los de Windows. */
+export interface Grupo { nombre: string; windows: boolean; vram: number; ram: number; cpu: number; gpu: number }
+/** Lo que ocupa un recurso: `medido`, lo aprendido de sus últimas cargas (`picos`); si no hay, el de partida (`ajuste`). */
+export interface Tamano { mib: number; ajuste: number; compartido: boolean; medido: number | null; picos: number[] | null; ahora: number | null }
+export interface AjustesGpu {
+  presupuesto_mib: number;
+  sin_uso_s: number;
+  juegos_auto: boolean;
+  juegos_excluir: string[];
+  juegos_siempre: string[];
+  juegos_solo_delante: string[];
+  juego_vram_mib: number;
+  juego_uso: number;
+  aviso_s: number;
+}
 export interface Cargado { recurso: string; cliente: string | null; mib: number; sin_usar_s: number }
 export interface Evento { t: number; evento: string; motivo?: string | null; cliente?: string; recurso?: string; necesita?: string[]; prioridad?: string; turno?: string }
 export interface Gpu {
@@ -104,9 +125,9 @@ export interface Gpu {
   cola: Turno[];
   historial: Evento[];
   cargados: Cargado[];
+  tamanos: Record<string, Tamano>;
   medidor: {
     gpu: { usada: number; total: number; uso: number; temp: number; w: number; w_max: number; ventilador: number; reloj: number; nombre: string; compartida: number };
-    ram: { usada: number; total: number; swap_usada: number; swap_total: number; cpu: number };
     grupos: Grupo[];
   } | null;
 }
@@ -124,6 +145,7 @@ export interface Foto {
   errores: string[];
   entorno: Comprobacion[];
   gpu: Gpu | null;
+  huecos: Hueco[];
 }
 
 export async function orden<T = unknown>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -171,8 +193,8 @@ export const llmDescargar = (modelo: string) => orden("llm_descargar", { modelo 
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });
-/** Descripción y carpetas de un programa; `null` vuelve a lo de su manifiesto. */
-export const cambiar = (id: string, cambios: { descripcion?: string | null; carpetas?: Carpeta[] | null }) => orden("cambiar", { id, ...cambios });
+/** Descripción, carpetas y trato en la gráfica de un programa; `null` vuelve a lo normal. */
+export const cambiar = (id: string, cambios: { descripcion?: string | null; carpetas?: Carpeta[] | null; prioridad?: Trato["prioridad"] | null; liberar_min?: number | null }) => orden("cambiar", { id, ...cambios });
 export const textoCategoria = (nombre: string, texto: string) => orden("texto_categoria", { nombre, texto });
 export const remota = (url: string) => orden("remota", { url });
 export const entorno = (arreglar: boolean) => orden<Comprobacion[]>("entorno", { arreglar });
@@ -183,6 +205,18 @@ export const recargar = () => orden("recargar");
 export const historia = (desde: number) => orden<Punto[]>("historia", { desde });
 export const autostart = (poner?: boolean) => orden<boolean>("autostart", poner === undefined ? {} : { poner });
 export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa", minutos ? { poner, minutos } : { poner });
+
+/** Los ajustes del reparto; con `cambios`, antes los cambia. */
+export const gpuAjustes = (cambios?: Partial<AjustesGpu>) => orden<AjustesGpu>("gpu_ajustes", cambios ? { cambios } : {});
+export const gpuOlvidar = (recurso: string) => orden("gpu_olvidar", { recurso });
+/** La cuenta atrás de un turno: sin `parado`, adelante. */
+export const gpuAviso = (id: number, parado?: "cancelado" | "pospuesto") => orden("gpu_aviso", parado ? { id, parado } : { id });
+export const gpuHueco = (id: number, si: boolean) => orden("gpu_hueco", { id, si });
+/** No volver a tomar un programa por un juego. */
+export async function noEsJuego(exe: string) {
+  const a = await gpuAjustes();
+  await gpuAjustes({ juegos_excluir: [...new Set([...a.juegos_excluir, exe])].sort(), juegos_siempre: a.juegos_siempre.filter((x) => x !== exe) });
+}
 
 /** Si se ha entrado desde fuera de casa (por un nombre, no por una IP ni por este PC). */
 export const desdeFuera = !enVentana && !/^(localhost|127\.0\.0\.1|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(location.hostname);

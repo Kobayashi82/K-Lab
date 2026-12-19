@@ -45,7 +45,7 @@ fn tiempos_de_prueba() -> Option<turnos::Tiempos> {
 /// ComfyUI con más VRAM que esto tiene modelos cargados.
 const COMFY_CARGADO: f64 = 512.0 * 1_048_576.0;
 /// Los programas que piden turno: lo suyo no es «de otros» aunque aún no hayan dicho quiénes son.
-const CLIENTES: &[&str] = &["echo", "radio-slop", "anyone"];
+pub const CLIENTES: &[&str] = &["echo", "radio-slop", "anyone"];
 
 #[derive(Clone, PartialEq)]
 enum Fuente {
@@ -149,6 +149,11 @@ impl Reparto {
         self.cambio.send_modify(|n| *n += 1);
         self.despertar.notify_one();
         r
+    }
+
+    /// Mira algo del árbitro sin cambiar nada.
+    pub fn con_leer<T>(&self, f: impl FnOnce(&Arbitro) -> T) -> T {
+        f(&self.dentro.lock().unwrap().arb)
     }
 
     fn estado_de(&self, id: u64) -> Option<Estado> {
@@ -586,6 +591,7 @@ pub fn arrancar(app: AppHandle) {
             std::thread::sleep(CADA);
             if st.reparto.activo() && tiempos_de_prueba().is_none() {
                 st.reparto.medir(&st);
+                crate::hueco::mirar(&a);
             }
         }
     });
@@ -596,7 +602,7 @@ pub fn arrancar(app: AppHandle) {
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 if st.reparto.activo() {
-                    st.reparto.mirar_juegos();
+                    st.reparto.mirar_juegos(&st);
                 }
             }
         });
@@ -617,13 +623,16 @@ impl Reparto {
         }
     }
 
-    fn mirar_juegos(&self) {
+    fn mirar_juegos(&self, app: &App) {
         let (ahora, delante) = (self.ahora(), juegos::delante());
         let antes = self.dentro.lock().unwrap().arb.bloqueo.juego;
         {
-            let mut d = self.dentro.lock().unwrap();
-            let d = &mut *d;
-            d.vigia.mirar(&mut d.arb, &delante, ahora, juegos::sigue_abierto);
+            // Lo medido por `medir`, que se refresca cada 2 s. Antes que el cerrojo del reparto: `medir` los coge en ese orden.
+            app.con_medido(|s| {
+                let mut d = self.dentro.lock().unwrap();
+                let d = &mut *d;
+                d.vigia.mirar(&mut d.arb, &delante, ahora, juegos::sigue_abierto, |p| s.uso_gpu(p));
+            });
         }
         if self.dentro.lock().unwrap().arb.bloqueo.juego != antes {
             self.con(|_| ());
@@ -674,9 +683,10 @@ pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, espera: D
     tauri::async_runtime::spawn(async move {
         let st = app.state::<App>();
         // Cuando otro lo necesita se suelta: si hace falta sitio, el reparto descarga el modelo.
+        let cada = st.reparto.con_leer(|a| a.aj.tiempos.ttl_s) / 3.0;
         while st.reparto.estado_de(id) == Some(Estado::Activo) {
             st.reparto.con(|a| a.renovar(id));
-            st.reparto.esperar(id, 10.0).await;
+            st.reparto.esperar(id, cada).await;
         }
         st.reparto.con(|a| a.soltar(id));
     });
@@ -687,23 +697,10 @@ pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, espera: D
 
 /// La cuenta atrás de los programas que la piden: si nadie la para, el turno pasa a la cola como cualquier otro.
 pub fn avisar(app: &AppHandle, id: u64, cliente: &str) {
-    use tauri::{PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
     let st = app.state::<App>();
     let s = st.reparto.dentro.lock().unwrap().arb.aj.aviso_s;
     let nombre = st.programa(cliente).map_or_else(|| cliente.to_string(), |p| p.nombre);
-    let url = format!("http://127.0.0.1:{}/?aviso={id}&s={s}&quien={}", crate::web::puerto(), nombre.replace(' ', "%20"));
-    let (a, etiqueta) = (app.clone(), format!("aviso-{id}"));
-    let _ = app.run_on_main_thread(move || {
-        let Ok(url) = url.parse() else { return };
-        let v = WebviewWindowBuilder::new(&a, etiqueta, WebviewUrl::External(url)).title("K-Lab").inner_size(330.0, 150.0).decorations(false).resizable(false).always_on_top(true).skip_taskbar(true).focused(false).visible(false).build();
-        let Ok(v) = v.inspect_err(|e| eprintln!("no se ha podido enseñar el aviso: {e}")) else { return };
-        // Abajo a la derecha, encima de la barra de tareas.
-        if let (Ok(Some(m)), Ok(t)) = (v.primary_monitor(), v.outer_size()) {
-            let z = m.work_area();
-            let _ = v.set_position(PhysicalPosition::new(z.position.x + z.size.width as i32 - t.width as i32 - 16, z.position.y + z.size.height as i32 - t.height as i32 - 16));
-        }
-        let _ = v.show();
-    });
+    crate::ventana::pequena(app, format!("aviso-{id}"), format!("aviso={id}&s={s}&quien={}", nombre.replace(' ', "%20")), 360.0, 168.0);
     // Si la ventana no contesta, adelante: el aviso es una cortesía.
     let a = app.clone();
     tauri::async_runtime::spawn(async move {

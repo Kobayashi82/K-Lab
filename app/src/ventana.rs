@@ -58,6 +58,36 @@ pub fn restaurar(app: &AppHandle, w: &WebviewWindow) -> Result<()> {
     Ok(())
 }
 
+/// Una ventanita abajo a la derecha, encima de la barra de tareas y de lo demás, con una página de K-Lab (`?consulta`).
+pub fn pequena(app: &AppHandle, etiqueta: String, consulta: String, ancho: f64, alto: f64) {
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    if std::env::var_os("KLAB_OCULTO").is_some() {
+        return;
+    }
+    let (a, url) = (app.clone(), format!("http://127.0.0.1:{}/?{consulta}", crate::web::puerto()));
+    let _ = app.run_on_main_thread(move || {
+        let Ok(url) = url.parse() else { return };
+        let v = WebviewWindowBuilder::new(&a, etiqueta, WebviewUrl::External(url))
+            .title("K-Lab")
+            .additional_browser_args(crate::BROWSER_ARGS)
+            .background_color(tauri::window::Color(20, 24, 33, 255))
+            .inner_size(ancho, alto)
+            .decorations(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false)
+            .build();
+        let Ok(v) = v.inspect_err(|e| eprintln!("no se ha podido enseñar el aviso: {e}")) else { return };
+        if let (Ok(Some(m)), Ok(t)) = (v.primary_monitor(), v.outer_size()) {
+            let z = m.work_area();
+            let _ = v.set_position(PhysicalPosition::new(z.position.x + z.size.width as i32 - t.width as i32 - 16, z.position.y + z.size.height as i32 - t.height as i32 - 16));
+        }
+        let _ = v.show();
+    });
+}
+
 /// Lo que sobra del menú del botón derecho de WebView2 (en K-Lab y en las webs de las pestañas): guardar la página,
 /// imprimirla y sus herramientas. Se queda lo útil: copiar, pegar, atrás, recargar...
 const SOBRA_EN_EL_MENU: &[&str] = &["saveAs", "print", "createQrCode", "share", "webCapture", "moreTools", "inspectElement", "other"];

@@ -120,7 +120,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
             </div>
           </Medidor>
         ) : (
-          <div className="medidor tenue">GPU: GPU Swap no responde</div>
+          <div className="medidor tenue">GPU: sin datos</div>
         )}
         <div className={error ? "conexion mal" : "conexion"}>
           {error ? <WifiOff size={13} /> : enVentana ? <Monitor size={13} /> : desdeFuera ? <Globe size={13} /> : <Wifi size={13} />}

@@ -128,6 +128,17 @@ export function Proveedor({ children }: { children: ReactNode }) {
       else if (actualizando.current.delete(p.id) && p.trabajo) avisar(p.trabajo.bien ? "bien" : "mal", p.trabajo.bien ? p.nombre : `${p.trabajo.que}: no ha podido ser`, p.trabajo.mensaje);
     }
   }, [foto, avisar]);
+  // Lo que K-Lab cierra o descarga para hacer sitio en la gráfica también se avisa.
+  const visto = useRef<number | null>(null);
+  useEffect(() => {
+    if (!foto?.gpu) return;
+    const antes = visto.current;
+    visto.current = foto.gpu.historial[0]?.t ?? antes ?? 0;
+    if (antes === null) return;
+    for (const e of foto.gpu.historial.filter((e) => e.t > antes && (e.evento === "libera" || e.evento === "cierra"))) {
+      avisar("info", `${e.cliente}: ${e.evento === "cierra" ? "cerrado" : "fuera de la gráfica"}`, e.motivo ?? undefined);
+    }
+  }, [foto, avisar]);
   useEffect(() => {
     refrescar();
     const t = setInterval(() => document.visibilityState === "visible" && refrescar(), prisa ? RAPIDO : NORMAL);

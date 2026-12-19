@@ -1,4 +1,4 @@
-// Las gráficas de Rendimiento: la VRAM y la RAM de la última hora, apiladas por programa (como las de GPU Swap), y
+// Las gráficas de Rendimiento: la VRAM y la RAM de la última hora, apiladas por programa, y
 // líneas pequeñas para los sensores. Los datos los guarda K-Lab aunque nadie mire (app/src/historia.rs).
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";

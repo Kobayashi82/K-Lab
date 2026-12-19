@@ -13,7 +13,8 @@ descripcion = "Música con ACE-Step 1.5 (Gradio)."
 carpeta = '{raiz}\Audio\ACE Step'        # obligatorio. {raiz} = E:\K-Lab; también vale %VARIABLE%
 web = "http://127.0.0.1:7860"            # si tiene web
 icono = "Icon.ico"                       # su imagen (png, jpg, webp, svg, gif o ico), relativa a la carpeta
-gpu = ["acestep"]                        # sus recursos en GPU Swap
+gpu = ["acestep"]                        # sus recursos en los turnos de la gráfica
+suelta = "comfyui"                       # el recurso que se descarga para dejar libre la gráfica sin cerrarlo (sin él, se cierra)
 notas = ["Para quien lo lea; K-Lab no las usa."]
 
 # De dónde sale la versión instalada (opcional). Uno de estos:

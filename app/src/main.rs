@@ -4,11 +4,13 @@
 mod acciones;
 mod actualizar;
 mod api_gpu;
+mod bandeja;
 mod casa;
 mod datos;
 mod detalle;
 mod gpu;
 mod historia;
+mod hueco;
 mod llm;
 mod novedades;
 mod ordenes;
@@ -29,8 +31,6 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
-    menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_autostart::ManagerExt;
 
@@ -38,6 +38,15 @@ use tauri_plugin_autostart::ManagerExt;
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 /// Arranque con Windows: sin abrir la ventana.
 const OCULTO: &str = "--oculto";
+
+/// `--pausa` (o `--pausa=30`, en minutos), para un atajo: con K-Lab ya abierto, pausa los turnos de la gráfica o, si ya lo
+/// estaban, los reanuda. No abre la ventana.
+const PAUSA: &str = "--pausa";
+
+fn pausa_pedida(args: &[String]) -> Option<u32> {
+    let a = args.iter().find_map(|a| a.strip_prefix(PAUSA))?;
+    Some(a.trim_start_matches('=').parse().unwrap_or(0))
+}
 
 pub struct App {
     pub raiz: Raiz,
@@ -57,6 +66,8 @@ pub struct App {
     pub llm: llm::Llm,
     /// Los turnos de la gráfica.
     pub reparto: reparto::Reparto,
+    /// Hacer sitio entre los programas que no piden turno.
+    pub huecos: hueco::Huecos,
     direcciones: Vec<Direccion>,
 }
 
@@ -85,6 +96,8 @@ pub struct Foto {
     entorno: Vec<Comprobacion>,
     /// Los turnos y lo medido de la gráfica. Nada si el reparto lo lleva otro programa.
     gpu: Option<Value>,
+    /// Programas que necesitan sitio en la gráfica: si se cierra otro o no.
+    huecos: Vec<hueco::Pregunta>,
 }
 
 #[derive(Serialize)]
@@ -112,6 +125,17 @@ struct Ficha {
     trabajo: Option<actualizar::Trabajo>,
     /// La versión a la que se puede volver.
     anterior: Option<String>,
+    /// Su trato en la gráfica; nada si no la usa o va por turnos.
+    trato: Option<Trato>,
+}
+
+#[derive(Serialize)]
+struct Trato {
+    prioridad: klab_core::hueco::Nivel,
+    /// Minutos sin uso tras los que la suelta; 0, nunca.
+    liberar_min: u32,
+    /// Lo más que ha ocupado en sus últimas cargas, en MB.
+    pico: Option<u32>,
 }
 
 /// Lo que hay nuevo, en pocas palabras (lo demás, con la orden `novedades`).
@@ -190,6 +214,10 @@ impl App {
                 }),
                 mirando: mirando.contains(&p.id),
                 trabajo: self.trabajos.de(&p.id),
+                trato: hueco::elegible(self, p).then(|| {
+                    let c = pref.programas.get(&p.id);
+                    Trato { prioridad: c.and_then(|c| c.prioridad).unwrap_or_default(), liberar_min: c.and_then(|c| c.liberar_min).unwrap_or(0), pico: self.huecos.pico(&p.id) }
+                }),
                 anterior: actualizar::copia_de(self.datos.dir(), &p.id).map(|c| c.version),
             })
             .collect();
@@ -211,6 +239,7 @@ impl App {
             errores: self.errores.read().unwrap().clone(),
             entorno: self.entorno.lock().unwrap().clone(),
             gpu: self.reparto.estado(),
+            huecos: self.huecos.preguntas(),
         };
         self.historia.apuntar(&f);
         f
@@ -230,6 +259,11 @@ impl App {
         s.refrescar();
         let e = s.estados(&lista, &self.raiz);
         f(&s, &lista, &e)
+    }
+
+    /// Los procesos de la última vez que se miraron, sin volver a mirar.
+    pub fn con_medido<T>(&self, f: impl FnOnce(&Sondeo) -> T) -> T {
+        f(&self.sondeo.lock().unwrap())
     }
 
     /// Cuándo arrancó un proceso.
@@ -363,13 +397,20 @@ fn main() {
     };
     let mut builder = tauri::Builder::default();
     if !copia_de_pruebas() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| mostrar(app)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| match pausa_pedida(&args) {
+            Some(min) => {
+                let pausado = app.state::<App>().reparto.con_leer(|a| a.bloqueo.pausa);
+                app.state::<App>().reparto.con(|a| if pausado && min == 0 { a.reanudar() } else { a.pausar(Some(f64::from(min))) });
+            }
+            None => mostrar(app),
+        }));
     }
     builder
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![OCULTO])))
         .setup(move |app| {
             let datos = datos::Datos::new(&raiz);
             let reparto = reparto::Reparto::new(datos.dir());
+            let huecos = hueco::Huecos::new(datos.dir());
             let st = App {
                 datos,
                 raiz,
@@ -383,6 +424,7 @@ fn main() {
                 trabajos: Default::default(),
                 llm: Default::default(),
                 reparto,
+                huecos,
                 direcciones: direcciones(),
             };
             st.cargar();
@@ -427,31 +469,14 @@ fn main() {
                 return Ok(());
             }
 
-            let abrir = MenuItem::with_id(app, "abrir", "Abrir K-Lab", true, None::<&str>)?;
-            let salir = MenuItem::with_id(app, "salir", "Salir", true, None::<&str>)?;
-            TrayIconBuilder::new()
-                .icon(app.default_window_icon().expect("falta el icono").clone())
-                .tooltip("K-Lab")
-                .menu(&Menu::with_items(app, &[&abrir, &salir])?)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, e| match e.id.as_ref() {
-                    "abrir" => mostrar(app),
-                    "salir" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, e| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                        mostrar(tray.app_handle());
-                    }
-                })
-                .build(app)?;
+            bandeja::poner(app.handle())?;
 
             // Si arranca con Windows, que sea este exe, esté donde esté. Si se quitó, no se vuelve a poner.
             let auto = app.autolaunch();
             if auto.is_enabled().unwrap_or(false) {
                 auto.enable().inspect_err(|e| eprintln!("arranque con Windows: {e:#}")).ok();
             }
-            if !std::env::args().any(|a| a == OCULTO) {
+            if !std::env::args().any(|a| a == OCULTO || a.starts_with(PAUSA)) {
                 mostrar(app.handle());
             }
             Ok(())

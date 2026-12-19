@@ -12,6 +12,7 @@ import Actualizaciones from "./Actualizaciones";
 import CajaTexto from "./CajaTexto";
 import DetallePrograma from "./Detalle";
 import Editable from "./Editable";
+import TratoGrafica from "./TratoGrafica";
 import Registros from "./Registro";
 
 function Dato({ titulo, children }: { titulo: string; children: React.ReactNode }) {
@@ -274,7 +275,7 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
 
           {p.gpu.length > 0 && (
             <section>
-              <h4>Turnos de la gráfica (GPU Swap)</h4>
+              <h4>Turnos de la gráfica</h4>
               <div className="gpu-recursos">
                 {p.gpu.map((r) => {
                   const c = cargados.find((x) => x.recurso === r);
@@ -288,6 +289,13 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
                   );
                 })}
               </div>
+            </section>
+          )}
+
+          {p.trato && (
+            <section>
+              <h4>Cuando falta sitio en la gráfica</h4>
+              <TratoGrafica p={p} trato={p.trato} />
             </section>
           )}
 

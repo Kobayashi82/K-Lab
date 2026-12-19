@@ -83,9 +83,12 @@ pub struct Programa {
     /// Si es el motor de los modelos de lenguaje: los programas le hablan a través de K-Lab.
     #[serde(default)]
     pub pasarela: Option<Pasarela>,
-    /// Sus recursos en GPU Swap.
+    /// Sus recursos en los turnos de la gráfica.
     #[serde(default)]
     pub gpu: Vec<String>,
+    /// El recurso que se descarga para que deje libre la gráfica sin cerrarlo. Sin él, hay que cerrarlo.
+    #[serde(default)]
+    pub suelta: Option<String>,
     /// Las formas de arrancarlo; la primera es la normal.
     #[serde(default)]
     pub arrancar: Vec<Accion>,

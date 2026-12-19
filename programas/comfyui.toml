@@ -4,6 +4,7 @@ descripcion = "Imagen y vídeo por nodos"
 carpeta = '{raiz}\Imagen\ComfyUI'
 web = "http://127.0.0.1:8188"
 gpu = ["comfyui"]
+suelta = "comfyui"
 notas = ["Imagen y vídeo (portable). Sus workflows son de solo lectura a propósito.", "Sus modelos están en Modelos\\Imagen\\ComfyUI (se lo dice --models-directory al arrancar)."]
 version = { tipo = "git", ruta = "ComfyUI" }
 novedades = { tipo = "commits", calma = 7 }

@@ -1,4 +1,4 @@
-import { Cpu, Fan, Gauge, MemoryStick, Pause, Play, Thermometer, Zap } from "lucide-react";
+import { Cpu, Fan, Gamepad2, Gauge, MemoryStick, Pause, Play, RotateCcw, Thermometer, Zap } from "lucide-react";
 import * as api from "../api";
 import type { Ficha, Gpu } from "../api";
 import Actividad from "../componentes/Actividad";
@@ -51,6 +51,14 @@ function Reparto({ usada, total, programas, valor, unidad, resto }: { usada: num
 
 function BotonPausa({ gpu }: { gpu: Gpu }) {
   const { hacer } = useKLab();
+  if (gpu.bloqueo === "juego") {
+    const exe = gpu.juego_exe;
+    return exe ? (
+      <Boton icono={Gamepad2} pequeno title={`Los turnos no se volverán a parar con ${exe}`} onClick={() => hacer("No se pudo cambiar", () => api.noEsJuego(exe), `${exe} ya no cuenta como juego`)}>
+        No es un juego
+      </Boton>
+    ) : null;
+  }
   if (gpu.bloqueo)
     return (
       <Boton icono={Play} tipo="primario" pequeno onClick={() => hacer("No se pudo reanudar", () => api.gpuPausa(false), "Turnos reanudados")}>
@@ -85,7 +93,7 @@ function BotonPausa({ gpu }: { gpu: Gpu }) {
 }
 
 export default function Rendimiento() {
-  const { foto } = useKLab();
+  const { foto, hacer } = useKLab();
   const historia = useHistoria();
   if (!foto) return null;
   const series = foto.programas.map((p) => ({ id: p.id, nombre: p.nombre, color: colorDe(p.id) }));
@@ -104,8 +112,8 @@ export default function Rendimiento() {
       <div className="columnas">
         <Panel titulo={g ? `Gráfica · ${g.nombre}` : "Gráfica"} className="ancho" accion={
             <span className="panel-acciones">
-              <button type="button" className="enlace" onClick={() => ir({ pagina: "rendimiento" }, "gpu-swap")}>
-                GPU Swap
+              <button type="button" className="enlace" onClick={() => ir({ pagina: "ajustes" })}>
+                Ajustes
               </button>
               {gpu && <BotonPausa gpu={gpu} />}
             </span>
@@ -113,8 +121,8 @@ export default function Rendimiento() {
         >
           {gpu?.bloqueo && (
             <div className="banda-aviso">
-              <Pause size={15} /> Turnos en pausa ({gpu.bloqueo}){gpu.juego_exe ? ` por ${gpu.juego_exe}` : ""}
-              {gpu.pausa_hasta ? ` hasta las ${hora(gpu.pausa_hasta)}` : ""}: nadie puede cargar en la gráfica.
+              {gpu.bloqueo === "juego" ? <Gamepad2 size={15} /> : <Pause size={15} />}
+              {gpu.bloqueo === "juego" ? `Turnos en pausa por un juego${gpu.juego_exe ? `: ${gpu.juego_exe}` : ""}` : `Turnos en pausa${gpu.pausa_hasta ? ` hasta las ${hora(gpu.pausa_hasta)}` : ""}`}
             </div>
           )}
           {g ? (
@@ -149,7 +157,7 @@ export default function Rendimiento() {
               </div>
             </>
           ) : (
-            <Vacio icono={Cpu} titulo="GPU Swap no responde" texto="Los sensores de la gráfica y los turnos vienen de GPU Swap. Arráncalo desde su ficha, en el enlace «GPU Swap» de arriba." />
+            <Vacio icono={Cpu} titulo="Sin datos de la gráfica" texto={gpu ? "El controlador de NVIDIA no responde." : "Otro programa tiene el puerto 8095, el de los turnos: K-Lab espera a que quede libre."} />
           )}
         </Panel>
 
@@ -208,11 +216,11 @@ export default function Rendimiento() {
           )}
           {ajenos.length > 0 && (
             <>
-              <h4 className="subtitulo-panel">Fuera de K-Lab (según GPU Swap)</h4>
+              <h4 className="subtitulo-panel">Fuera de K-Lab</h4>
               <table className="tabla-uso ajenos">
                 <tbody>
                   {ajenos.map((x) => (
-                    <tr key={x.id}>
+                    <tr key={x.nombre}>
                       <td>{x.nombre}</td>
                       <td className="num">{porcentaje(x.cpu, 1)}</td>
                       <td className="num">{memoria(x.ram)}</td>
@@ -284,6 +292,39 @@ export default function Rendimiento() {
               ) : (
                 <p className="tenue">Ningún modelo cargado por turnos.</p>
               )}
+            </Panel>
+
+            <Panel titulo="Lo que ocupa cada recurso" className="ancho">
+              <table className="tabla-uso tabla-tamanos">
+                <thead>
+                  <tr>
+                    <th>Recurso</th>
+                    <th className="num">Cuenta</th>
+                    <th className="num">Ahora</th>
+                    <th>Últimas cargas</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(gpu.tamanos)
+                    .sort((a, b) => b[1].mib - a[1].mib)
+                    .map(([r, t]) => (
+                      <tr key={r}>
+                        <td>
+                          <code className="etiqueta">{r}</code>
+                        </td>
+                        <td className="num">{memoria(t.mib)}</td>
+                        <td className="num">{t.ahora ? memoria(t.ahora) : "—"}</td>
+                        <td className="tenue">{t.picos?.length ? [...t.picos].reverse().map((x) => memoria(x)).join(" · ") : "sin medir: el de partida"}</td>
+                        <td className="num">
+                          {t.medido != null && (
+                            <Boton icono={RotateCcw} pequeno tipo="fantasma" title="Olvidar lo medido: vuelve al de partida hasta medirlo otra vez" onClick={() => hacer("No se pudo olvidar", () => api.gpuOlvidar(r), `Se volverá a medir ${r}`)} />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
             </Panel>
 
             <Panel titulo="Historial" className="ancho">

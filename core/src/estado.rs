@@ -139,6 +139,18 @@ impl Sondeo {
         self.uso_gpu.get(&pid).map_or(0, |u| u.vram_mb)
     }
 
+    /// Lo que usa de la gráfica un proceso con todo lo que cuelga de él. `None` si Windows no lo mide.
+    pub fn uso_gpu(&self, pid: u32) -> Option<UsoGpu> {
+        self.gpu.as_ref()?;
+        Some(self.arbol(pid).iter().filter_map(|p| self.uso_gpu.get(p)).fold(UsoGpu::default(), |a, u| UsoGpu {
+            uso: a.uso + u.uso,
+            tres_d: a.tres_d + u.tres_d,
+            video: a.video + u.video,
+            vram_mb: a.vram_mb + u.vram_mb,
+            compartida_mb: a.compartida_mb + u.compartida_mb,
+        }))
+    }
+
     pub fn compartida(&self) -> u64 {
         self.uso_gpu.values().map(|u| u.compartida_mb).sum()
     }

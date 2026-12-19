@@ -7,12 +7,14 @@ import BarraPestanas from "./componentes/BarraPestanas";
 import Cabecera from "./componentes/Cabecera";
 import { Avatar, Boton } from "./componentes/comunes";
 import FichaPrograma from "./componentes/FichaPrograma";
+import { PreguntaHueco, VentanaHueco } from "./componentes/Hueco";
 import Lateral from "./componentes/Lateral";
 import Pestanas, { recargarPestana } from "./componentes/Pestanas";
 import Tooltips from "./componentes/Tooltips";
 import { idDePestana, Proveedor, useKLab } from "./estado";
 import { plural } from "./formato";
 import Ajustes from "./paginas/Ajustes";
+import Aviso from "./paginas/Aviso";
 import Categoria from "./paginas/Categoria";
 import Entorno from "./paginas/Entorno";
 import Modelos from "./paginas/Modelos";
@@ -120,6 +122,7 @@ function Contenido() {
         </main>
       </div>
       {programa && <FichaPrograma id={programa} ruta={ruta} />}
+      <PreguntaHueco />
       <Avisos />
       <Tooltips />
     </div>
@@ -127,6 +130,10 @@ function Contenido() {
 }
 
 export default function App() {
+  // Las ventanitas del PC (la cuenta atrás de un turno, hacer sitio): solo eso, sin el resto de la interfaz.
+  const q = new URLSearchParams(location.search);
+  if (q.has("aviso")) return <Aviso id={Number(q.get("aviso"))} segundos={Number(q.get("s")) || 10} quien={q.get("quien") || "Un programa"} />;
+  if (q.has("hueco")) return <VentanaHueco id={Number(q.get("hueco"))} />;
   return (
     <Proveedor>
       <Contenido />

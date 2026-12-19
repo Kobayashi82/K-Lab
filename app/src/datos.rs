@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use klab_core::hueco::Nivel;
 use klab_core::manifiesto::Carpeta;
 use klab_core::{Programa, Raiz};
 use serde::{Deserialize, Serialize};
@@ -34,11 +35,17 @@ pub struct Cambios {
     pub descripcion: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub carpetas: Option<Vec<Carpeta>>,
+    /// Para hacer sitio en la gráfica (hueco.rs). Sin nada, normal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prioridad: Option<Nivel>,
+    /// Suelta la gráfica tras estos minutos sin usarla. Sin nada, nunca.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub liberar_min: Option<u32>,
 }
 
 impl Cambios {
     pub fn vacio(&self) -> bool {
-        self.descripcion.is_none() && self.carpetas.is_none()
+        self.descripcion.is_none() && self.carpetas.is_none() && self.prioridad.is_none() && self.liberar_min.is_none()
     }
 
     /// El programa con lo cambiado encima.

@@ -790,3 +790,24 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .llm-tabla svg { display: block; }
 .llm-tabla svg.verde { color: var(--verde); }
 .llm-tabla svg.rojo { color: var(--rojo); }
+
+/* ---------- Turnos de la gráfica: ajustes y cuenta atrás ---------- */
+.ajuste-fila.ajuste-lista { grid-template-columns: 1fr; gap: 8px; }
+.lista-exes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.exe { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border-radius: 6px; background: var(--superficie-3); color: var(--texto-2); font-size: 12.5px; }
+.exe button { display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border: none; border-radius: 4px; background: none; color: var(--tenue); cursor: pointer; }
+.exe button:hover { background: var(--rojo-suave); color: var(--rojo); }
+.exe-nuevo { display: inline-flex; align-items: center; gap: 4px; }
+.exe-nuevo .caja-texto { width: 170px; height: 28px; }
+.tabla-tamanos td:last-child { width: 40px; }
+.aviso-turno { display: flex; flex-direction: column; justify-content: space-between; height: 100vh; padding: 16px; background: var(--superficie); border: 1px solid var(--borde-fuerte); }
+.aviso-turno-cabeza { display: flex; align-items: center; gap: 12px; }
+.aviso-turno-cabeza > div { display: flex; flex-direction: column; min-width: 0; }
+.aviso-turno-cabeza span { color: var(--tenue); font-variant-numeric: tabular-nums; }
+.aviso-turno-barra { height: 4px; border-radius: 4px; background: var(--superficie-3); overflow: hidden; }
+.aviso-turno-barra div { height: 100%; background: var(--acento); transition: width 0.1s linear; }
+.aviso-turno-botones { display: flex; justify-content: flex-end; gap: 8px; }
+
+.pregunta-hueco { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column; gap: 14px; width: 400px; max-width: calc(100vw - 40px); padding: 16px; border: 1px solid var(--borde-fuerte); border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra); animation: aparecer 0.15s ease-out; }
+.pregunta-hueco .aviso-turno-cabeza, .aviso-turno-cabeza { align-items: flex-start; }
+.tabla-tamanos th:nth-child(4), .tabla-tamanos td:nth-child(4) { width: 50%; padding-left: 32px; white-space: nowrap; }

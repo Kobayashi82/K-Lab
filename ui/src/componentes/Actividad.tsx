@@ -3,7 +3,7 @@ import { duracion, hora } from "../formato";
 
 type Tono = "verde" | "azul" | "ambar" | "rojo" | "gris";
 
-/** Qué dice cada evento de GPU Swap y de qué color va. */
+/** Qué dice cada evento del reparto de la gráfica y de qué color va. */
 const EVENTOS: Record<string, [string, Tono]> = {
   pide: ["Pide turno", "azul"],
   pedido: ["Pide turno", "azul"],
@@ -14,7 +14,7 @@ const EVENTOS: Record<string, [string, Tono]> = {
   soltado: ["Suelta la gráfica", "gris"],
   suelta: ["Suelta la gráfica", "gris"],
   renueva: ["Renueva el turno", "gris"],
-  aviso: ["Le pide que suelte la gráfica", "ambar"],
+  aviso: ["Cuenta atrás en pantalla", "ambar"],
   avisa: ["Le pide que suelte la gráfica", "ambar"],
   avisando: ["Le pide que suelte la gráfica", "ambar"],
   aviso_fallido: ["No se le pudo avisar", "rojo"],
@@ -25,13 +25,15 @@ const EVENTOS: Record<string, [string, Tono]> = {
   caduca: ["Turno caducado", "rojo"],
   denegado: ["Turno denegado", "rojo"],
   juego: ["Juego abierto: turnos en pausa", "ambar"],
-  fin_juego: ["Juego cerrado: turnos reanudados", "verde"],
+  fin_juego: ["Sin juego: turnos reanudados", "verde"],
   pausa: ["Turnos en pausa", "ambar"],
   fin_pausa: ["Fin de la pausa", "verde"],
   reanuda: ["Turnos reanudados", "verde"],
   descarga: ["Descarga de la gráfica", "gris"],
+  libera: ["Descargado para dejar sitio", "ambar"],
+  cierra: ["Cerrado para dejar sitio", "ambar"],
   carga: ["Carga en la gráfica", "azul"],
-  arranque: ["GPU Swap arranca", "azul"],
+  arranque: ["Empieza el reparto", "azul"],
 };
 
 export function textoEvento(e: Evento): string {

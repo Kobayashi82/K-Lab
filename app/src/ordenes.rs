@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::{App, acciones, actualizar, detalle, novedades};
+use crate::{App, acciones, actualizar, detalle, hueco, novedades};
 
 #[derive(Deserialize)]
 struct Accion {
@@ -67,6 +67,22 @@ fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("datos no válidos: {e}"))
 }
 
+/// Con su lanzador o, si no lo tiene (lo que K-Lab arranca con consola no tiene ventana que cerrar), terminando sus
+/// procesos: los que K-Lab le atribuye por su manifiesto, con todo lo que cuelga de ellos.
+pub fn cerrar(app: &App, p: &klab_core::Programa) -> Result<(), String> {
+    if let Some(acc) = &p.cerrar {
+        return acciones::lanzar(&p.carpeta(&app.raiz), acc).map_err(|e| format!("{e:#}"));
+    }
+    if p.arrancar.is_empty() {
+        return Err("ese programa no tiene esa acción".into());
+    }
+    let pids: Vec<u32> = app.estado_de(p).procesos.iter().map(|x| x.pid).collect();
+    if pids.is_empty() {
+        return Err("no tiene procesos en marcha".into());
+    }
+    acciones::terminar(&pids).map_err(|e| format!("{e:#}"))
+}
+
 pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, String> {
     let app = handle.state::<App>();
     match orden {
@@ -81,25 +97,12 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             let p = app.programa(&id).ok_or("no existe ese programa")?;
             let elegido = || app.datos.preferencias().arrancar.get(&id).copied().unwrap_or(0);
             let forma = indice.unwrap_or_else(elegido);
-            // Sin lanzador para cerrarlo (lo que K-Lab arranca con consola no tiene ventana que cerrar): se terminan sus
-            // procesos, los que K-Lab le atribuye por su manifiesto, con todo lo que cuelga de ellos.
-            if que == "cerrar" && p.cerrar.is_none() && !p.arrancar.is_empty() {
-                let pids: Vec<u32> = app.estado_de(&p).procesos.iter().map(|x| x.pid).collect();
-                if pids.is_empty() {
-                    return Err("no tiene procesos en marcha".into());
-                }
-                acciones::terminar(&pids).map_err(|e| format!("{e:#}"))?;
-                return Ok(Value::Null);
+            if que == "cerrar" {
+                return cerrar(&app, &p).map(|()| Value::Null);
             }
-            let acc = match que.as_str() {
-                "arrancar" => p.arrancar.get(forma).cloned(),
-                "cerrar" => p.cerrar.clone(),
-                _ => None,
-            }
-            .ok_or("ese programa no tiene esa acción")?;
-            if que == "arrancar"
-                && let Some(o) = &acc.consola
-            {
+            let acc = p.arrancar.get(forma).filter(|_| que == "arrancar").cloned().ok_or("ese programa no tiene esa acción")?;
+            hueco::antes_de_arrancar(handle, &p);
+            if let Some(o) = &acc.consola {
                 let nombre = acc.nombre.clone().unwrap_or_else(|| p.nombre.clone());
                 acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;
                 return Ok(Value::Null);
@@ -257,7 +260,7 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             Ok(Value::Null)
         }
         "cambiar" => {
-            // Descripción y carpetas de un programa. Un campo que no viene no se toca; `null`, vuelve al manifiesto.
+            // Descripción, carpetas y trato en la gráfica de un programa. Un campo que no viene no se toca; `null`, vuelve al manifiesto.
             let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?.to_string();
             app.programa(&id).ok_or("no existe ese programa")?;
             let descripcion = match a.get("descripcion") {
@@ -277,9 +280,17 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                     Some(Some(c.into_iter().map(|x| klab_core::manifiesto::Carpeta { nombre: x.nombre.trim().into(), ruta: x.ruta.trim().into() }).collect()))
                 }
             };
+            let prioridad = a.get("prioridad").map(hueco::nivel).transpose()?;
+            let liberar_min = a.get("liberar_min").map(|v| v.as_u64().filter(|m| (1..=1440).contains(m)).map(|m| m as u32));
             app.datos
                 .cambiar(|x| {
                     let c = x.programas.entry(id.clone()).or_default();
+                    if let Some(p) = prioridad {
+                        c.prioridad = p;
+                    }
+                    if let Some(m) = liberar_min {
+                        c.liberar_min = m;
+                    }
                     if let Some(d) = descripcion {
                         c.descripcion = d;
                     }
@@ -365,6 +376,12 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         "gpu_aviso" => {
             let id = a.get("id").and_then(Value::as_u64).ok_or("falta el turno")?;
             crate::reparto::contestar(handle, id, a.get("parado").and_then(Value::as_str).filter(|p| ["cancelado", "pospuesto"].contains(p)));
+            Ok(Value::Null)
+        }
+        // Hacer sitio en la gráfica: la respuesta a una pregunta.
+        "gpu_hueco" => {
+            let id = a.get("id").and_then(Value::as_u64).ok_or("falta la pregunta")?;
+            hueco::contestar(handle, id, a.get("si").and_then(Value::as_bool).unwrap_or(false))?;
             Ok(Value::Null)
         }
         _ => Err(format!("orden desconocida: {orden}")),

@@ -1,6 +1,7 @@
 import { Check, Copy, FileCode2, Globe, Monitor, Network, Pencil, Power, RefreshCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
+import AjustesGrafica from "../componentes/AjustesGrafica";
 import CajaTexto from "../componentes/CajaTexto";
 import { Interruptor, Boton, Panel } from "../componentes/comunes";
 import { useKLab } from "../estado";
@@ -91,6 +92,11 @@ export default function Ajustes() {
         <Linea icono={Globe} titulo="Dirección desde fuera" texto={foto.direcciones.some((d) => d.nombre === "Desde fuera") ? "Se enseña arriba. Cámbiala si cambia en KobaNet." : "Su dirección en KobaNet, para tenerla a mano."}>
           <Remota actual={foto.direcciones.find((d) => d.nombre === "Desde fuera")?.url ?? ""} />
         </Linea>
+      </Panel>
+
+      <Panel titulo="Turnos de la gráfica">
+        <p className="panel-texto">Los programas piden turno para que sus modelos no se estorben en la VRAM.</p>
+        <AjustesGrafica />
       </Panel>
 
       <Panel titulo="Programas">

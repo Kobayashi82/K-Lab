@@ -35,7 +35,7 @@ export default function Resumen() {
   const mirando = foto.programas.some((p) => p.mirando);
   const ultima = Math.min(...foto.programas.map((p) => p.nuevo?.cuando ?? 0));
   const turnos = [...(foto.gpu?.activos ?? []), ...(foto.gpu?.avisando ?? []), ...(foto.gpu?.cola ?? [])];
-  // Quien usa la gráfica de verdad (la VRAM medida), pida turno a GPU Swap o no (la web de ACE Step no lo pide).
+  // Quien usa la gráfica de verdad (la VRAM medida), pida turno o no (la web de ACE Step no lo pide).
   const usando = marcha.filter((p) => p.ahora.vram_mb >= 200).sort((a, b) => b.ahora.vram_mb - a.ahora.vram_mb);
 
   return (
@@ -49,7 +49,7 @@ export default function Resumen() {
           titulo="VRAM"
           valor={g ? <>{memoria(g.usada)}<small> / {memoria(g.total)}</small></> : "—"}
           barra={g && <Barra valor={g.usada} total={g.total} />}
-          detalle={foto.gpu ? (foto.gpu.bloqueo ? <span className="ambar">Turnos en pausa</span> : `${foto.gpu.activos.length} turnos activos · ${foto.gpu.cola.length} en cola`) : "GPU Swap no responde"}
+          detalle={foto.gpu ? (foto.gpu.bloqueo ? <span className="ambar">Turnos en pausa</span> : `${foto.gpu.activos.length} turnos activos · ${foto.gpu.cola.length} en cola`) : "Sin datos"}
           onClick={() => ir({ pagina: "rendimiento" })}
           color="#8b7cf6"
         />

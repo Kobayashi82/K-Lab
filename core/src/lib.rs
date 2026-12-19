@@ -9,6 +9,7 @@ pub mod disco;
 pub mod entorno;
 pub mod estado;
 pub mod grafica;
+pub mod hueco;
 pub mod juegos;
 pub mod manifiesto;
 pub mod modelos;

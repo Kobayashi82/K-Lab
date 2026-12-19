@@ -61,6 +61,9 @@ pub struct Ajustes {
     pub juegos_siempre: Vec<String>,
     /// Solo bloquean mientras están delante, aunque sigan abiertos.
     pub juegos_solo_delante: Vec<String>,
+    /// Un juego solo cuenta si ocupa esta VRAM o usa esto del motor 3D: uno que apenas la usa no estorba a nadie.
+    pub juego_vram_mib: u32,
+    pub juego_uso: u32,
     pub juego_entrar_s: f64,
     pub juego_salir_s: f64,
     /// La cuenta atrás en pantalla de los programas que la piden.
@@ -98,10 +101,12 @@ impl Default for Ajustes {
             juegos_excluir: lista(&[
                 "electron.exe", "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "vlc.exe", "mpc-hc64.exe", "mpc-be64.exe", "potplayermini64.exe",
                 "mpv.exe", "aimp.exe", "music hero.exe", "explorer.exe", "code.exe", "kdesktop.exe", "k-lab.exe", "applicationframehost.exe", "powerpnt.exe", "teams.exe", "snippingtool.exe",
-                "telegram.exe",
+                "telegram.exe", "k-fitness.exe", "k-movies.exe", "k-desktop.exe",
             ]),
             juegos_siempre: Vec::new(),
-            juegos_solo_delante: lista(&["k-fitness.exe"]),
+            juegos_solo_delante: Vec::new(),
+            juego_vram_mib: 1500,
+            juego_uso: 30,
             juego_entrar_s: 3.0,
             juego_salir_s: 20.0,
             aviso_s: 10,

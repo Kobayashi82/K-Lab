@@ -18,6 +18,9 @@ const PDH_FMT_NOCAP100: u32 = 0x8000;
 pub struct UsoGpu {
     /// Uso, en %: el del tipo de motor más ocupado (3D, cómputo, copia...), como el Administrador de tareas.
     pub uso: f32,
+    /// Solo el motor 3D, y solo el que descomprime vídeo: distinguen un juego de una película.
+    pub tres_d: f32,
+    pub video: f32,
     /// VRAM dedicada, en MB.
     pub vram_mb: u64,
     /// RAM que la gráfica usa como VRAM porque no le cabe, en MB.
@@ -84,9 +87,14 @@ impl Contadores {
             }
         }
         let mut out: HashMap<u32, UsoGpu> = HashMap::new();
-        for ((pid, _), v) in por_tipo {
-            let e = out.entry(pid).or_default();
-            e.uso = e.uso.max(v as f32);
+        for ((pid, tipo), v) in por_tipo {
+            let (e, v) = (out.entry(pid).or_default(), v as f32);
+            e.uso = e.uso.max(v);
+            match tipo.as_str() {
+                "3D" => e.tres_d = v,
+                t if t.starts_with("VideoDecode") => e.video += v,
+                _ => {}
+            }
         }
         for (nombre, v) in valores(self.memoria) {
             if let Some(pid) = de_esta(&nombre) {

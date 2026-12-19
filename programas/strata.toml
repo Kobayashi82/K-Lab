@@ -4,6 +4,7 @@ descripcion = "El motor de Qwen4 35B A3B"
 notas = ["El motor de Qwen4 35B A3B. Lo arranca Llama-Swap con sus perfiles (qwen4-shared, qwen4-code64k)."]
 carpeta = '{raiz}\Motores\Strata'
 gpu = ["qwen4"]
+suelta = "qwen4"
 version = { tipo = "enlace", ruta = 'terminal\current', activo = 'components\control\active.json' }
 novedades = { tipo = "strata" }
 modelos = ['{raiz}\Modelos\Texto\Strata']

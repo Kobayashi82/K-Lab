@@ -2,9 +2,26 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const ESPERA = 350; // ms antes de enseñarlo
 
+const limpio = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
+const cortado = (e: HTMLElement) => e.clientWidth > 0 && (e.scrollWidth > e.clientWidth || (e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === "hidden"));
+
+/** Si el texto ya se lee entero en el propio elemento: entonces el tooltip no diría nada nuevo. */
+function yaSeLee(el: HTMLElement, texto: string): boolean {
+  const t = limpio(texto);
+  if (!limpio(el.textContent).includes(t)) return false;
+  // Lo más dentro que lo lleva entero, y todo lo que hay hasta el elemento: si algo lo corta, sí hace falta.
+  let e: HTMLElement | undefined = el;
+  while (e) {
+    if (cortado(e)) return false;
+    e = [...e.children].find((x): x is HTMLElement => x instanceof HTMLElement && limpio(x.textContent).includes(t));
+  }
+  return true;
+}
+
 /**
  * Los tooltips de toda la interfaz con el estilo de K-Lab, en vez de los de Windows: cualquier elemento con `title`
- * lo enseña así. Con `data-cortable`, en él o en algo de dentro, solo cuando ese texto no cabe entero. El `title` se pasa a `data-tip` al pasar por encima, para que el navegador no saque el suyo.
+ * lo enseña así. Con `data-cortable`, en él o en algo de dentro, solo cuando ese texto no cabe entero. Y el
+ * que repite lo que ya se lee no sale nunca. El `title` se pasa a `data-tip` al pasar por encima, para que el navegador no saque el suyo.
  */
 export default function Tooltips() {
   const [tip, setTip] = useState<{ texto: string; x: number; y: number; arriba: boolean } | null>(null);
@@ -33,6 +50,7 @@ export default function Tooltips() {
       if (!texto) return;
       const corto = el.matches("[data-cortable]") ? el : el.querySelector<HTMLElement>("[data-cortable]");
       if (corto && corto.scrollWidth <= corto.clientWidth && corto.scrollHeight <= corto.clientHeight + 1) return;
+      if (yaSeLee(el, texto)) return;
       actual.current = el;
       reloj.current = window.setTimeout(() => {
         if (actual.current !== el || !el.isConnected) return;

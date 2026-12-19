@@ -1,4 +1,4 @@
-import { AlertTriangle, Boxes, Check, CheckCircle2, CircleHelp, Download, Info, Link2, Loader2, Sparkles, Square, Undo2, X, XCircle } from "lucide-react";
+import { AlertTriangle, Boxes, Check, CheckCircle2, CircleHelp, Download, Info, Link2, Loader2, RefreshCw, Sparkles, Square, Undo2, X, XCircle } from "lucide-react";
 import { useState } from "react";
 import * as api from "../api";
 import type { EstadoModelos, Foto, ModeloAnterior, ModeloNuevo } from "../api";
@@ -260,9 +260,18 @@ export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nu
 
 /** Los modelos que han salido y parece que sustituyen a uno de los que hay. Nada, si no hay ninguno. */
 export function ModelosNuevos({ m, className }: { m: EstadoModelos; className?: string }) {
+  const { hacer } = useKLab();
   if (!m.sustitutos.length) return null;
   return (
-    <Panel titulo="Modelos nuevos" className={className}>
+    <Panel
+      titulo="Modelos nuevos"
+      className={className}
+      accion={
+        <button type="button" className="btn btn-fantasma btn-icono btn-peq nov-mirar" disabled={m.mirando} onClick={() => hacer("No se pudo comprobar", () => api.modelosMirar())} title={m.mirando ? "Comprobando…" : `Comprobar ahora si han salido otros${m.cuando ? ` (comprobado hace ${hace(m.cuando)})` : ""}`} aria-label="Comprobar si han salido modelos nuevos">
+          <RefreshCw size={15} className={m.mirando ? "girar" : undefined} />
+        </button>
+      }
+    >
       <ul className="nov-lista">
         <FilasModelos m={m} nuevos />
       </ul>

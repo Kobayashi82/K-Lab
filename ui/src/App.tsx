@@ -2,6 +2,7 @@ import { Boxes, Copy, ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw
 import { urlWeb } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { categoria } from "./categorias";
+import AvisoEntorno from "./componentes/AvisoEntorno";
 import Avisos from "./componentes/Avisos";
 import BarraPestanas from "./componentes/BarraPestanas";
 import Cabecera from "./componentes/Cabecera";
@@ -100,6 +101,7 @@ function Contenido() {
             ))}
           </details>
         ) : null}
+        {ruta.pagina !== "web" && ruta.pagina !== "entorno" && <AvisoEntorno />}
         <Pestanas activa={ruta.pagina === "web" ? ruta.id : null} />
         <main className="contenido" hidden={ruta.pagina === "web"}>
           {!foto ? (

@@ -108,6 +108,10 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
           <Medidor titulo="CPU" cifra={porcentaje(sis.cpu)} subtitulo={`${sis.cpu_nombre} · ${sis.nucleos} hilos`} onClick={() => ve({ pagina: "rendimiento" })}>
             <Barra valor={sis.cpu} total={100} alto={4} />
             <Linea texto="RAM" valor={sis.ram_usada_mb} total={sis.ram_total_mb} detalle={`${memoria(sis.ram_usada_mb)} / ${memoria(sis.ram_total_mb)}`} />
+            <div className="medidor-fila tenue">
+              <span>Swap</span>
+              <span>{memoria(sis.swap_usada_mb)}</span>
+            </div>
           </Medidor>
         )}
         {g ? (

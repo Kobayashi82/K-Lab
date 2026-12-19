@@ -153,6 +153,17 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
 .caja-texto button { display: grid; place-items: center; width: 20px; height: 20px; margin-right: -5px; padding: 0; border: none; border-radius: 5px; background: none; color: var(--tenue); cursor: pointer; flex: none; }
 .caja-texto button:hover { background: var(--superficie-3); color: var(--texto); }
 .caja-texto kbd { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--borde-fuerte); color: var(--tenue); white-space: nowrap; }
+/* Un número (CampoNumero.tsx): la cifra y su unidad, y − y + en su propio tramo */
+.campo-numero { padding-right: 0; gap: 6px; overflow: hidden; }
+.campo-numero input { appearance: textfield; font-variant-numeric: tabular-nums; }
+.campo-numero input::-webkit-inner-spin-button, .campo-numero input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.campo-numero-unidad { flex: none; font-size: 12px; }
+.campo-numero-botones { display: flex; flex: none; align-self: stretch; margin-left: 4px; border-left: 1px solid var(--borde); }
+.campo-numero .campo-numero-botones button { width: 27px; height: auto; margin: 0; border-radius: 0; touch-action: manipulation; user-select: none; }
+.campo-numero .campo-numero-botones button + button { border-left: 1px solid var(--borde); }
+.campo-numero .campo-numero-botones button:active { background: var(--acento-suave); color: var(--acento); }
+.campo-numero .campo-numero-botones button:disabled { background: none; color: var(--borde-fuerte); cursor: default; }
+.ajuste-fila .campo-numero input { text-align: right; }
 .campo select { height: 32px; padding: 0 10px; min-width: 0; }
 .editable textarea, .editable input { width: 100%; padding: 8px 10px; resize: vertical; }
 .cabecera-acciones { display: flex; align-items: center; gap: 2px; }
@@ -266,6 +277,12 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
 .pagina > .panel { margin-bottom: 16px; }
 
 .banda-error { padding: 9px 28px; background: #2a141a; color: #fecdd3; font-size: 13px; border-bottom: 1px solid #4a1f29; }
+.panel-cuenta { margin-left: 4px; color: var(--tenue); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.banda-entorno { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 10px 28px; background: var(--rojo-suave); border-bottom: 1px solid #4a1f29; font-size: 13px; }
+.banda-entorno > svg { flex: none; margin-right: 4px; color: var(--rojo); }
+.banda-entorno-texto { flex: 1 1 260px; min-width: 0; }
+.banda-entorno-texto strong { font-weight: 600; }
+.banda-entorno-texto p { margin: 2px 0 0; color: var(--texto-2); font-size: 12.5px; word-break: break-word; }
 .banda-aviso { display: flex; align-items: center; gap: 8px; padding: 9px 12px; margin-bottom: 14px; border-radius: var(--radio-peq); background: var(--ambar-suave); color: var(--ambar); font-size: 13px; }
 
 /* Procesos agrupados por nombre */
@@ -302,19 +319,6 @@ button.pestana-arriba { padding-right: 12px; }
 .pestana-cerrar:hover { background: var(--superficie-3); color: var(--texto); }
 
 /* ---------- Resumen ---------- */
-.indicadores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-.indicador {
-  --c: var(--acento);
-  display: flex; flex-direction: column; gap: 8px; padding: 15px 16px; text-align: left; cursor: default; min-width: 0; color: inherit;
-  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); transition: border-color 0.12s, transform 0.12s;
-}
-.indicador.pulsable { cursor: pointer; }
-.indicador.pulsable:hover { border-color: var(--borde-fuerte); }
-.indicador-cabeza { display: flex; align-items: center; gap: 8px; color: var(--texto-2); font-size: 12.5px; font-weight: 500; }
-.indicador-icono { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-.indicador-valor { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.indicador-valor small { font-size: 14px; color: var(--tenue); font-weight: 500; }
-.indicador-detalle { font-size: 12px; color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel.sin-relleno { padding: 0; overflow: hidden; }
 .panel.sin-relleno > .panel-cabeza { padding: 16px 18px 0; margin-bottom: 8px; }
 .panel.sin-relleno .tabla-programas { border: none; border-radius: 0; }
@@ -546,9 +550,6 @@ button.pestana-arriba { padding-right: 12px; }
 .tostada button { background: none; border: none; color: var(--tenue); cursor: pointer; padding: 2px; }
 
 /* ---------- Pantallas estrechas ---------- */
-@media (max-width: 1440px) {
-  .indicadores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 1280px) {
   .sensores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tabla-programas .fila { grid-template-columns: 38px minmax(170px, 1fr) 82px 120px 64px 64px 196px; }
@@ -562,7 +563,6 @@ button.pestana-arriba { padding-right: 12px; }
   .cabecera { padding: 12px 16px; gap: 10px; }
   .contenido { padding: 16px 14px 40px; }
   .columnas { grid-template-columns: 1fr; }
-  .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .buscador { width: auto; flex: 0 1 220px; }
   .buscador kbd { display: none; }
   .tabla-programas .cabeza-tabla { display: none; }
@@ -579,7 +579,6 @@ button.pestana-arriba { padding-right: 12px; }
 @media (max-width: 560px) {
   .titulo p { display: none; }
   .titulo-icono { display: none; }
-  .indicadores { grid-template-columns: 1fr; }
   .sensores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acciones .btn-peq:not(.btn-icono) { padding: 0 8px; }
   .ajuste { flex-wrap: wrap; }
@@ -793,12 +792,13 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 
 /* ---------- Turnos de la gráfica: ajustes y cuenta atrás ---------- */
 .ajuste-fila.ajuste-lista { grid-template-columns: 1fr; gap: 8px; }
-.lista-exes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lista-exes { display: flex; flex-direction: column; gap: 8px; }
+.exes { display: flex; flex-wrap: wrap; gap: 6px; }
 .exe { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border-radius: 6px; background: var(--superficie-3); color: var(--texto-2); font-size: 12.5px; }
 .exe button { display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border: none; border-radius: 4px; background: none; color: var(--tenue); cursor: pointer; }
 .exe button:hover { background: var(--rojo-suave); color: var(--rojo); }
-.exe-nuevo { display: inline-flex; align-items: center; gap: 4px; }
-.exe-nuevo .caja-texto { width: 170px; height: 28px; }
+.exe-nuevo { display: flex; align-items: center; gap: 4px; }
+.exe-nuevo .caja-texto { flex: 0 1 260px; height: 28px; }
 .tabla-tamanos td:last-child { width: 40px; }
 .aviso-turno { display: flex; flex-direction: column; justify-content: space-between; height: 100vh; padding: 16px; background: var(--superficie); border: 1px solid var(--borde-fuerte); }
 .aviso-turno-cabeza { display: flex; align-items: center; gap: 12px; }

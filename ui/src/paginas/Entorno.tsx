@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as api from "../api";
 import type { Comprobacion, Resultado } from "../api";
 import CajaTexto from "../componentes/CajaTexto";
+import CampoNumero from "../componentes/CampoNumero";
 import { Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 
@@ -145,8 +146,10 @@ function Formulario({ seccion, indice, inicial, onCerrar }: { seccion: (typeof S
                   </select>
                 ) : c.tipo === "nulo" && v === null ? (
                   <CajaTexto valor="(no debe existir)" onValor={() => {}} disabled />
+                ) : c.tipo === "numero" ? (
+                  <CampoNumero valor={String(v ?? "")} onValor={(x) => poner(c.clave, x)} min={0} required={!c.opcional} />
                 ) : (
-                  <CajaTexto type={c.tipo === "numero" ? "number" : "text"} valor={v === null || v === undefined ? "" : String(v)} onValor={(x) => poner(c.clave, x)} spellCheck={false} required={!c.opcional} />
+                  <CajaTexto valor={v === null || v === undefined ? "" : String(v)} onValor={(x) => poner(c.clave, x)} spellCheck={false} required={!c.opcional} />
                 )}
                 {c.tipo === "nulo" && (
                   <label className="casilla pequena">

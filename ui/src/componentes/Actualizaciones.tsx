@@ -105,7 +105,7 @@ function Paquetes({ p, d, choques, pedir, ocupado }: { p: Ficha; d: NovedadesDe;
       {d.faltan.length > 0 && <p className="tenue act-nota">Solo importa si usas la parte del nodo que lo necesita. Si te funciona, no hay que hacer nada.</p>}
     </>
   ) : d.paquetes_error ? (
-    <p className="rojo">No se han podido mirar los paquetes de Python: {d.paquetes_error}</p>
+    <p className="rojo">No se han podido comprobar los paquetes de Python: {d.paquetes_error}</p>
   ) : (
     <p className="act-al-dia">
       <CheckCircle2 size={15} /> Paquetes de Python: en orden
@@ -272,15 +272,15 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
       <h4 className="h-accion">
         Actualizaciones
         <span className="act-cuando">
-          {p.mirando ? "mirando…" : p.nuevo ? `mirado hace ${hace(p.nuevo.cuando)}` : "sin mirar todavía"}
-          <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={ocupado} onClick={() => hacer("No se pudo mirar", () => api.novedadesMirar(p.id)).then(() => (refrescar(), cargar()))} title="Mirar ahora si hay versiones nuevas">
+          {p.mirando ? "comprobando…" : p.nuevo ? `comprobado hace ${hace(p.nuevo.cuando)}` : "sin comprobar todavía"}
+          <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={ocupado} onClick={() => hacer("No se pudo comprobar", () => api.novedadesMirar(p.id)).then(() => (refrescar(), cargar()))} title="Comprobar ahora si hay versiones nuevas">
             <RefreshCw size={13} className={p.mirando ? "girar" : undefined} />
           </button>
         </span>
       </h4>
       <Trabajo p={p} />
 
-      {n?.error && <p className="rojo">No se ha podido mirar: {n.error}</p>}
+      {n?.error && <p className="rojo">No se ha podido comprobar: {n.error}</p>}
       {n?.hay ? (
         <div className="act-nueva">
           <div className="act-nueva-cabeza">
@@ -364,7 +364,7 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
           </ul>
           {fallos.length > 0 && (
             <p className="tenue act-nota" title={fallos.map((x) => `${x.nombre}: ${x.error}`).join("\n")}>
-              No se ha podido mirar {plural(fallos.length, "nodo", "nodos")}: {fallos.map((x) => x.nombre).join(", ")}.
+              No se ha podido comprobar {plural(fallos.length, "nodo", "nodos")}: {fallos.map((x) => x.nombre).join(", ")}.
             </p>
           )}
         </div>

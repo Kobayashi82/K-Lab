@@ -4,6 +4,7 @@ import * as api from "../api";
 import type { AjustesGpu } from "../api";
 import { useKLab } from "../estado";
 import CajaTexto from "./CajaTexto";
+import CampoNumero from "./CampoNumero";
 import { memoria } from "../formato";
 import { Boton, Interruptor, Menu } from "./comunes";
 
@@ -54,14 +55,6 @@ function ListaProgramas({ valor, poner, titulo }: { valor: string[]; poner: (v: 
   };
   return (
     <div className="lista-exes">
-      {valor.map((x) => (
-        <span key={x} className="exe">
-          <code>{x}</code>
-          <button type="button" title={`Quitar ${x}`} onClick={() => poner(valor.filter((y) => y !== x))}>
-            <X size={12} />
-          </button>
-        </span>
-      ))}
       <span className="exe-nuevo">
         <CajaTexto
           valor={nuevo}
@@ -99,6 +92,18 @@ function ListaProgramas({ valor, poner, titulo }: { valor: string[]; poner: (v: 
           </>
         )}
       </span>
+      {valor.length > 0 && (
+        <div className="exes">
+          {valor.map((x) => (
+            <span key={x} className="exe">
+              <code>{x}</code>
+              <button type="button" title={`Quitar ${x}`} onClick={() => poner(valor.filter((y) => y !== x))}>
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -161,7 +166,7 @@ export default function AjustesGrafica() {
         {x.titulo}
         <small>{x.ayuda}</small>
       </span>
-      <CajaTexto type="number" valor={String(v[x.clave] / (x.por ?? 1))} onValor={(t) => poner(x.clave, Math.max(0, Number(t)) * (x.por ?? 1))} min={x.min} max={x.max} aria-label={x.titulo} sinBorrar alFinal={<span>{x.unidad}</span>} />
+      <CampoNumero valor={String(v[x.clave] / (x.por ?? 1))} onValor={(t) => poner(x.clave, Math.max(0, Number(t)) * (x.por ?? 1))} min={x.min} max={x.max} unidad={x.unidad} aria-label={x.titulo} />
     </div>
   );
 

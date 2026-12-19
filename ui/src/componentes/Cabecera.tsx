@@ -1,13 +1,10 @@
-import { Menu as MenuIcono, RefreshCw, Search } from "lucide-react";
+import { Menu as MenuIcono, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useKLab } from "../estado";
 import { ir, type Ruta } from "../ruta";
 import CajaTexto from "./CajaTexto";
 
 export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral, acciones }: { titulo: string; subtitulo?: ReactNode; icono?: ReactNode; ruta: Ruta; abrirLateral: () => void; acciones?: ReactNode }) {
-  const { refrescar } = useKLab();
   const [texto, setTexto] = useState(ruta.pagina === "buscar" ? ruta.texto : "");
-  const [girando, setGirando] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -48,18 +45,6 @@ export default function Cabecera({ titulo, subtitulo, icono, ruta, abrirLateral,
       </div>
       {acciones && <div className="cabecera-acciones">{acciones}</div>}
       <CajaTexto ref={campo} className="buscador" icono={Search} valor={texto} onValor={buscar} onKeyDown={(e) => e.key === "Escape" && buscar("")} placeholder="Buscar programa…" spellCheck={false} alFinal={<kbd>Ctrl F</kbd>} />
-      <button
-        type="button"
-        className="btn btn-fantasma btn-icono"
-        title="Actualizar ahora"
-        onClick={async () => {
-          setGirando(true);
-          await refrescar();
-          setTimeout(() => setGirando(false), 400);
-        }}
-      >
-        <RefreshCw size={16} className={girando ? "girar" : ""} />
-      </button>
     </header>
   );
 }

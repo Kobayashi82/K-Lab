@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import * as api from "../api";
 import type { Ajuste, Ficha } from "../api";
 import { useKLab } from "../estado";
-import CajaTexto from "./CajaTexto";
+import CampoNumero from "./CampoNumero";
 import { Boton, Interruptor } from "./comunes";
 
 /** Los ajustes importantes del programa, sin tocar el archivo a mano. Al guardar queda una copia, como en el editor. */
@@ -53,7 +53,7 @@ export default function FormularioAjustes({ p }: { p: Ficha }) {
     if (v === null) return <span className="tenue">no está en el archivo</span>;
     if (a.tipo === "si") return <Interruptor encendido={v === a.si} onClick={() => poner(i, v === a.si ? a.no : a.si)} />;
     if (a.tipo === "numero")
-      return <CajaTexto type="number" valor={v} onValor={(x) => poner(i, x)} min={a.minimo} max={a.maximo} aria-label={a.titulo} sinBorrar alFinal={a.unidad ? <span>{a.unidad}</span> : undefined} />;
+      return <CampoNumero valor={v} onValor={(x) => poner(i, x)} min={a.minimo ?? undefined} max={a.maximo ?? undefined} unidad={a.unidad ?? undefined} aria-label={a.titulo} />;
     return (
       <select value={v} onChange={(e) => poner(i, e.target.value)} aria-label={a.titulo}>
         {!a.opciones.some((o) => o.valor === v) && <option value={v}>{v}</option>}

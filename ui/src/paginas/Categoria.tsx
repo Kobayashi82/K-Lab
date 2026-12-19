@@ -1,8 +1,8 @@
-import { PackageOpen, SearchX } from "lucide-react";
+import { CirclePlay, CircleStop, LayoutGrid, PackageOpen, SearchX } from "lucide-react";
 import { useState } from "react";
 import { categoria } from "../categorias";
 import * as api from "../api";
-import { Vacio } from "../componentes/comunes";
+import { Filtro as BotonFiltro, Vacio } from "../componentes/comunes";
 import Editable from "../componentes/Editable";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
@@ -50,11 +50,15 @@ export default function Categoria({ ruta }: { ruta: Extract<Ruta, { pagina: "cat
       )}
       {total > 0 && (
         <div className="filtros">
-          {(["todos", "encendidos", "apagados"] as Filtro[]).map((f) => (
-            <button key={f} type="button" className={filtro === f ? "filtro activo" : "filtro"} onClick={() => setFiltro(f)}>
-              {f === "todos" ? `Todos · ${total}` : f === "encendidos" ? `En marcha · ${encendidos}` : `Apagados · ${total - encendidos}`}
-            </button>
-          ))}
+          <BotonFiltro activo={filtro === "todos"} icono={LayoutGrid} onClick={() => setFiltro("todos")}>
+            Todos · {total}
+          </BotonFiltro>
+          <BotonFiltro activo={filtro === "encendidos"} icono={CirclePlay} color="var(--verde)" onClick={() => setFiltro("encendidos")}>
+            En marcha · {encendidos}
+          </BotonFiltro>
+          <BotonFiltro activo={filtro === "apagados"} icono={CircleStop} color="var(--tenue)" onClick={() => setFiltro("apagados")}>
+            Apagados · {total - encendidos}
+          </BotonFiltro>
         </div>
       )}
       {total === 0 ? (

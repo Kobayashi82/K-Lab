@@ -1,10 +1,10 @@
-import { CheckCircle2, CircleAlert, Pencil, Plus, RefreshCcw, RotateCw, Trash2, Wrench, XCircle } from "lucide-react";
+import { BrickWallShield, CheckCircle2, CircleAlert, FileCog, Folder, LayoutGrid, Link2, Pencil, Plus, RefreshCcw, RotateCw, SlidersHorizontal, Trash2, Variable, Wrench, XCircle, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import * as api from "../api";
 import type { Comprobacion, Resultado } from "../api";
 import CajaTexto from "../componentes/CajaTexto";
 import CampoNumero from "../componentes/CampoNumero";
-import { Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
+import { Boton, Confirmar, Filtro, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 
 const ICONO: Record<Resultado, React.ComponentType<{ size?: number }>> = { Bien: CheckCircle2, Arreglado: RotateCw, Mal: XCircle, Aviso: CircleAlert };
@@ -15,9 +15,11 @@ type Entrada = Record<string, Valor>;
 interface Campo { clave: string; titulo: string; tipo?: "texto" | "numero" | "si" | "perfil" | "nulo"; ayuda?: string; opcional?: boolean }
 
 /** Las listas de `entorno.json`, con sus campos. */
-const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[] }[] = [
+const SECCIONES: { clave: string; titulo: string; icono: LucideIcon; color: string; texto: string; campos: Campo[] }[] = [
   {
     clave: "junctions",
+    icono: Link2,
+    color: "#38bdf8",
     titulo: "Junctions",
     texto: "Carpetas que en realidad apuntan a otra. K-Lab crea las que faltan; una carpeta de verdad nunca se toca.",
     campos: [
@@ -30,6 +32,8 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
   },
   {
     clave: "variables_usuario",
+    icono: Variable,
+    color: "#8b7cf6",
     titulo: "Variables de usuario",
     texto: "Variables de entorno del usuario de Windows.",
     campos: [
@@ -40,6 +44,8 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
   },
   {
     clave: "ajustes_json",
+    icono: SlidersHorizontal,
+    color: "#f59e5b",
     titulo: "Ajustes de otros programas",
     texto: "Una clave de un archivo JSON de otro programa. Antes de cambiarla se guarda una copia (.bak-entorno).",
     campos: [
@@ -51,6 +57,8 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
   },
   {
     clave: "archivos",
+    icono: FileCog,
+    color: "#2dd4bf",
     titulo: "Archivos",
     texto: "Archivos de K-Lab que van dentro de un programa. Si falta, K-Lab lo copia; si está cambiado, avisa y solo lo cambia con «Revisar y arreglar», guardando el que había (.bak-entorno).",
     campos: [
@@ -61,6 +69,8 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
   },
   {
     clave: "cortafuegos",
+    icono: BrickWallShield,
+    color: "#fb7185",
     titulo: "Cortafuegos",
     texto: "Reglas de entrada para un puerto TCP. Crearlas pide permiso de administrador: se hace con «Revisar y arreglar».",
     campos: [
@@ -73,6 +83,8 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
   },
   {
     clave: "carpetas",
+    icono: Folder,
+    color: "#facc15",
     titulo: "Iconos de carpetas",
     texto: "Las carpetas de K-Lab con su icono en el Explorador. K-Lab las crea si faltan y les pone el icono (desktop.ini); una carpeta con su propio desktop.ini no se toca.",
     campos: [
@@ -202,6 +214,7 @@ function Fila({ c, editar, quitar }: { c: Comprobacion; editar: () => void; quit
 export default function Entorno() {
   const { foto, hacer, refrescar } = useKLab();
   const [ocupado, setOcupado] = useState(false);
+  const [cual, setCual] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ seccion: (typeof SECCIONES)[number]; indice: number | null; inicial: Entrada } | null>(null);
   const [quitando, setQuitando] = useState<Comprobacion | null>(null);
   if (!foto) return null;
@@ -248,7 +261,22 @@ export default function Entorno() {
         </Boton>
       </div>
       {lista.length === 0 && <Vacio icono={RefreshCcw} titulo="Revisando…" />}
-      {SECCIONES.map((s) => {
+      <div className="filtros">
+        <Filtro activo={!cual} icono={LayoutGrid} onClick={() => setCual(null)}>
+          Todo · {lista.length}
+        </Filtro>
+        {SECCIONES.map((s) => {
+          const de = lista.filter((c) => c.seccion === s.clave);
+          const mal = de.filter((c) => c.resultado === "Mal" || c.resultado === "Aviso").length;
+          return (
+            <Filtro key={s.clave} activo={cual === s.clave} icono={s.icono} color={s.color} onClick={() => setCual(s.clave)}>
+              {s.titulo} · {de.length}
+              {mal > 0 && <b className={de.some((c) => c.resultado === "Mal") ? "rojo" : "ambar"}>{mal} por mirar</b>}
+            </Filtro>
+          );
+        })}
+      </div>
+      {SECCIONES.filter((s) => !cual || s.clave === cual).map((s) => {
         const de = lista.filter((c) => c.seccion === s.clave);
         const fijas = de.filter((c) => !c.temporal);
         const temporales = de.filter((c) => c.temporal);

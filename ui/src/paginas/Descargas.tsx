@@ -22,8 +22,7 @@ export default function Descargas() {
 
   return (
     <div className="pagina">
-      <div className="barra-acciones sb-cabeza">
-        <p className="sb-titulo-texto tenue">Los modelos que baja K-Lab y las actualizaciones en marcha. Van de una en una. Si se corta la conexión o se cierra K-Lab, siguen solas donde estaban.</p>
+      <div className="barra-acciones al-final">
         <Boton icono={Download} tipo="primario" onClick={() => setBajando(true)}>
           Descargar modelo
         </Boton>

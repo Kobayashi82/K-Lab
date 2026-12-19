@@ -1,9 +1,9 @@
-import { AlertTriangle, Check, ExternalLink, EyeOff, Heart, KeyRound, Newspaper, Pause, Play, RefreshCw, Search, SearchX, Star } from "lucide-react";
+import { AlertTriangle, AudioLines, Box, Check, Ear, ExternalLink, Eye, EyeOff, Heart, Image, KeyRound, MessageSquareText, Music, Newspaper, Pause, PersonStanding, Play, RefreshCw, Scan, Search, SearchX, Star, Video, Wrench, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Noticia, NoticiasDe } from "../api";
 import CajaTexto from "../componentes/CajaTexto";
-import { Boton, Vacio } from "../componentes/comunes";
+import { Boton, Filtro, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
 
@@ -12,6 +12,21 @@ const TODO_LO_NO = "klab:novedades-no-cabe";
 /** Las que se ven de cada categoría en «Todo». */
 const DE_CADA = 6;
 const CADA = 5000;
+
+/** El icono de cada categoría, con los colores de las páginas de K-Lab. */
+const ICONOS: Record<string, [LucideIcon, string]> = {
+  Texto: [MessageSquareText, "#8b7cf6"],
+  Multimodal: [Eye, "#c084fc"],
+  Imagen: [Image, "#f59e5b"],
+  Vídeo: [Video, "#fb7185"],
+  "Texto a voz": [AudioLines, "#38bdf8"],
+  "Voz a texto": [Ear, "#22d3ee"],
+  "Música y sonido": [Music, "#ec6fa8"],
+  "3D": [Box, "#2dd4bf"],
+  "Pose y movimiento": [PersonStanding, "#facc15"],
+  "Segmentación y profundidad": [Scan, "#34d399"],
+  Herramientas: [Wrench, "#94a3b8"],
+};
 
 const ABIERTAS = /^(apache|mit|bsd|isc|cc0|cc-by-4|cc-by-sa|gpl|agpl|lgpl|mpl|unlicense|openmdw|zlib|wtfpl)/;
 const CABE: Record<string, { texto: string; clase: string; titulo: string }> = {
@@ -125,15 +140,15 @@ export default function Novedades() {
   return (
     <div className="pagina">
       <div className="filtros">
-        <button type="button" className={cual ? "filtro" : "filtro activo"} onClick={() => setCual(null)}>
+        <Filtro activo={!cual} icono={Newspaper} onClick={() => setCual(null)}>
           Todo · {total}
-        </button>
+        </Filtro>
         {grupos
           .filter((g) => g.lista.length)
           .map((g) => (
-            <button key={g.nombre} type="button" className={cual === g.nombre ? "filtro activo" : "filtro"} onClick={() => setCual(g.nombre)}>
+            <Filtro key={g.nombre} activo={cual === g.nombre} icono={ICONOS[g.nombre]?.[0] ?? Newspaper} color={ICONOS[g.nombre]?.[1]} onClick={() => setCual(g.nombre)}>
               {g.nombre} · {g.lista.length}
-            </button>
+            </Filtro>
           ))}
       </div>
       <div className="mod-barra">

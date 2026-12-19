@@ -180,7 +180,9 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
         } else {
             (p, g.motor)
         };
+        let lista = ruta == "/v1/models" && req.method() == Method::GET;
         return match asegurar(&app, &p, motor).await {
+            Ok(()) if lista => con_los_de_voz(req, motor, &app.state::<App>().manifiestos()).await,
             Ok(()) => crate::pasarela::pasar(req, "", motor).await,
             Err(e) => fallo(StatusCode::SERVICE_UNAVAILABLE, &e),
         };
@@ -245,6 +247,30 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
     let codigo = resp.status().as_u16();
     llm.cambiar(id, |p| p.codigo = Some(codigo));
     resp.map(|b| Body::new(Seguida { cuerpo: b, marca, empezada: false, cola: Vec::new() }))
+}
+
+/// La lista de modelos de Llama-Swap, con los motores de voz detrás: se piden por la misma dirección.
+async fn con_los_de_voz(mut req: Request, motor: u16, programas: &[Programa]) -> Response {
+    // Comprimida no se podría leer.
+    req.headers_mut().remove(header::ACCEPT_ENCODING);
+    let (mut partes, cuerpo) = crate::pasarela::pasar(req, "", motor).await.into_parts();
+    let Ok(cuerpo) = axum::body::to_bytes(cuerpo, MAX_CUERPO).await else { return fallo(StatusCode::BAD_GATEWAY, "Llama-Swap ha cortado la lista de modelos") };
+    let cuerpo = match serde_json::from_slice::<Value>(&cuerpo) {
+        Ok(mut v) if partes.status.is_success() && v["data"].is_array() => {
+            v["data"].as_array_mut().expect("se acaba de mirar").extend(programas.iter().filter_map(|p| p.voz.as_ref().map(|x| modelo_de_voz(&p.id, x))));
+            v.to_string().into()
+        }
+        _ => cuerpo,
+    };
+    partes.headers.remove(header::TRANSFER_ENCODING);
+    partes.headers.insert(header::CONTENT_LENGTH, HeaderValue::from(cuerpo.len()));
+    Response::from_parts(partes, Body::from(cuerpo))
+}
+
+/// Un motor de voz, escrito como los modelos de la lista de Llama-Swap. Lo que entra y lo que sale dice que no es de charla.
+fn modelo_de_voz(id: &str, v: &Voz) -> Value {
+    let (entra, sale) = if v.hace == HaceVoz::Oir { ("audio", "text") } else { ("text", "audio") };
+    json!({ "id": id, "object": "model", "created": 0, "owned_by": "k-lab", "architecture": { "input_modalities": [entra], "modality": format!("{entra}->{sale}"), "output_modalities": [sale] } })
 }
 
 /// Llama-Swap escucha, o se arranca (una sola vez aunque pregunten varios).
@@ -541,6 +567,14 @@ mod tests {
         assert_eq!(toca("/v1/audio/transcriptions", "whisper-1").as_deref(), Some("parakeet"));
         assert_eq!(toca("/v1/audio/load", "parakeet").as_deref(), Some("parakeet"));
         assert_eq!(toca("/v1/audio/load", "nada"), None);
+    }
+
+    #[test]
+    fn los_de_voz_en_la_lista() {
+        let v = |hace: &str| toml::from_str::<Voz>(&format!("hace = \"{hace}\"\nmotor = 1")).unwrap();
+        let (habla, oye) = (modelo_de_voz("libra", &v("hablar")), modelo_de_voz("parakeet", &v("oir")));
+        assert_eq!((habla["id"].as_str(), habla["architecture"]["modality"].as_str()), (Some("libra"), Some("text->audio")));
+        assert_eq!(oye["architecture"]["output_modalities"], json!(["text"]));
     }
 
     #[test]

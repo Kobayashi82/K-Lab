@@ -7,7 +7,7 @@ import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModel
 import CajaTexto from "../componentes/CajaTexto";
 import DescargarModelo from "../componentes/DescargarModelo";
 import ListaDescargas from "../componentes/ListaDescargas";
-import { Avatar, Boton, ChipVariante, Confirmar, nombreModelo, Panel, Vacio } from "../componentes/comunes";
+import { Avatar, Boton, ChipVariante, Confirmar, Filtro, nombreModelo, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
@@ -111,9 +111,6 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
 
   return (
     <div className="pagina">
-      <p className="pagina-texto tenue">
-        Los archivos de modelo de <code>Modelos</code>, los que guardan los programas en su carpeta y la caché de Hugging Face. Quién usa cada uno sale de los manifiestos y de las configuraciones que los nombran.
-      </p>
       <ListaDescargas className="mod-nuevos" />
       {hayModelos(foto.modelos) && (
       <Panel
@@ -137,9 +134,9 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
           const suyos = g ? lista.filter((m) => m.grupo === g) : lista;
           const Icono = g ? iconoDe(g).icono : Boxes;
           return (
-            <button key={g ?? ""} type="button" aria-pressed={tipo === g} className={tipo === g ? "filtro mod-tipo-filtro activo" : "filtro mod-tipo-filtro"} style={g ? ({ "--c": iconoDe(g).color } as React.CSSProperties) : undefined} onClick={() => setTipo(g)}>
-              <Icono size={14} /> {g ?? "Todos los tipos"} · {bytes(suma(suyos))}
-            </button>
+            <Filtro key={g ?? ""} activo={tipo === g} icono={Icono} color={g ? iconoDe(g).color : undefined} onClick={() => setTipo(g)}>
+              {g ?? "Todos los tipos"} · {bytes(suma(suyos))}
+            </Filtro>
           );
         })}
       </div>

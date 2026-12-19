@@ -172,7 +172,10 @@ pub fn poner(t: &str, n: &Nuevo) -> Result<String> {
 pub fn quitar(t: &str, id: &str) -> Result<String> {
     let r = de(t, id)?;
     ensure!(t[..r.start].ends_with(NUESTRO), "ese modelo no se añadió desde K-Lab: quítalo en el archivo");
-    let sale = format!("{}{}", &t[..r.start - NUESTRO.len()], &t[r.end..]);
+    // Con la línea en blanco que se le puso delante.
+    let antes = &t[..r.start - NUESTRO.len()];
+    let antes = if antes.ends_with("\n\n") { &antes[..antes.len() - 1] } else { antes };
+    let sale = format!("{antes}{}", &t[r.end..]);
     solo_cambia(t, &sale, id)?;
     Ok(sale)
 }
@@ -252,7 +255,7 @@ routing:
         assert_eq!((l.len(), l[3].id.as_str(), l[3].contexto, l[3].ttl), (4, "tres-1.5b", Some(8192), Some(300)));
         assert!(s.contains("\n# 32768\nrouting:"));
         let q = quitar(&s, "tres-1.5b").unwrap();
-        assert_eq!(yaml(&q).unwrap(), yaml(T).unwrap());
+        assert_eq!(q, T);
         assert!(l[3].nuestro && !l[0].nuestro);
         assert!(quitar(&s, "strata").is_err());
         for malo in ["uno", "traductor", "Con Espacio", "a:b"] {

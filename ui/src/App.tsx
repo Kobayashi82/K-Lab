@@ -9,6 +9,7 @@ import Cabecera from "./componentes/Cabecera";
 import { Avatar, Boton } from "./componentes/comunes";
 import FichaPrograma from "./componentes/FichaPrograma";
 import { PreguntaHueco, VentanaHueco } from "./componentes/Hueco";
+import MenuTexto from "./componentes/MenuTexto";
 import Lateral from "./componentes/Lateral";
 import Pestanas, { recargarPestana } from "./componentes/Pestanas";
 import Tooltips from "./componentes/Tooltips";
@@ -138,6 +139,7 @@ function Contenido() {
       {programa && <FichaPrograma id={programa} ruta={ruta} />}
       <PreguntaHueco />
       <Avisos />
+      <MenuTexto />
       <Tooltips />
     </div>
   );

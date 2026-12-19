@@ -105,6 +105,8 @@ export default function Rendimiento() {
   const nombres = new Set(foto.programas.map((p) => p.nombre.toLowerCase()));
   const ajenos = (m?.grupos ?? []).filter((x) => !nombres.has(x.nombre.toLowerCase()) && (x.vram >= 50 || x.ram >= 500)).sort((a, b) => b.vram - a.vram || b.ram - a.ram);
   const turnos = gpu ? [...gpu.activos, ...gpu.avisando, ...gpu.cola] : [];
+  // Un programa abierto ocupa algo de la gráfica aunque no tenga ningún modelo dentro, y los que se abren a mano no piden turno.
+  const sinModelo = marcha.filter((p) => p.ahora.vram_mb >= 50 && !gpu?.cargados.some((c) => c.cliente === p.id || p.gpu.includes(c.recurso)));
   const usoOrden = [...marcha].sort((a, b) => b.ahora.vram_mb - a.ahora.vram_mb || b.ahora.memoria_mb - a.ahora.memoria_mb);
 
   return (
@@ -274,7 +276,7 @@ export default function Rendimiento() {
             </Panel>
 
             <Panel titulo="Cargado en la gráfica">
-              {gpu.cargados.length ? (
+              {gpu.cargados.length || sinModelo.length ? (
                 <table className="mini-tabla">
                   <tbody>
                     {gpu.cargados.map((c) => (
@@ -287,10 +289,18 @@ export default function Rendimiento() {
                         <td className="num tenue">sin usar {duracion(c.sin_usar_s)}</td>
                       </tr>
                     ))}
+                    {sinModelo.map((p) => (
+                      <tr key={p.id}>
+                        <td>{p.nombre}</td>
+                        <td className="tenue">abierto, sin turno</td>
+                        <td className="num">{memoria(p.ahora.vram_mb)}</td>
+                        <td />
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               ) : (
-                <p className="tenue">Ningún modelo cargado por turnos.</p>
+                <p className="tenue">No hay nada cargado.</p>
               )}
             </Panel>
 

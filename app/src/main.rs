@@ -431,6 +431,8 @@ fn mostrar(app: &AppHandle) {
         .inner_size(1400.0, 900.0)
         .min_inner_size(800.0, 560.0)
         .additional_browser_args(BROWSER_ARGS)
+        // Para «Pegar» en el menú de los cuadros de texto, sin que pregunte.
+        .enable_clipboard_access()
         .background_color(tauri::window::Color(13, 15, 20, 255))
         .center()
         .visible(false)

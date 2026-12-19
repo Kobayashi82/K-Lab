@@ -119,6 +119,15 @@ export function Boton({ icono: Icono, children, onClick, tipo = "normal", disabl
   );
 }
 
+/** Uno de los botones redondos que filtran una lista, con su icono. */
+export function Filtro({ activo, onClick, icono: Icono, color, children }: { activo: boolean; onClick: () => void; icono: LucideIcon; color?: string; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={activo} className={activo ? "filtro con-icono activo" : "filtro con-icono"} style={color ? ({ "--c": color } as React.CSSProperties) : undefined} onClick={onClick}>
+      <Icono size={14} /> {children}
+    </button>
+  );
+}
+
 /** Dónde poner un menú junto a un rectángulo: debajo (o encima, si no cabe), alineado a su izquierda o a su derecha. */
 function colocar(ancla: DOMRect, menu: HTMLElement, derecha: boolean): React.CSSProperties {
   const { innerWidth: an, innerHeight: al } = window;
@@ -182,9 +191,9 @@ export function Menu({ boton, children, derecha = false }: { boton: (abrir: () =
   );
 }
 
-export function OpcionMenu({ icono: Icono, children, onClick, peligro, detalle }: { icono?: LucideIcon; children: ReactNode; onClick: () => void; peligro?: boolean; detalle?: string }) {
+export function OpcionMenu({ icono: Icono, children, onClick, peligro, detalle, disabled }: { icono?: LucideIcon; children: ReactNode; onClick: () => void; peligro?: boolean; detalle?: string; disabled?: boolean }) {
   return (
-    <button type="button" className={peligro ? "opcion peligro" : "opcion"} onClick={onClick}>
+    <button type="button" className={peligro ? "opcion peligro" : "opcion"} onClick={onClick} disabled={disabled}>
       {Icono ? <Icono size={15} /> : <span style={{ width: 15 }} />}
       <span className="opcion-texto">
         {children}

@@ -87,7 +87,6 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva, mirar }: { pruebas: Resu
   const solas = tipo === "oir" || tipo === "embeddings";
   return (
     <div className="pagina">
-      <p className="pagina-texto tenue">Una prueba se guarda y vale para cualquier modelo. Todos responden a lo mismo, de uno en uno, y aquí se comparan sus respuestas, lo que tardan y lo que ocupan.</p>
       {marcha && !marcha.fin && <EnMarcha m={marcha} fuera />}
       <div className="sb-tipos" role="tablist">
         {ORDEN.map((x) => {

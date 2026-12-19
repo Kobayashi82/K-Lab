@@ -121,6 +121,8 @@ pub struct Noticia {
 struct Guardado {
     cuando: f64,
     intento: f64,
+    /// El usuario ha parado los resúmenes, hasta que los reanude.
+    pausa: bool,
     errores: Vec<String>,
     lista: Vec<Noticia>,
 }
@@ -150,6 +152,12 @@ impl Noticias {
         }
     }
 
+    /// Para los resúmenes o los reanuda. El que se está escribiendo se acaba.
+    pub fn pausar(&self, datos: &Path, si: bool) {
+        self.con(datos, |g| g.pausa = si);
+        self.guardar(datos);
+    }
+
     /// Para la interfaz.
     pub fn ver(&self, datos: &Path) -> Value {
         let tengo = origenes(datos);
@@ -164,7 +172,7 @@ impl Noticias {
                 })
                 .collect();
             json!({
-                "cuando": g.cuando, "errores": g.errores, "lista": lista,
+                "cuando": g.cuando, "pausa": g.pausa, "errores": g.errores, "lista": lista,
                 "categorias": CATEGORIAS.iter().map(|c| c.nombre).collect::<Vec<_>>(),
                 "buscando": self.buscando.load(Ordering::Relaxed),
                 "resumiendo": self.resumiendo.load(Ordering::Relaxed),
@@ -550,8 +558,9 @@ fn libre(st: &App) -> bool {
 fn resumir_unos(app: &AppHandle) -> bool {
     let st = app.state::<App>();
     let (yo, datos) = (&st.noticias, st.datos.dir());
+    let en_pausa = || yo.con(datos, |g| g.pausa);
     let mut faltan = yo.con(datos, |g| g.lista.iter().filter(|n| falta_resumen(n)).cloned().collect::<Vec<_>>());
-    if faltan.is_empty() || !libre(&st) {
+    if faltan.is_empty() || en_pausa() || !libre(&st) {
         return false;
     }
     // Primero lo que cabe y más se mueve.
@@ -561,7 +570,7 @@ fn resumir_unos(app: &AppHandle) -> bool {
     let Some(turno) = turno else { return false };
     yo.resumiendo.store(true, Ordering::SeqCst);
     for n in faltan.iter().take(POR_TURNO) {
-        if !turno.activo() {
+        if en_pausa() || !turno.activo() {
             break;
         }
         let res = resumir(n);

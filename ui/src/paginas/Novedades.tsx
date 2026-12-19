@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ExternalLink, EyeOff, Heart, KeyRound, Newspaper, RefreshCw, Search, SearchX, Star } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, EyeOff, Heart, KeyRound, Newspaper, Pause, Play, RefreshCw, Search, SearchX, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Noticia, NoticiasDe } from "../api";
@@ -140,8 +140,17 @@ export default function Novedades() {
         <CajaTexto icono={Search} valor={buscar} onValor={setBuscar} placeholder="Buscar en las novedades" spellCheck={false} />
         <span className="tenue">
           {d.buscando ? "Buscando…" : d.cuando ? `Actualizado hace ${hace(d.cuando)}` : "Aún no se ha buscado"}
-          {d.sin_resumen > 0 && ` · ${d.resumiendo ? "escribiendo resúmenes, faltan" : "sin resumen,"} ${d.sin_resumen}`}
+          {d.sin_resumen > 0 && ` · ${d.pausa ? "resúmenes en pausa, faltan" : d.resumiendo ? "escribiendo resúmenes, faltan" : "sin resumen,"} ${d.sin_resumen}`}
         </span>
+        {(d.pausa || d.sin_resumen > 0) && (
+          <Boton
+            icono={d.pausa ? Play : Pause}
+            pequeno
+            tipo={d.pausa ? "normal" : "fantasma"}
+            onClick={() => hacer("No se pudo cambiar", () => api.noticiasPausa(!d.pausa)).then(cargar)}
+            title={d.pausa ? "Seguir escribiendo resúmenes" : "Parar los resúmenes hasta que los reanudes. El que se está escribiendo se acaba"}
+          />
+        )}
         {d.errores.length > 0 && (
           <span className="ambar" title={d.errores.join("\n")}>
             <AlertTriangle size={14} /> {plural(d.errores.length, "consulta ha fallado", "consultas han fallado")}

@@ -4,7 +4,7 @@ use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{ensure, Context, Result, bail};
 use klab_core::manifiesto::{Accion, Orden};
 
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
@@ -109,6 +109,14 @@ pub fn terminar(pids: &[u32]) -> Result<()> {
     if !salida.status.success() && salida.stdout.is_empty() {
         bail!("taskkill: {}", String::from_utf8_lossy(&salida.stderr).trim());
     }
+    Ok(())
+}
+
+/// Una web en el navegador de siempre, si de verdad es una web. El Explorador se lía con las direcciones con comas o
+/// parámetros: esto es lo que usa Windows para las suyas.
+pub fn abrir_web(url: &tauri::Url) -> Result<()> {
+    ensure!(matches!(url.scheme(), "http" | "https"), "no es una web: {url}");
+    Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(url.as_str()).spawn().with_context(|| format!("no se pudo abrir {url}"))?;
     Ok(())
 }
 

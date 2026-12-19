@@ -192,6 +192,10 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         "origenes" => Ok(std::fs::read(app.datos.dir().join("origenes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}))),
         // Los modelos y herramientas nuevos (la página «Novedades»), y buscarlos ahora.
         "noticias" => Ok(app.noticias.ver(app.datos.dir())),
+        "noticias_pausa" => {
+            app.noticias.pausar(app.datos.dir(), a.get("poner").and_then(Value::as_bool).unwrap_or(true));
+            Ok(Value::Null)
+        }
         "noticias_buscar" => {
             let h = handle.clone();
             std::thread::spawn(move || crate::noticias::buscar(&h));

@@ -180,8 +180,9 @@ export const registro = (id: string, indice: number, desde?: number) => orden<Tr
 export const detalle = (id: string, deNuevo = false) => orden<Detalle>("detalle", { id, de_nuevo: deNuevo });
 /** Un modelo o herramienta de la página «Novedades». `cabe`: gpu, ram, no o nada si no se sabe. */
 export interface Noticia { repo: string; github: boolean; categoria: string; fecha: string; gusta: number; tendencia: number; licencia: string | null; pide_cuenta: boolean; bytes: number | null; cabe: "gpu" | "ram" | "no" | null; variantes: { repo: string; tipo: string }[]; resumen: string | null; tipo: string | null; visto: number; intentos: number; tengo: boolean }
-export interface NoticiasDe { cuando: number; errores: string[]; lista: Noticia[]; categorias: string[]; buscando: boolean; resumiendo: boolean; sin_resumen: number }
+export interface NoticiasDe { cuando: number; pausa: boolean; errores: string[]; lista: Noticia[]; categorias: string[]; buscando: boolean; resumiendo: boolean; sin_resumen: number }
 export const noticias = () => orden<NoticiasDe>("noticias");
+export const noticiasPausa = (poner: boolean) => orden("noticias_pausa", { poner });
 export const noticiasBuscar = () => orden("noticias_buscar");
 /** De dónde salió cada modelo, por su ruta. */
 export interface Origen { repo?: string; url?: string; titulo?: string; archivo?: string | null }

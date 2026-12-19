@@ -393,6 +393,12 @@ fn mostrar(app: &AppHandle) {
         .background_color(tauri::window::Color(13, 15, 20, 255))
         .center()
         .visible(false)
+        // Los enlaces que abren otra página (también los de las webs de las pestañas), al navegador y no a una ventana
+        // suelta sin barra. Lo que no es una web (`blob:`, `about:blank`) sí se abre aquí.
+        .on_new_window(|url, _| match acciones::abrir_web(&url) {
+            Ok(()) => tauri::webview::NewWindowResponse::Deny,
+            Err(_) => tauri::webview::NewWindowResponse::Allow,
+        })
         .build();
     match w {
         Ok(w) => {

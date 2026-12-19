@@ -23,17 +23,7 @@ export default function Resumen() {
   return (
     <div className="pagina">
       <div className="columnas">
-        <Panel
-          titulo={
-            <>
-              En marcha{" "}
-              <small className="panel-cuenta">
-                {marcha.length} de {foto.programas.length}
-              </small>
-            </>
-          }
-          className="ancho sin-relleno"
-        >
+        <Panel titulo="En marcha" className="ancho sin-relleno">
           {marcha.length === 0 ? <Vacio icono={Power} titulo="Nada en marcha" texto="Arranca un programa desde su categoría." /> : <ListaProgramas programas={marcha} ruta={{ pagina: "resumen" }} conCategoria />}
         </Panel>
 

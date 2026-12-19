@@ -318,6 +318,9 @@ streaming» es frase a frase.
 
 **Hecho cuando:** Echo y Radio Slop hablan con la voz de K-Lab y Libra está cargado una sola vez.
 
+Para el final, cuando esté todo lo demás (usuario, 2026-12-19): que Open WebUI use esta voz (motor de audio OpenAI, con
+base `http://127.0.0.1:8082/v1`).
+
 ### Fase 7: actualizaciones y cuentas
 
 - 7.1 Cuentas: iniciar sesión en Hugging Face (token donde lo leen las herramientas), GitHub (para no quedarse sin

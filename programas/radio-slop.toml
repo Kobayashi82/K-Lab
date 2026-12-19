@@ -7,8 +7,8 @@ carpeta = '{raiz}\Audio\Radio Slop'
 web = "http://127.0.0.1:8088"
 gpu = ["letras", "acemusic", "acestep"]
 version = { tipo = "git" }
-python = [".venv", 'letras\.venv', 'data\tts\env-libra']
-modelos = ['data\tts\models', '{raiz}\Modelos\Texto\Bonsai\Bonsai 2.5 27B\Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf']
+python = [".venv", 'letras\.venv']
+modelos = ['{raiz}\Modelos\Texto\Bonsai\Bonsai 2.5 27B\Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf']
 disco = [{ nombre = "Canciones y datos", ruta = "data" }, { nombre = "App Android", ruta = "android" }]
 configuracion = [{ nombre = "config.toml", ruta = "config.toml" }]
 

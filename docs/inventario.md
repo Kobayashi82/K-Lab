@@ -38,7 +38,7 @@
 
 **Caché de Hugging Face** (1,5 GB): `all-MiniLM-L6-v2` (Open WebUI), `Paradee-8M` (Echo), `MioCodec-25Hz-24kHz`,
 `granite-embedding-small-english-r2`, y dos restos vacíos (`parakeet-tdt-0.6b-v3-onnx`, `Ternary-Bonsai-2.5-27B-GGUF`).
-Radio Slop tiene además su propio entorno de Libra (`Radio Slop\data\tts\env-libra`).
+El entorno y la copia de Libra que tenía Radio Slop (`data\tts`) se borraron el 2026-12-19: usa la voz de K-Lab.
 
 **STT y TTS** no son programas aparte: son los modelos de Echo (`Echo\models`: TTS **Libra**, STT **Parakeet v3**,
 **embeddinggemma**), con rutas relativas a Echo. Las pruebas de otros TTS (VelvetVoice, ZONOS3) están en `Pruebas`.

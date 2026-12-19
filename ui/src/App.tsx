@@ -68,7 +68,7 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
   if (ruta.pagina === "entorno") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Entorno" icono={caja(ShieldCheck, "#34d399")} subtitulo="Junctions, variables, ajustes de otros programas y cortafuegos" />;
   if (ruta.pagina === "ajustes") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Ajustes" icono={caja(Settings, "#94a3b8")} />;
   const marcha = foto?.programas.filter((p) => p.ahora.encendido).length ?? 0;
-  return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Resumen" icono={caja(LayoutDashboard)} subtitulo={foto ? `${plural(marcha, "programa en marcha", "programas en marcha")} de ${foto.programas.length}` : "Cargando…"} />;
+  return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Resumen" icono={caja(LayoutDashboard)} subtitulo={foto ? `${plural(foto.programas.length, "programa", "programas")} · ${marcha} en marcha` : "Cargando…"} />;
 }
 
 function Contenido() {

@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -83,6 +83,21 @@ impl Carpetas {
         let mut l = leer(dir)?;
         l.insert(archivo.into(), Ficha { nombre: nombre.into(), guardada });
         escribir(&dir.join(NOMBRES), &l)
+    }
+
+    /// Borra una, si no la usa nadie: una prueba o un resultado sin ella se quedaría cojo.
+    pub fn borrar_partida(&self, que: Que, archivo: &str) -> Result<()> {
+        let f = if que == Que::Voces { self.audio(archivo)? } else { self.imagen(archivo)? };
+        if let Some(u) = self.usos()?.iter().filter(|u| u.archivo == archivo).max_by_key(|u| u.ahora) {
+            bail!("{} «{}»", if u.ahora { "la usa la prueba" } else { "la usan los resultados de una versión anterior de" }, u.prueba);
+        }
+        std::fs::remove_file(f)?;
+        let dir = self.de_que(que);
+        let mut l = leer(dir)?;
+        if l.remove(archivo).is_some() {
+            escribir(&dir.join(NOMBRES), &l)?;
+        }
+        Ok(())
     }
 
     /// Las que hay, de la más nueva a la más vieja, con las pruebas que las usan.

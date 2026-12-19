@@ -5,7 +5,7 @@ import { memoria, plural } from "../formato";
 import { corregir, type Nota } from "../palabras";
 import { Panel } from "./comunes";
 import Sonido from "./Sonido";
-import TablaModelos, { claveDe, type Columna } from "./TablaModelos";
+import TablaModelos, { claveDe, nombreEntre, type Columna } from "./TablaModelos";
 
 const n1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const n0 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
@@ -90,7 +90,7 @@ export default function ComparacionOido({ datos, pasadas, ocultos, setOcultos, c
                 return (
                   <article key={p.id}>
                     <div className="sb-quien">
-                      <strong>{p.modelo.nombre}</strong>
+                      <strong>{nombreEntre(p, vistas)}</strong>
                       <span className={`chip ${r?.error ? "chip-rojo" : !n.fallos ? "chip-verde" : n.fallos * 5 <= n.total ? "chip-ambar" : "chip-rojo"}`}>{r?.error ? "error" : n.fallos ? plural(n.fallos, "fallo", "fallos") : "bien"}</span>
                     </div>
                     {r?.error ? <div className="sb-salida rojo">{r.error}</div> : <Escrito nota={n} />}

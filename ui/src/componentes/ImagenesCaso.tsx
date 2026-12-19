@@ -5,6 +5,7 @@ import { reutilizar, sinExtension, subirImagen, urlPartida } from "../imagenPart
 import { plural } from "../formato";
 
 import Guardadas from "./Guardadas";
+import GuardarSiempre from "./GuardarSiempre";
 
 export const MAX_IMAGENES = 10;
 
@@ -84,6 +85,7 @@ export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }
       {eligiendo && (
         <Guardadas
           que="imagenes"
+          puestas={imagenes}
           onCerrar={() => setEligiendo(false)}
           onElegir={(p) => {
             setEligiendo(false);
@@ -94,6 +96,7 @@ export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }
           }}
         />
       )}
+      {imagenes.length > 0 && <GuardarSiempre que="imagenes" archivos={imagenes} />}
       <input ref={archivo} type="file" accept="image/*" multiple hidden onChange={(e) => (meter(e.target.files ?? []), (e.target.value = ""))} />
     </div>
   );

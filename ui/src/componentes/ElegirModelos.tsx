@@ -31,6 +31,8 @@ interface Props {
   onEmpezada: (fuera: string[], ciegas: boolean) => void;
 }
 
+const SITIOS = [["grafica", "Gráfica"], ["cpu", "CPU"]] as const;
+
 /** Como en la página: un mismo modelo en la gráfica y en la CPU son dos que comparar. */
 const claveEn = (clave: string, donde: Donde) => `${clave}|${donde === "cpu" && !clave.startsWith("swap:") ? "CPU" : "gráfica"}`;
 
@@ -66,10 +68,16 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
   const todos = Object.entries(elegidos).filter(([c, e]) => hay.has(c) || tiene(c, e.donde));
   const generar = todos.filter(([c, e]) => hay.has(c) && (e.repetir || !tiene(c, e.donde)));
   const cambiar = (c: string, e: Partial<Elegido>) => setElegidos((x) => ({ ...x, [c]: { ...x[c], ...e } }));
+  /** Dónde va uno si no se dice: donde ya tiene resultado o, si no, en su sitio. */
+  const suSitio = (m: ModeloSandbox | undefined, c: string): Donde => {
+    const puede = m?.va_en?.length ? m.va_en : (["grafica", "cpu"] as const);
+    return m?.donde ?? puede.find((d) => tiene(c, d)) ?? puede[0];
+  };
+  const seElige = (m: ModeloSandbox) => m.clave.startsWith("gguf:") || (m.va_en?.length ?? 0) > 1;
   const alternar = (c: string) =>
     setElegidos((x) => {
       const { [c]: ya, ...resto } = x;
-      return ya ? resto : { ...x, [c]: { donde: lista?.find((m) => m.clave === c)?.donde ?? (tiene(c, "cpu") && !tiene(c, "grafica") ? "cpu" : "grafica"), repetir: false } };
+      return ya ? resto : { ...x, [c]: { donde: suSitio(lista?.find((m) => m.clave === c), c), repetir: false } };
     });
   const empezar = async () => {
     setEnviando(true);
@@ -78,9 +86,10 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
     if (bien) onEmpezada([...conResultado].filter((c) => !elegidos[c.slice(0, c.lastIndexOf("|"))]), ciegas);
   };
 
+  const probada = (c: string) => tiene(c, "grafica") || tiene(c, "cpu");
   // Un motor con varias voces: cada una que se elige es un modelo más que comparar.
   const deMotor = (m: ModeloSandbox) => Object.keys(elegidos).filter((c) => c.startsWith(`${m.clave}:`));
-  const anadirVoz = (m: ModeloSandbox, voz: string) => setElegidos((x) => ({ ...x, [`${m.clave}:${voz}`]: { donde: m.donde ?? "grafica", repetir: false } }));
+  const anadirVoz = (m: ModeloSandbox, voz: string) => setElegidos((x) => ({ ...x, [`${m.clave}:${voz}`]: { donde: suSitio(m, `${m.clave}:${voz}`), repetir: false } }));
   const cambiarVoz = (m: ModeloSandbox, de: string, voz: string) => setElegidos((x) => Object.fromEntries(Object.entries(x).map(([c, e]) => (c === de ? [`${m.clave}:${voz}`, { ...e, repetir: false }] : [c, e]))));
   const quitarVoces = (l: string[]) => setElegidos((x) => Object.fromEntries(Object.entries(x).filter(([c]) => !l.includes(c))));
 
@@ -108,10 +117,10 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
               return (
                 <li key={m.clave} className="sb-elegir sb-con-voces">
                   <label>
-                    <input type="checkbox" checked={suyas.length > 0} onChange={() => (suyas.length ? quitarVoces(suyas) : anadirVoz(m, m.voces!.find((v) => tiene(`${m.clave}:${v}`, m.donde ?? "grafica")) ?? m.voces![0]))} />
+                    <input type="checkbox" checked={suyas.length > 0} onChange={() => (suyas.length ? quitarVoces(suyas) : anadirVoz(m, m.voces!.find((v) => probada(`${m.clave}:${v}`)) ?? m.voces![0]))} />
                     <span className="desc-nombre">{m.nombre}</span>
-                    {!suyas.length && m.voces.some((v) => tiene(`${m.clave}:${v}`, m.donde ?? "grafica")) && <span className="chip chip-verde">ya probado</span>}
-                    <span className="num">{plural(m.voces.length, "voz", "voces")} · {m.donde === "cpu" ? "CPU" : "gráfica"}</span>
+                    {!suyas.length && m.voces.some((v) => probada(`${m.clave}:${v}`)) && <span className="chip chip-verde">ya probado</span>}
+                    <span className="num">{plural(m.voces.length, "voz", "voces")} · {m.donde === "cpu" ? "CPU" : m.donde ? "gráfica" : "gráfica o CPU"}</span>
                   </label>
                   {suyas.length > 0 && (
                     <div className="sb-voces">
@@ -124,6 +133,7 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
                               </option>
                             ))}
                           </select>
+                          {seElige(m) && opciones(elegidos[c].donde, SITIOS, (donde) => cambiar(c, { donde }))}
                           {hay.has(c) && tiene(c, elegidos[c].donde) && opciones(elegidos[c].repetir ? "si" : "no", [["no", "Mantener"], ["si", "Repetir"]] as const, (v) => cambiar(c, { repetir: v === "si" }))}
                           {suyas.length > 1 && <Boton icono={X} tipo="fantasma" pequeno title="Quitar esta voz" onClick={() => quitarVoces([c])} />}
                         </div>
@@ -140,7 +150,7 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
             }
             const e = elegidos[m.clave];
             // El que ya tiene resultado se puede comparar aunque ahora no se pueda repetir.
-            if (m.motivo && !tiene(m.clave, m.donde ?? "grafica"))
+            if (m.motivo && !probada(m.clave))
               return (
                 <li key={m.clave} className="sb-elegir sb-no-vale" aria-disabled>
                   <label>
@@ -157,11 +167,11 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
                 <label>
                   <input type="checkbox" checked={!!e} onChange={() => alternar(m.clave)} />
                   <span className="desc-nombre">{m.nombre}</span>
-                  {!e && (tiene(m.clave, "grafica") || tiene(m.clave, "cpu")) && <span className="chip chip-verde">ya probado</span>}
-                  {m.donde && <span className="num">{m.donde === "cpu" ? "CPU" : "gráfica"}</span>}
+                  {!e && probada(m.clave) && <span className="chip chip-verde">ya probado</span>}
+                  {m.va_en && (m.donde || !e) && <span className="num">{m.donde === "cpu" ? "CPU" : m.donde ? "gráfica" : "gráfica o CPU"}</span>}
                   {m.bytes != null && <span className="num">{bytes(m.bytes)}</span>}
                 </label>
-                {e && m.clave.startsWith("gguf:") && opciones(e.donde, [["grafica", "Gráfica"], ["cpu", "CPU"]] as const, (donde) => cambiar(m.clave, { donde }))}
+                {e && seElige(m) && opciones(e.donde, SITIOS, (donde) => cambiar(m.clave, { donde }))}
                 {e && !m.motivo && tiene(m.clave, e.donde) && opciones(e.repetir ? "si" : "no", [["no", "Mantener"], ["si", "Repetir"]] as const, (v) => cambiar(m.clave, { repetir: v === "si" }))}
               </li>
             );

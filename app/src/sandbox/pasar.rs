@@ -368,7 +368,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         None => {
             let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
             let c = match &de_voz {
-                Some((m, _)) => m.orden(app, puerto, true)?,
+                Some((m, _)) => m.orden(app, puerto, donde, true)?,
                 None => llama(app, prueba, modelo, donde, puerto)?,
             };
             let (motor, inicio) = lanzar(app, c, "sandbox")?;
@@ -539,7 +539,7 @@ pub fn transcribir(app: &App, clave: &str, audio: &str, idioma: Option<&str>) ->
     let audio = std::fs::read(Carpetas::de(app).audio(audio)?)?;
     let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let base = format!("http://127.0.0.1:{puerto}");
-    let motor = Encendido(lanzar(app, m.orden(app, puerto, false)?, "transcribir")?.0);
+    let motor = Encendido(lanzar(app, m.orden(app, puerto, Donde::Cpu, false)?, "transcribir")?.0);
     esperar_carga(&motor.0, &base, None, "/estado", &Vigia::default())?;
     Ok(voz::transcribir(&base, &audio, idioma)?.0)
 }

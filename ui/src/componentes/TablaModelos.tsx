@@ -7,6 +7,8 @@ import { hora, plural } from "../formato";
 import { Boton, Confirmar } from "./comunes";
 
 export const dondeVa = (p: { modelo: { clave: string }; donde: string }) => (p.donde === "cpu" && !p.modelo.clave.startsWith("swap:") ? "CPU" : "gráfica");
+/** El nombre de un modelo; si está dos veces, en la gráfica y en la CPU, también dónde. */
+export const nombreEntre = (p: Pasada, todas: Pasada[]) => (todas.some((o) => o !== p && o.modelo.clave === p.modelo.clave) ? `${p.modelo.nombre} (${dondeVa(p)})` : p.modelo.nombre);
 /** Un mismo modelo en la gráfica y en la CPU son dos que comparar. */
 export const claveDe = (p: Pasada) => `${p.modelo.clave}|${dondeVa(p)}`;
 

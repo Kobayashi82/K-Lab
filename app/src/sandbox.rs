@@ -242,6 +242,9 @@ pub struct Modelo {
     /// Dónde va, si no se puede elegir.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     donde: Option<Donde>,
+    /// Los sitios entre los que se puede elegir, en los de voz; el primero es el suyo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    va_en: Vec<Donde>,
     /// Las voces entre las que se puede elegir. La elegida va en la clave.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     voces: Vec<String>,
@@ -250,7 +253,7 @@ pub struct Modelo {
     pide_idioma: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Donde {
     Grafica,
@@ -346,7 +349,7 @@ fn de_votos(l: Vec<Voto>) -> Vec<Marca> {
 }
 
 /// Lo que hay en la carpeta de resultados que no es un resultado.
-const APARTE: [&str; 2] = ["votos", "marcas"];
+const APARTE: [&str; 3] = ["votos", "marcas", "visto"];
 
 #[derive(Default)]
 pub struct Sandbox {
@@ -482,6 +485,11 @@ impl Carpetas {
         }
     }
 
+    /// Cuándo abrió el usuario sus resultados por última vez. Nada, si son de antes de que se apuntara.
+    fn visto(&self, id: &str) -> Option<f64> {
+        std::fs::read(self.resultados.join(id).join("visto.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    }
+
     fn guardar_marcas(&self, id: &str, l: &[Marca]) -> Result<()> {
         let d = self.resultados.join(id);
         std::fs::create_dir_all(&d)?;
@@ -494,6 +502,9 @@ impl Carpetas {
         // Si ya la había pasado y responde lo mismo, lo que se dijo de esa respuesta sigue valiendo.
         let antes = self.pasadas(&p.prueba.id).into_iter().find(|x| x.huella == p.huella && x.modelo.clave == p.modelo.clave && x.donde == p.donde);
         escribir(&d.join(format!("{}.json", p.id)), p)?;
+        if self.visto(&p.prueba.id).is_none() {
+            escribir(&d.join("visto.json"), &0.0)?;
+        }
         if let Some(a) = antes {
             let mut l = self.marcas(&p.prueba.id);
             let nuevas = heredadas(&l, &a, p);
@@ -566,13 +577,13 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar:
                 (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
                 _ => return None,
             };
-            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None, voces: Vec::new(), pide_idioma: false })
+            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false })
         })
         .collect();
     if tipo == Tipo::Embeddings {
         return v;
     }
-    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None, voces: Vec::new(), pide_idioma: false }));
+    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false }));
     v
 }
 
@@ -604,13 +615,34 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                 .filter_map(|id| c.leer(&id).ok())
                 .map(|p| {
                     let h = p.huella();
-                    let mut m: Vec<String> = c.pasadas(&p.id).into_iter().filter(|x| x.huella == h).map(|x| x.modelo.nombre).collect();
-                    m.sort();
+                    let todas = c.pasadas(&p.id);
+                    let ultima = todas.first().map(|x| x.cuando);
+                    let mut suyas: Vec<&Pasada> = Vec::new();
+                    for x in todas.iter().filter(|x| x.huella == h) {
+                        // De cada modelo, la última vez.
+                        if !suyas.iter().any(|y| y.modelo.clave == x.modelo.clave && y.donde == x.donde) {
+                            suyas.push(x);
+                        }
+                    }
+                    // En cuántos textos ha dicho el usuario cuáles son buenas. Las que se puntúan solas no llevan marcas.
+                    let marcas = c.marcas(&p.id);
+                    let valorados = (0..p.textos.len()).filter(|i| marcas.iter().any(|m| m.texto == *i && suyas.iter().any(|x| x.id == m.pasada))).count();
+                    let sin_ver = ultima.zip(c.visto(&p.id)).is_some_and(|(u, v)| u > v);
+                    let mut m: Vec<&str> = suyas.iter().map(|x| x.modelo.nombre.as_str()).collect();
+                    m.sort_unstable();
                     m.dedup();
-                    json!({ "id": p.id, "tipo": p.tipo, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "modelos": m })
+                    json!({ "id": p.id, "tipo": p.tipo, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "modelos": m, "ultima": ultima, "sin_ver": sin_ver, "valorados": valorados })
                 })
                 .collect();
             Ok(json!({ "pruebas": lista, "marcha": s.ver() }))
+        }
+        // El usuario ha abierto sus resultados.
+        "sandbox_visto" => {
+            let d = c.resultados.join(c.leer(texto(a, "id")?)?.id);
+            if d.is_dir() {
+                escribir(&d.join("visto.json"), &ahora())?;
+            }
+            Ok(Value::Null)
         }
         "sandbox_marcha" => Ok(json!(s.ver())),
         "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(1) as usize, a["idioma"].as_str(), a["clonar"] == true))),
@@ -637,6 +669,11 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
         "sandbox_partidas" => Ok(json!(c.partidas(args(a, "que")?)?)),
         "sandbox_partida" => {
             c.cambiar_partida(args(a, "que")?, texto(a, "archivo")?, texto(a, "nombre")?, a["guardada"] == true)?;
+            Ok(Value::Null)
+        }
+        // La interfaz ya ha preguntado.
+        "sandbox_partida_borrar" => {
+            c.borrar_partida(args(a, "que")?, texto(a, "archivo")?)?;
             Ok(Value::Null)
         }
         "sandbox_prueba" => {
@@ -872,6 +909,9 @@ mod tests {
         std::fs::create_dir_all(c.resultados.join("a")).unwrap();
         escribir(&c.resultados.join(r"a\1.json"), &json!({ "prueba": caso(&l[1]) })).unwrap();
         escribir(&c.resultados.join(r"a\marcas.json"), &json!([])).unwrap();
+        assert_eq!(c.visto("a"), None);
+        escribir(&c.resultados.join(r"a\visto.json"), &12.5).unwrap();
+        assert_eq!(c.visto("a"), Some(12.5));
         let ayer = std::time::SystemTime::now() - std::time::Duration::from_secs(90_000);
         l[..3].iter().for_each(|i| std::fs::File::options().write(true).open(c.imagenes.join(i)).unwrap().set_modified(ayer).unwrap());
         let a: Vec<String> = [0.3, 0.5].iter().map(|f| c.guardar_audio(&voz::tests::wav(16_000, 1.0, *f), false).unwrap()).collect();
@@ -893,6 +933,11 @@ mod tests {
         // Guardada, se queda aunque no la use nadie; si se deja de guardar, se va, y su nombre con ella.
         std::fs::remove_file(c.pruebas.join("c.json")).unwrap();
         c.cambiar_partida(Que::Voces, &m, "Ana", true).unwrap();
+        // La que usa una prueba, o un resultado, no se puede borrar; las demás, sí, con su nombre.
+        assert!([&l[0], &l[1]].iter().all(|i| c.borrar_partida(Que::Imagenes, i).is_err()));
+        c.nombrar(Que::Imagenes, &l[3], "Foto").unwrap();
+        c.borrar_partida(Que::Imagenes, &l[3]).unwrap();
+        assert!(c.imagen(&l[3]).is_err() && std::fs::read_to_string(c.imagenes.join("nombres.json")).unwrap().trim() == "{}");
         c.limpiar_partidas().unwrap();
         assert!(c.audio(&m).is_ok() && c.cambiar_partida(Que::Voces, r"..\x.wav", "x", true).is_err());
         c.cambiar_partida(Que::Voces, &m, "Ana", false).unwrap();

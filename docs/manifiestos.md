@@ -151,13 +151,13 @@ hace = "hablar"                  # o "oir"
 voces = ["ana", "luis"]
 idiomas = ["es"]
 clona = true
-grafica = true                   # con turno; sin ella, en la CPU
+va_en = ["grafica", "cpu"]       # dónde puede ir, y primero el suyo; sin ponerlo, en la CPU. En la gráfica, con turno
 mib = 4000                       # la VRAM que ocupa
 modelos = ['modelo.gguf']        # sus archivos, para medirlo en frío, y los repos que deja en la caché ("autor/modelo")
 
-[consola]                        # como la de los programas; {puerto} es obligatorio
+[consola]                        # como la de los programas; {puerto} es obligatorio, y {donde} (grafica o cpu) si puede ir en los dos sitios
 ejecutar = '.venv\Scripts\python.exe'
-argumentos = ["conecta.py", "{puerto}"]
+argumentos = ["conecta.py", "{puerto}", "{donde}"]
 ```
 
 ## Lanzadores

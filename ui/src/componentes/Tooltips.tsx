@@ -4,7 +4,7 @@ const ESPERA = 350; // ms antes de enseñarlo
 
 /**
  * Los tooltips de toda la interfaz con el estilo de K-Lab, en vez de los de Windows: cualquier elemento con `title`
- * lo enseña así. Si dentro hay un `data-cortable`, solo cuando ese texto no cabe entero. El `title` se pasa a `data-tip` al pasar por encima, para que el navegador no saque el suyo.
+ * lo enseña así. Con `data-cortable`, en él o en algo de dentro, solo cuando ese texto no cabe entero. El `title` se pasa a `data-tip` al pasar por encima, para que el navegador no saque el suyo.
  */
 export default function Tooltips() {
   const [tip, setTip] = useState<{ texto: string; x: number; y: number; arriba: boolean } | null>(null);
@@ -31,8 +31,8 @@ export default function Tooltips() {
       }
       const texto = el.getAttribute("data-tip");
       if (!texto) return;
-      const corto = el.querySelector<HTMLElement>("[data-cortable]");
-      if (corto && corto.scrollWidth <= corto.clientWidth) return;
+      const corto = el.matches("[data-cortable]") ? el : el.querySelector<HTMLElement>("[data-cortable]");
+      if (corto && corto.scrollWidth <= corto.clientWidth && corto.scrollHeight <= corto.clientHeight + 1) return;
       actual.current = el;
       reloj.current = window.setTimeout(() => {
         if (actual.current !== el || !el.isConnected) return;

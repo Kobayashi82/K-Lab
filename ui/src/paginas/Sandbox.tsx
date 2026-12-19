@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Eye, EyeOff, FlaskConical, Loader2, Maximize2, Pencil, Play, Plus, Square, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CopyPlus, Eye, EyeOff, FlaskConical, Loader2, Maximize2, Pencil, Play, Plus, Square, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { MarchaSandbox, Pasada, PruebaSandbox, ResumenPrueba, TipoPrueba } from "../api";
@@ -12,7 +12,7 @@ import VisorImagenes from "../componentes/VisorImagenes";
 import { useKLab } from "../estado";
 import { elDia, memoria, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
-import TablaModelos, { claveDe, type Columna } from "../componentes/TablaModelos";
+import TablaModelos, { claveDe, nombreEntre, type Columna } from "../componentes/TablaModelos";
 import { urlAudio } from "../audioPartida";
 import { iguales } from "../iguales";
 import { urlPartida } from "../imagenPartida";
@@ -41,11 +41,12 @@ function aLaVez(caso: HTMLElement | null) {
 }
 
 /** Lo que está en marcha: cada modelo, por dónde va, y parar. */
-function EnMarcha({ m }: { m: MarchaSandbox }) {
+function EnMarcha({ m, enlace }: { m: MarchaSandbox; /** Fuera de su prueba: dice cuál es y lleva a ella. */ enlace?: boolean }) {
   const { hacer } = useKLab();
+  const irA = () => ir({ pagina: "sandbox", id: m.prueba });
   return (
-    <Panel titulo={m.fin ? "Última vez" : "En marcha"} accion={!m.fin && <Boton icono={Square} pequeno onClick={() => hacer("No se pudo parar", api.sandboxParar)}>Parar</Boton>}>
-      <ul className="sb-pasos">
+    <Panel titulo={enlace ? `En marcha: ${m.nombre}` : m.fin ? "Última vez" : "En marcha"} accion={!m.fin && <Boton icono={Square} pequeno onClick={() => hacer("No se pudo parar", api.sandboxParar)}>Parar</Boton>}>
+      <ul className={enlace ? "sb-pasos enlace" : "sb-pasos"} role={enlace ? "link" : undefined} tabIndex={enlace ? 0 : undefined} title={enlace ? `Ir a «${m.nombre}»` : undefined} onClick={enlace ? irA : undefined} onKeyDown={enlace ? (e) => e.key === "Enter" && irA() : undefined}>
         {m.pasos.map((p, i) => (
           <li key={i} className={p.estado}>
             <span className="sb-paso-icono">{p.estado === "bien" ? <Check size={14} /> : p.estado === "mal" ? <TriangleAlert size={14} /> : ["prepara", "turno", "carga", "responde"].includes(p.estado) ? <Loader2 size={14} className="girar" /> : <span className="punto-apagado" />}</span>
@@ -54,7 +55,7 @@ function EnMarcha({ m }: { m: MarchaSandbox }) {
               {p.mensaje && <small>{p.mensaje}</small>}
             </span>
             <span className="tenue">
-              {p.estado === "responde" && p.modelo.clave.startsWith("flujo:") ? "generando" : p.modelo.clave.startsWith("voz:") ? "trabajando" : PASOS[p.estado]}
+              {p.estado === "responde" && p.modelo.clave.startsWith("flujo:") ? "generando" : p.estado === "responde" && p.modelo.clave.startsWith("voz:") ? "trabajando" : PASOS[p.estado]}
               {p.estado === "responde" && ` ${p.hechos}/${m.textos}`}
             </span>
           </li>
@@ -68,12 +69,14 @@ function EnMarcha({ m }: { m: MarchaSandbox }) {
 const queEs = (p: ResumenPrueba) => p.descripcion || p.prompt.replace("{texto}", "").trim() || p.primero || "";
 
 function Lista({ pruebas, marcha, tipo, setTipo, nueva }: { pruebas: ResumenPrueba[]; marcha: MarchaSandbox | null; tipo: TipoPrueba; setTipo: (t: TipoPrueba) => void; nueva: () => void }) {
-  const suyas = pruebas.filter((p) => p.tipo === tipo);
+  // Primero la última que se ha pasado; las que no, al final, por su nombre.
+  const suyas = pruebas.filter((p) => p.tipo === tipo).sort((a, b) => (b.ultima ?? 0) - (a.ultima ?? 0) || a.nombre.localeCompare(b.nombre, "es"));
   const t = TIPOS[tipo];
+  const solas = tipo === "oir" || tipo === "embeddings";
   return (
     <div className="pagina">
       <p className="pagina-texto tenue">Una prueba se guarda y vale para cualquier modelo. Todos responden a lo mismo, de uno en uno, y aquí se comparan sus respuestas, lo que tardan y lo que ocupan.</p>
-      {marcha && !marcha.fin && <EnMarcha m={marcha} />}
+      {marcha && !marcha.fin && <EnMarcha m={marcha} enlace />}
       <div className="sb-tipos" role="tablist">
         {ORDEN.map((x) => {
           const Icono = TIPOS[x].icono;
@@ -94,11 +97,20 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva }: { pruebas: ResumenPrue
         <div className="sb-lista">
           {suyas.map((p) => (
             <button key={p.id} type="button" className="sb-tarjeta" onClick={() => ir({ pagina: "sandbox", id: p.id })}>
-              <strong>{p.nombre}</strong>
+              <strong>
+                {p.nombre}
+                {marcha && !marcha.fin && marcha.prueba === p.id ? <span className="chip chip-ambar">en marcha</span> : p.sin_ver && <span className="chip chip-verde">sin ver</span>}
+              </strong>
               <span className="sb-prompt">{queEs(p)}</span>
               <small>
-                {plural(p.textos, t.uno, t.varios)} · {p.modelos.length ? plural(p.modelos.length, "modelo probado", "modelos probados") : "sin probar"}
+                {plural(p.textos, t.uno, t.varios)} · {p.modelos.length ? plural(p.modelos.length, "modelo probado", "modelos probados") : p.ultima ? "cambiada, sin probar" : "sin probar"}
               </small>
+              {p.ultima && (
+                <small>
+                  Última vez, {elDia(p.ultima)}
+                  {!solas && p.modelos.length > 0 && ` · ${p.valorados === p.textos ? "valorada" : p.valorados ? `${p.valorados} de ${p.textos} valorados` : "sin valorar"}`}
+                </small>
+              )}
             </button>
           ))}
         </div>
@@ -134,7 +146,7 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const url = (p: Pasada, i: number) => `/sandbox/${prueba.id}/${p.id}/${p.respuestas[i].archivo}`;
   /** A ciegas, en otro orden en cada texto. */
   const enOrden = (i: number) => (ciegas ? [...vistas].sort((a, b) => peso(`${i}${huella}${a.id}`) - peso(`${i}${huella}${b.id}`)) : vistas);
-  const nombreDe = (p: Pasada, k: number) => (ciegas ? `Respuesta ${String.fromCharCode(65 + k)}` : p.modelo.nombre);
+  const nombreDe = (p: Pasada, k: number) => (ciegas ? `Respuesta ${String.fromCharCode(65 + k)}` : nombreEntre(p, vistas));
   const huella = pasadas[0].huella;
   /** Todos suenan como el que menos: si no, gusta más el que suena más fuerte. */
   const volumen = (p: Pasada, i: number) => {
@@ -288,6 +300,7 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
   const [error, setError] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [eligiendo, setEligiendo] = useState(false);
+  const [duplicando, setDuplicando] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [quitando, setQuitando] = useState(false);
@@ -305,15 +318,29 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
       setDatos(await api.sandboxPrueba(id));
       setError(null);
     } catch (e) {
+      // Si la han borrado desde otro sitio, sus audios e imágenes ya no están: no se deja a medias.
+      if (String(e).includes("no existe esa prueba")) setDatos(null);
       setError(String((e as Error).message ?? e));
     }
   }, [id]);
   const suya = marcha?.prueba === id ? marcha : null;
+  // Al volver a la ventana, por si ha cambiado desde otro sitio.
+  useEffect(() => {
+    window.addEventListener("focus", cargar);
+    return () => window.removeEventListener("focus", cargar);
+  }, [cargar]);
   // Cada modelo que acaba trae un resultado nuevo.
   const acabados = suya?.pasos.filter((p) => p.estado === "bien").length ?? 0;
   useEffect(() => {
     cargar();
   }, [cargar, acabados, suya?.fin]);
+
+  // Al verlos con la prueba acabada, dejan de ser nuevos en la lista.
+  const ultima = datos?.pasadas[0]?.cuando;
+  const enCurso = !!suya && !suya.fin;
+  useEffect(() => {
+    if (ultima && !enCurso) api.sandboxVisto(id).catch(() => {});
+  }, [id, ultima, enCurso]);
 
   // Las versiones de la prueba que tienen resultados, y la de ahora la primera.
   const versiones = useMemo(() => [...new Set([...(datos ? [datos.huella] : []), ...(datos?.pasadas.map((p) => p.huella) ?? [])])], [datos]);
@@ -346,6 +373,7 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
         {volver}
         <h2 className="sb-titulo">{datos.prueba.nombre}</h2>
         <Boton icono={Trash2} tipo="fantasma" title="Borrar la prueba" disabled={!!suya && !suya.fin} onClick={() => setBorrando(true)} />
+        <Boton icono={CopyPlus} tipo="fantasma" title="Duplicar la prueba, para cambiar la copia sin tocar esta" onClick={() => setDuplicando(true)} />
         <Boton icono={Pencil} disabled={!!suya && !suya.fin} onClick={() => setEditando(true)}>
           Editar
         </Boton>
@@ -402,6 +430,18 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
             setVersion(null);
             cargar();
             mirar();
+          }}
+        />
+      )}
+      {duplicando && (
+        <EditorPrueba
+          prueba={datos.prueba}
+          copia
+          onCerrar={() => setDuplicando(false)}
+          onGuardada={(nueva) => {
+            setDuplicando(false);
+            mirar();
+            ir({ pagina: "sandbox", id: nueva });
           }}
         />
       )}

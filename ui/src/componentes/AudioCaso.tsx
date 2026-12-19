@@ -5,6 +5,7 @@ import { useKLab } from "../estado";
 import { sinExtension } from "../imagenPartida";
 import { Boton } from "./comunes";
 import Guardadas from "./Guardadas";
+import GuardarSiempre from "./GuardarSiempre";
 import Sonido from "./Sonido";
 
 export const esAudio = (f: File) => f.type.startsWith("audio/") || f.type.startsWith("video/");
@@ -93,6 +94,7 @@ export default function AudioCaso({ audio, muestra = false, onAudio }: { audio?:
         <>
           <Sonido src={urlAudio(audio)} />
           <Boton icono={X} tipo="fantasma" pequeno title="Quitar el audio" onClick={() => onAudio(undefined)} />
+          {muestra && <GuardarSiempre que="voces" archivos={[audio]} />}
         </>
       ) : (
         <>

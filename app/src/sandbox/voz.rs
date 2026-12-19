@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 use super::{Carpetas, Donde, Modelo, Prueba, Respuesta, Tipo, huella_de, limpio, pasar::agente, valido};
 use crate::App;
 
-/// Donde va el puerto en los argumentos de un candidato.
+/// Donde va el puerto en los argumentos de un candidato, y dónde tiene que ir el modelo (`grafica` o `cpu`).
 const PUERTO: &str = "{puerto}";
+const DONDE: &str = "{donde}";
 /// La VRAM que se pide en el turno para el que no dice la suya.
 const MIB: u32 = 3000;
 
@@ -38,9 +39,9 @@ struct Candidato {
     clona: bool,
     #[serde(default)]
     pide_idioma: bool,
-    /// Si va en la gráfica.
+    /// Dónde puede ir, y lo primero, donde va si no se dice. Sin ponerlo, en la CPU.
     #[serde(default)]
-    grafica: bool,
+    va_en: Vec<Donde>,
     /// Lo que ocupa en ella.
     #[serde(default)]
     mib: Option<u32>,
@@ -59,7 +60,7 @@ pub struct Motor {
     idiomas: Vec<String>,
     clona: bool,
     pide_idioma: bool,
-    grafica: bool,
+    va_en: Vec<Donde>,
     pub mib: u32,
     carpeta: PathBuf,
     consola: Orden,
@@ -76,7 +77,7 @@ fn de_klab(app: &App) -> Vec<Motor> {
             let suyo = v.motor.to_string();
             consola.argumentos.iter_mut().filter(|a| **a == suyo).for_each(|a| *a = PUERTO.into());
             let carpeta = p.carpeta(&app.raiz);
-            Some(Motor { grafica: v.recurso.is_some(), mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), repos: Vec::new(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, pide_idioma: v.pide_idioma, carpeta, consola })
+            Some(Motor { va_en: vec![if v.recurso.is_some() { Donde::Grafica } else { Donde::Cpu }], mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), repos: Vec::new(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, pide_idioma: v.pide_idioma, carpeta, consola })
         })
         .collect()
 }
@@ -98,10 +99,11 @@ fn candidatos(app: &App) -> Vec<Result<Motor, (String, String)>> {
 fn leer(t: &str, id: &str, carpeta: PathBuf, expandir: &dyn Fn(&str) -> String) -> Result<Motor> {
     let c: Candidato = toml::from_str(t).map_err(|e| anyhow::anyhow!("{}", e.message()))?;
     ensure!(c.consola.argumentos.iter().any(|a| a.contains(PUERTO)), "a sus argumentos les falta {PUERTO}");
+    ensure!(c.va_en.len() < 2 || c.consola.argumentos.iter().any(|a| a.contains(DONDE)), "puede ir en dos sitios y a sus argumentos les falta {DONDE}");
     let (repos, modelos): (Vec<String>, Vec<String>) = c.modelos.into_iter().partition(|m| m.contains('/') && !m.contains('\\'));
     let modelos = modelos.iter().map(|m| carpeta.join(expandir(m))).collect();
     let consola = Orden { ejecutar: expandir(&c.consola.ejecutar), ..c.consola };
-    Ok(Motor { id: limpio(id), nombre: c.nombre, hace: c.hace, voces: c.voces, idiomas: c.idiomas, clona: c.clona, pide_idioma: c.pide_idioma, grafica: c.grafica, mib: c.mib.unwrap_or(MIB), carpeta, consola, modelos, repos })
+    Ok(Motor { id: limpio(id), nombre: c.nombre, hace: c.hace, voces: c.voces, idiomas: c.idiomas, clona: c.clona, pide_idioma: c.pide_idioma, va_en: if c.va_en.is_empty() { vec![Donde::Cpu] } else { c.va_en }, mib: c.mib.unwrap_or(MIB), carpeta, consola, modelos, repos })
 }
 
 /// Los candidatos que usan un modelo de la lista de K-Lab.
@@ -124,7 +126,7 @@ pub fn modelos(app: &App, tipo: Tipo, idioma: Option<&str>, clonar: bool) -> Vec
         match m {
             Ok(m) if le_toca(tipo, m.hace) => v.push(m.como_modelo(idioma, clonar)),
             Ok(_) => {}
-            Err((nombre, motivo)) => v.push(Modelo { clave: format!("voz:{}", limpio(&nombre)), nombre, variante: None, bytes: None, motivo: Some(motivo), donde: None, voces: Vec::new(), pide_idioma: false }),
+            Err((nombre, motivo)) => v.push(Modelo { clave: format!("voz:{}", limpio(&nombre)), nombre, variante: None, bytes: None, motivo: Some(motivo), donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false }),
         }
     }
     v
@@ -156,23 +158,23 @@ impl Motor {
         } else {
             None
         };
-        Modelo { clave: format!("voz:{}", self.id), nombre: self.nombre.clone(), variante: None, bytes: None, motivo, donde: Some(if self.grafica { Donde::Grafica } else { Donde::Cpu }), voces, pide_idioma: self.pide_idioma }
+        Modelo { clave: format!("voz:{}", self.id), nombre: self.nombre.clone(), variante: None, bytes: None, motivo, donde: if let [uno] = self.va_en[..] { Some(uno) } else { None }, va_en: self.va_en.clone(), voces, pide_idioma: self.pide_idioma }
     }
 
     /// Si puede transcribir un audio suelto, fuera de una prueba: sin turno de la gráfica, solo los que van en la CPU.
     pub fn transcribe_suelto(&self) -> bool {
-        self.hace == HaceVoz::Oir && !self.grafica
+        self.hace == HaceVoz::Oir && self.va_en.contains(&Donde::Cpu)
     }
 
     /// La orden que lo lanza en ese puerto. `en_frio`: con sus archivos fuera de la caché de Windows, para medirlo.
-    pub fn orden(&self, app: &App, puerto: u16, en_frio: bool) -> Result<Command> {
+    pub fn orden(&self, app: &App, puerto: u16, donde: Donde, en_frio: bool) -> Result<Command> {
         let exe = self.carpeta.join(&self.consola.ejecutar);
         ensure!(exe.is_file(), "falta {}", exe.display());
         if en_frio {
             self.modelos.iter().for_each(|m| enfriar(m, 4));
         }
         let mut c = Command::new(exe);
-        c.args(self.consola.argumentos.iter().map(|a| app.raiz.expandir(&a.replace(PUERTO, &puerto.to_string()))));
+        c.args(self.consola.argumentos.iter().map(|a| app.raiz.expandir(&a.replace(PUERTO, &puerto.to_string()).replace(DONDE, if donde == Donde::Cpu { "cpu" } else { "grafica" }))));
         c.current_dir(self.consola.carpeta.as_ref().map_or(self.carpeta.clone(), |d| self.carpeta.join(app.raiz.expandir(d))));
         crate::acciones::sin_python_ajeno(&mut c);
         c.env("PYTHONUNBUFFERED", "1").env("PYTHONUTF8", "1");
@@ -449,7 +451,7 @@ pub mod tests {
 
     #[test]
     fn lee_un_candidato() {
-        let t = "nombre = \"Otro\"\nhace = \"hablar\"\nidiomas = [\"es\", \"en\"]\ngrafica = true\nmodelos = [\"autor/repo\", \"x.gguf\"]\n[voces]\nes = [\"ana\", \"luis\"]\nen = [\"tom\"]\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"--port\", \"{puerto}\"]";
+        let t = "nombre = \"Otro\"\nhace = \"hablar\"\nidiomas = [\"es\", \"en\"]\nva_en = [\"grafica\"]\nmodelos = [\"autor/repo\", \"x.gguf\"]\n[voces]\nes = [\"ana\", \"luis\"]\nen = [\"tom\"]\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"--port\", \"{puerto}\"]";
         let dir = tempfile::tempdir().unwrap();
         let m = leer(t, "Otro Motor", dir.path().into(), &str::to_string).unwrap();
         assert_eq!((m.repos.len(), m.modelos.clone()), (1, vec![dir.path().join("x.gguf")]));
@@ -464,6 +466,12 @@ pub mod tests {
         assert!(!m.transcribe_suelto() && !es.pide_idioma);
         let o = leer("nombre = \"O\"\nhace = \"oir\"\npide_idioma = true\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"{puerto}\"]", "o", dir.path().into(), &str::to_string).unwrap();
         assert!(o.transcribe_suelto() && o.como_modelo(None, false).motivo.is_some() && o.como_modelo(Some("es"), false).motivo.is_none());
+        assert_eq!(es.donde, Some(Donde::Grafica));
+        // El que puede ir en dos sitios tiene que saber en cuál.
+        let dos = t.replace("[\"grafica\"]", "[\"cpu\", \"grafica\"]");
+        assert!(leer(&dos, "x", "c".into(), &str::to_string).is_err());
+        let dos = leer(&dos.replace("\"{puerto}\"", "\"{puerto}\", \"{donde}\""), "x", dir.path().into(), &str::to_string).unwrap().como_modelo(None, false);
+        assert!(dos.donde.is_none() && dos.va_en == [Donde::Cpu, Donde::Grafica]);
         // Sin decir cuál, la primera; la de otro idioma, no.
         assert_eq!(pide("voz:otro-motor").unwrap().0, "voz:otro-motor:ana");
         assert!(pide("voz:otro-motor:tom").is_none() && pide("voz:nada").is_none());

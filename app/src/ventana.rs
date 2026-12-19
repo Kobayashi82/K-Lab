@@ -88,7 +88,7 @@ pub fn pequena(app: &AppHandle, etiqueta: String, consulta: String, ancho: f64, 
     });
 }
 
-/// Lo que sobra del menú del botón derecho de WebView2 (en K-Lab y en las webs de las pestañas): guardar la página,
+/// Lo que sobra del menú del botón derecho de WebView2 en las webs de las pestañas (en K-Lab lo quita entero la interfaz): guardar la página,
 /// imprimirla y sus herramientas. Se queda lo útil: copiar, pegar, atrás, recargar...
 const SOBRA_EN_EL_MENU: &[&str] = &["saveAs", "print", "createQrCode", "share", "webCapture", "moreTools", "inspectElement", "other"];
 

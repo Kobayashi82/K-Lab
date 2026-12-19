@@ -39,9 +39,9 @@ const PARTIDAS = [
   { nombre: "Principio y final", imagenes: ["Principio", "Final"] },
 ];
 
-export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResultados, onCerrar, onGuardada }: { prueba?: Prueba; tipo?: TipoPrueba; conResultados?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
+export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResultados, copia, onCerrar, onGuardada }: { prueba?: Prueba; tipo?: TipoPrueba; conResultados?: boolean; /** Es una copia de otra: se guarda como nueva. */ copia?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
   const { hacer } = useKLab();
-  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "hablar" || deTipo === "oir" ? { idioma: "es" } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
+  const [p, setP] = useState<Prueba>(() => structuredClone(copia && prueba ? { ...prueba, id: "", nombre: `${prueba.nombre.slice(0, 70)} (copia)` } : prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "hablar" || deTipo === "oir" ? { idioma: "es" } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
   const { uno, varios: losTextos, nombre: suTipo } = TIPOS[p.tipo];
   const img = p.imagen;
   const edicion = p.tipo === "edicion";
@@ -117,12 +117,12 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
   // Un clic fuera no lo cierra: se perdería lo escrito.
   return (
     <div className="velo">
-      <div className="dialogo ancho sb-editor" role="dialog" aria-modal aria-label={prueba ? "Editar la prueba" : "Nueva prueba"}>
-        <h3>{prueba ? "Editar la prueba" : `Nueva prueba de ${suTipo.toLowerCase()}`}</h3>
+      <div className="dialogo ancho sb-editor" role="dialog" aria-modal aria-label={copia ? "Duplicar la prueba" : prueba ? "Editar la prueba" : "Nueva prueba"}>
+        <h3>{copia ? "Duplicar la prueba" : prueba ? "Editar la prueba" : `Nueva prueba de ${suTipo.toLowerCase()}`}</h3>
         <div className="sb-editor-cuerpo">
           <label className="campo">
             <span>Nombre</span>
-            <CajaTexto valor={p.nombre} onValor={(nombre) => poner({ nombre })} autoFocus={!prueba} maxLength={80} />
+            <CajaTexto valor={p.nombre} onValor={(nombre) => poner({ nombre })} autoFocus={!prueba || copia} maxLength={80} />
           </label>
           <label className="campo">
             <span>Descripción</span>
@@ -306,6 +306,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             </div>
           </details>}
         </div>
+        {copia && <p className="tenue act-nota">La original y sus resultados se quedan como están. La copia empieza sin resultados.</p>}
         {conResultados && <p className="tenue act-nota">{oir ? "Si cambias los audios o el idioma" : voz ? "Si cambias los textos, el idioma, la voz que se clona o la semilla" : edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : video ? "Si cambias los prompts, las imágenes, el tamaño, la duración o la semilla" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {oir ? "El nombre, la descripción y lo que dice cada audio" : documentos ? "El nombre, la descripción y qué documento responde" : voz ? "El nombre y la descripción" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>

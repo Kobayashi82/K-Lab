@@ -245,8 +245,8 @@ export const cuentaQuitar = (id: string) => orden("cuenta_quitar", { id });
 export interface TextoPrueba { texto: string; referencia?: string; imagenes?: string[]; audio?: string; buenos?: number[] }
 export type TipoPrueba = "texto" | "imagen" | "edicion" | "video" | "embeddings" | "hablar" | "oir";
 export interface Prueba { id: string; tipo: TipoPrueba; imagen?: { ancho: number; alto: number }; /** Lo que dura cada vídeo. */ segundos?: number; /** En las de voz; sin él, lo reconoce el motor. */ idioma?: string; /** La voz que tienen que clonar todos, y lo que dice. */ muestra?: { audio: string; texto: string }; nombre: string; descripcion: string; prompt: string; sistema: string; ajustes: { temperatura: number; semilla: number; max_tokens: number; contexto: number; pensar: boolean }; textos: TextoPrueba[]; documentos?: string[] }
-export interface ResumenPrueba { id: string; tipo: TipoPrueba; nombre: string; descripcion: string; prompt: string; primero: string | null; textos: number; modelos: string[] }
-export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null; /** Por qué no se puede usar en esa prueba. */ motivo?: string; /** Dónde va, si no se elige. */ donde?: "grafica" | "cpu"; /** Las voces que tiene: la elegida va detrás de la clave, `<clave>:<voz>`. */ voces?: string[]; /** Hay que decirle el idioma, porque no lo reconoce. */ pide_idioma?: boolean }
+export interface ResumenPrueba { id: string; tipo: TipoPrueba; nombre: string; descripcion: string; prompt: string; primero: string | null; textos: number; modelos: string[]; /** Cuándo se pasó por última vez, si hay resultados que no se han abierto y en cuántos textos se ha dicho cuáles son buenas. */ ultima: number | null; sin_ver: boolean; valorados: number }
+export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null; /** Por qué no se puede usar en esa prueba. */ motivo?: string; /** Dónde va, si no se elige. */ donde?: "grafica" | "cpu"; /** En los de voz, dónde puede ir; primero, el suyo. */ va_en?: ("grafica" | "cpu")[]; /** Las voces que tiene: la elegida va detrás de la clave, `<clave>:<voz>`. */ voces?: string[]; /** Hay que decirle el idioma, porque no lo reconoce. */ pide_idioma?: boolean }
 export interface Pasada { id: string; cuando: number; huella: string; prueba: Prueba; modelo: ModeloSandbox; donde: "grafica" | "cpu"; carga_s: number; frio_s: number; caliente_s: number; tps: number; dimensiones?: number; vram_mb: number; ram_mb: number; en_grafica: number | null; acompanado: boolean; respuestas: { texto: string; primera_s: number; total_s: number; tokens: number; tps: number; cortada: boolean; error?: string; archivo?: string; /** Los documentos, del más parecido al menos, y cuánto. */ orden?: [number, number][]; /** Lo que dura el audio y lo fuerte que suena, en decibelios. */ audio_s?: number; nivel?: number }[] }
 /** Lo que el usuario dice de una respuesta. */
 export interface MarcaSandbox { pasada: string; texto: number; bien: boolean }
@@ -265,8 +265,10 @@ export interface Partida { archivo: string; nombre: string; /** No se borra aunq
 export type QuePartida = "voces" | "imagenes";
 export const sandboxPartidas = (que: QuePartida) => orden<Partida[]>("sandbox_partidas", { que });
 export const sandboxPartida = (que: QuePartida, p: Partida) => orden("sandbox_partida", { que, archivo: p.archivo, nombre: p.nombre, guardada: p.guardada });
+export const sandboxPartidaBorrar = (que: QuePartida, archivo: string) => orden("sandbox_partida_borrar", { que, archivo });
 /** Lo que dice un audio ya guardado, con el modelo que se elija. */
 export const sandboxTranscribir = (audio: string, clave: string, idioma?: string) => orden<string>("sandbox_transcribir", { audio, clave, idioma });
+export const sandboxVisto = (id: string) => orden("sandbox_visto", { id });
 export const sandboxPrueba = (id: string) => orden<PruebaSandbox>("sandbox_prueba", { id });
 /** Sin `id`, la crea. Devuelve su id. */
 export const sandboxGuardar = (prueba: Prueba) => orden<string>("sandbox_guardar", { prueba });

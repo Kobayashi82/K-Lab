@@ -74,7 +74,7 @@ function Fila({ p, ruta, conCategoria }: { p: Ficha; ruta: Ruta; conCategoria: b
             </span>
           )}
         </div>
-        <small title={p.descripcion}>
+        <small title={p.descripcion} data-cortable>
           {conCategoria ? `${p.categoria} · ` : ""}
           {p.descripcion}
         </small>

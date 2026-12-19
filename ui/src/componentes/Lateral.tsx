@@ -7,6 +7,7 @@ import { useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Barra } from "./comunes";
+import UsaGrafica from "./UsaGrafica";
 
 function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean }) {
   return (
@@ -132,6 +133,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
         ) : (
           <div className="medidor tenue">GPU: sin datos</div>
         )}
+        {foto && <UsaGrafica foto={foto} onClick={() => ve({ pagina: "rendimiento" })} />}
         <div className={error ? "conexion mal" : "conexion"}>
           {error ? <WifiOff size={13} /> : enVentana ? <Monitor size={13} /> : desdeFuera ? <Globe size={13} /> : <Wifi size={13} />}
           <span className="conexion-texto">{error ? "Sin conexión con K-Lab" : enVentana ? "Aplicación de escritorio" : desdeFuera ? `Desde fuera · ${location.host}` : `Red · ${location.host}`}</span>

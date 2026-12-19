@@ -16,7 +16,7 @@ export default function Transcribir({ audio, onTexto }: { audio: string; onTexto
   const [va, setVa] = useState(false);
   useEffect(() => {
     // Los de la gráfica tendrían que esperar su turno: para esto, los de la CPU.
-    api.sandboxModelos("oir", 0).then((l) => setModelos(l.filter((m) => m.donde === "cpu" && (!m.motivo || m.pide_idioma))), () => {});
+    api.sandboxModelos("oir", 0).then((l) => setModelos(l.filter((m) => m.va_en?.includes("cpu") && (!m.motivo || m.pide_idioma))), () => {});
   }, []);
   const m = modelos.find((x) => x.clave === clave) ?? modelos[0];
   if (!m) return null;

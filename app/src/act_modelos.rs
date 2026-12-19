@@ -242,6 +242,40 @@ impl ActModelos {
     }
 }
 
+/// Borra un modelo de la lista: sus archivos, o su carpeta si es de la caché. La interfaz ya ha preguntado.
+pub fn borrar(st: &App, ruta: &str) -> Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let m = st.detalles.modelos(&st.manifiestos(), &st.raiz, true).into_iter().find(|m| m.ruta == ruta).context("ese modelo ya no está")?;
+    let l = klab_core::modelos::archivos_de(Path::new(&m.ruta));
+    ensure!(!l.is_empty(), "ese modelo ya no está");
+    let carpeta = Path::new(&m.ruta).is_dir();
+    if carpeta {
+        ensure!(m.grupo == "Hugging Face" && l[0].file_name().is_some_and(|n| n.to_string_lossy().starts_with("models--")), "eso no es un modelo");
+    }
+    // Antes de borrar ninguno: si uno está en uso, se quedaría a medias.
+    let mut todos = Vec::new();
+    for f in &l {
+        if carpeta { klab_core::disco::recorrer(f, &mut |p, _| todos.push(p.to_path_buf())) } else { todos.push(f.clone()) }
+    }
+    for f in &todos {
+        std::fs::OpenOptions::new().read(true).share_mode(0).open(f).with_context(|| format!("no se ha borrado nada: lo está usando un programa ({})", f.file_name().unwrap_or_default().to_string_lossy()))?;
+    }
+    for f in &l {
+        if carpeta { std::fs::remove_dir_all(f) } else { std::fs::remove_file(f) }.with_context(|| format!("no se ha podido borrar {}", f.display()))?;
+    }
+    // La carpeta que se queda vacía, también; las de las categorías, no.
+    let modelos = st.raiz.raiz.join("Modelos");
+    let mut d = Path::new(&m.ruta).parent();
+    while let Some(x) = d.filter(|x| !carpeta && x.strip_prefix(&modelos).is_ok_and(|r| r.components().count() > 1) && std::fs::read_dir(x).is_ok_and(|mut r| r.next().is_none())) {
+        std::fs::remove_dir(x)?;
+        d = x.parent();
+    }
+    st.detalles.olvidar();
+    st.act_modelos.cambiar_origenes(st.datos.dir(), |o| {
+        o.remove(&m.ruta);
+    })
+}
+
 // ---------- Comparar ----------
 
 #[derive(Clone, Debug, PartialEq)]
@@ -695,6 +729,20 @@ pub fn mirar(app: &AppHandle, solo: Option<&str>) -> Result<()> {
 }
 
 /// Una vez al día, contando desde la última vez aunque K-Lab se haya cerrado por medio.
+/// Sigue con las descargas que cortó un cierre. Las que paró el usuario le esperan.
+pub fn reanudar(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(5));
+        let st = app.state::<App>();
+        let l: Vec<String> = st.act_modelos.con(st.datos.dir(), |g| g.descargas.iter().filter(|(_, d)| !d.parada).map(|(k, _)| k.clone()).collect());
+        for id in l.iter().filter(|id| !st.trabajos.en_marcha(&id_de(id))) {
+            if let Err(e) = descargar::seguir(&app, id) {
+                eprintln!("no se ha podido reanudar {id}: {e:#}");
+            }
+        }
+    });
+}
+
 pub fn vigilar(app: AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(120));
@@ -750,11 +798,18 @@ impl Obra<'_> {
         let tiene = || std::fs::metadata(&parte).map_or(0, |m| m.len());
         let (mut fallos, mut medido, mut velocidad) = (0, (Instant::now(), tiene()), 0.0);
         self.decir(&format!("{url} ({} bytes)", a.bytes));
+        // Otro que esté escribiendo en el mismo archivo lo estropearía.
+        if parte.is_file() {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().read(true).share_mode(0).open(&parte).context("otro programa está usando lo que ya se había bajado")?;
+        }
         while tiene() < a.bytes {
             let antes = tiene();
             let mut c = Command::new(&curl);
             c.args(["-L", "--fail", "-sS", "-C", "-", "--connect-timeout", "30", "--speed-limit", "2000", "--speed-time", "60", "-K", "-", "-o"]).arg(&parte).arg(url);
             let mut h = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(self.log.try_clone()?).creation_flags(SIN_VENTANA).spawn().context("no se pudo ejecutar curl")?;
+            // Si K-Lab se cierra de golpe, se cierra también: si no, seguiría suelto, y al reanudar habría dos.
+            let _atado = crate::sandbox::atar(&h)?;
             if let Some(mut s) = h.stdin.take() {
                 // La clave, por la entrada: en la línea de órdenes la vería cualquier programa.
                 if let Some(t) = cuentas::token(cuenta) {

@@ -349,7 +349,9 @@ Va después del Sandbox, y lo del móvil, lo último (usuario, 2026-12-19).
 
 - 8.1 Pestañas con la web de cada programa (o una ventana por programa).
 - 8.2 El icono de la bandeja enseña el estado de la gráfica.
-- 8.3 Notificaciones: actualizaciones, errores al arrancar, turnos.
+- 8.3 Notificaciones de Windows (`app/src/notificar.rs`): lo que acaba (descargas, actualizaciones, pruebas del Sandbox) y, una vez al
+  día, lo que sale nuevo; cada tipo se quita en Ajustes, y con un juego abierto esperan. **Hecho (2026-12-19).** Faltan los errores
+  al arrancar y los turnos.
 - 8.4 Integraciones: comandos de K-Desktop y tarjeta en KobaNet.
 - 8.5 La web en el móvil: repasar todas las páginas (textos solapados, columnas estrechas, nombres cortados).
 - 8.6 App de Android como la de KobaNet: la propia web dentro de una app.

@@ -54,9 +54,29 @@ pub struct Marcha {
     parar: Arc<AtomicBool>,
 }
 
+pub struct ComoVa {
+    pub prueba: String,
+    pub nombre: String,
+    pub inicio: f64,
+    pub fin: Option<f64>,
+    pub bien: usize,
+    pub mal: usize,
+    pub parada: bool,
+    /// Cuánto lleva, de 0 a 100.
+    pub va: f64,
+}
+
 impl Sandbox {
     pub fn ver(&self) -> Option<Marcha> {
         self.marcha.lock().unwrap().clone()
+    }
+
+    /// Cómo va o cómo ha acabado la última, para avisar.
+    pub fn como_va(&self) -> Option<ComoVa> {
+        let m = self.marcha.lock().unwrap();
+        let m = m.as_ref()?;
+        let cuantos = |e: &str| m.pasos.iter().filter(|p| p.estado == e).count();
+        Some(ComoVa { prueba: m.prueba.clone(), nombre: m.nombre.clone(), inicio: m.inicio, fin: m.fin, bien: cuantos("bien"), mal: cuantos("mal"), parada: m.parar.load(Relaxed), va: 100.0 * m.pasos.iter().map(|p| if matches!(p.estado, "bien" | "mal" | "parado") { 1.0 } else { p.hechos as f64 / m.textos.max(1) as f64 }).sum::<f64>() / m.pasos.len().max(1) as f64 })
     }
 
     pub fn en_marcha(&self, prueba: &str) -> bool {
@@ -162,7 +182,7 @@ impl Drop for Encendido {
 }
 
 /// Un proceso que lanza el Sandbox y todos los que lance él: se cierran juntos, y también si K-Lab se cierra de golpe.
-struct Trabajo(windows::Win32::Foundation::HANDLE);
+pub struct Trabajo(windows::Win32::Foundation::HANDLE);
 
 // SAFETY: es un identificador de Windows, que vale en cualquier hilo.
 unsafe impl Send for Trabajo {}
@@ -183,7 +203,8 @@ impl Drop for Trabajo {
     }
 }
 
-fn atar(hijo: &Child) -> Result<Trabajo> {
+/// Mientras no se suelte lo que devuelve, el proceso vive; después, o si K-Lab se cierra, acaba.
+pub fn atar(hijo: &Child) -> Result<Trabajo> {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,

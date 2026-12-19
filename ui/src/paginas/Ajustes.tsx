@@ -1,4 +1,4 @@
-import { Check, Copy, FileCode2, Globe, Monitor, Network, Pencil, Power, RefreshCcw } from "lucide-react";
+import { Bell, Check, Copy, Download, FileCode2, FlaskConical, Globe, Monitor, Network, Pencil, Power, RefreshCcw, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import AjustesGrafica from "../componentes/AjustesGrafica";
@@ -51,6 +51,33 @@ function Remota({ actual }: { actual: string }) {
   );
 }
 
+const NOTIFICACIONES = [
+  { clave: "acaban", icono: Download, titulo: "Descargas y actualizaciones", texto: "Cuando acaba una, o si falla." },
+  { clave: "nuevo", icono: Sparkles, titulo: "Lo que sale nuevo", texto: "Modelos nuevos y actualizaciones que hay, en una sola al día." },
+  { clave: "sandbox", icono: FlaskConical, titulo: "Pruebas del Sandbox", texto: "Cuando termina una que ha durado un rato." },
+] as const;
+
+function Notificaciones() {
+  const { hacer } = useKLab();
+  const [n, setN] = useState<api.Notificaciones | null>(null);
+  useEffect(() => {
+    api.notificaciones().then(setN, () => {});
+  }, []);
+  return (
+    <Panel titulo="Notificaciones de Windows">
+      <p className="panel-texto">Salen en el PC cuando no tienes K-Lab delante. Con un juego abierto esperan a que lo cierres.</p>
+      {NOTIFICACIONES.map((x) => (
+        <Linea key={x.clave} icono={x.icono} titulo={x.titulo} texto={x.texto}>
+          <Interruptor encendido={!!n?.[x.clave]} disabled={!n} onClick={() => n && hacer("No se pudo guardar", async () => setN(await api.notificaciones({ ...n, [x.clave]: !n[x.clave] })))} />
+        </Linea>
+      ))}
+      <Linea icono={Bell} titulo="Probar" texto="Si no sale ninguna, mira si Windows tiene puesto «No molestar».">
+        <Boton onClick={() => hacer("No se pudo enviar", api.notificacionProbar)}>Enviar una</Boton>
+      </Linea>
+    </Panel>
+  );
+}
+
 export default function Ajustes() {
   const { foto, hacer, avisar } = useKLab();
   const [auto, setAuto] = useState<boolean | null>(null);
@@ -74,6 +101,8 @@ export default function Ajustes() {
           />
         </Linea>
       </Panel>
+
+      <Notificaciones />
 
       <Panel titulo="Acceso">
         <p className="panel-texto">La misma interfaz y el mismo control desde cualquier equipo o móvil. En casa entra sin contraseña; desde fuera, por KobaNet, con su inicio de sesión.</p>

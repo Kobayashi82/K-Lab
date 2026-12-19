@@ -12,6 +12,7 @@ mod partidas;
 mod pasar;
 mod voz;
 
+pub use pasar::atar;
 pub use voz::candidatos_con;
 
 use partidas::Que;
@@ -797,6 +798,17 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             Ok(Value::Null)
         }
         _ => bail!("orden desconocida: {orden}"),
+    }
+}
+
+/// Para el menú: la prueba en marcha y cuánto lleva, o la última si ha acabado y aún no se han abierto sus resultados.
+pub fn para_el_menu(app: &App) -> Value {
+    let Some(v) = app.sandbox.como_va() else { return Value::Null };
+    let sin_ver = v.fin.is_some_and(|f| !v.parada && Carpetas::de(app).visto(&v.prueba).is_some_and(|x| x < f));
+    match v.fin {
+        None => json!({ "prueba": v.prueba, "nombre": v.nombre, "va": v.va }),
+        Some(_) if sin_ver => json!({ "prueba": v.prueba, "nombre": v.nombre, "va": null }),
+        Some(_) => Value::Null,
     }
 }
 

@@ -67,6 +67,9 @@ pub(super) struct Descarga {
     destino: PathBuf,
     piezas: Vec<Pieza>,
     origenes: Origenes,
+    /// La ha parado el usuario: no sigue hasta que lo diga.
+    #[serde(default)]
+    pub parada: bool,
 }
 
 /// Lo que pide la interfaz.
@@ -348,7 +351,7 @@ fn preparar(p: &Pagina, q: &Pedido, modelos: &Path) -> Result<Descarga> {
         ensure!(!x.archivo.local.exists(), "ya existe {}", x.archivo.local.display());
     }
     let nombre = if elegidas.len() == 1 { nombre_de(&piezas[0].archivo.local).rsplit_once('.').map_or_else(String::new, |x| TROZO.captures(&nombre_de(&piezas[0].archivo.local)).map_or(x.0.to_string(), |c| c[1].to_string())) } else { p.titulo.clone() };
-    Ok(Descarga { nombre, url: p.url.clone(), bytes: piezas.iter().map(|x| x.archivo.bytes).sum(), destino, piezas, origenes })
+    Ok(Descarga { nombre, url: p.url.clone(), bytes: piezas.iter().map(|x| x.archivo.bytes).sum(), destino, piezas, origenes, parada: false })
 }
 
 /// Dónde se va dejando una descarga mientras no está entera.
@@ -426,7 +429,21 @@ pub fn seguir(app: &AppHandle, id: &str) -> Result<()> {
     let st = app.state::<App>();
     let d = st.act_modelos.con(st.datos.dir(), |g| g.descargas.get(id).cloned()).context("no hay ninguna descarga así")?;
     let k = id.to_string();
-    trabajar(app, id.into(), &d.nombre.clone(), &d.url.clone(), format!("Descargar {}", d.nombre), move |o| o.descargar(&k, &d))
+    trabajar(app, id.into(), &d.nombre.clone(), &d.url.clone(), format!("Descargar {}", d.nombre), move |o| {
+        let parar = |st: &App, si: bool| {
+            st.act_modelos.cambiar(st.datos.dir(), |g| {
+                if let Some(d) = g.descargas.get_mut(&k) {
+                    d.parada = si;
+                }
+            })
+        };
+        parar(o.st, false)?;
+        let r = o.descargar(&k, &d);
+        if r.is_err() && o.st.trabajos.seguir(&o.id).is_err() {
+            parar(o.st, true)?;
+        }
+        r
+    })
 }
 
 /// Quita una descarga a medias, con lo que ya se había bajado.

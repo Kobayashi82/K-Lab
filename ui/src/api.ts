@@ -151,6 +151,8 @@ export interface Foto {
   gpu: Gpu | null;
   huecos: Hueco[];
   modelos: EstadoModelos;
+  /** La prueba del Sandbox en marcha y cuánto lleva (0 a 100) o, sin `va`, la que ha acabado y no se ha visto. */
+  sandbox: { prueba: string; nombre: string; va: number | null } | null;
 }
 
 /** Un modelo con archivos nuevos en su página. `a_mano`: por qué no se puede actualizar desde aquí. */
@@ -277,6 +279,7 @@ export const sandboxQuitar = (id: string, pasada: string) => orden("sandbox_quit
 export const sandboxMarcar = (id: string, marcas: MarcaSandbox[]) => orden<MarcaSandbox[]>("sandbox_marcar", { id, marcas });
 export const sandboxPasar = (id: string, modelos: { clave: string; donde: "grafica" | "cpu" }[]) => orden("sandbox_pasar", { id, modelos });
 export const sandboxParar = () => orden("sandbox_parar");
+export const modeloBorrar = (ruta: string) => orden("modelo_borrar", { ruta });
 export const abrirModelo = (ruta: string) => orden("abrir_modelo", { ruta });
 export const configuracion = (id: string, indice: number) => orden<ArchivoConfiguracion>("configuracion", { id, indice });
 export const configuracionCopia = (id: string, indice: number, copia: string) => orden<string>("configuracion", { id, indice, copia });
@@ -300,6 +303,10 @@ export const ponerImagen = (id: string, datos: string | null) => orden("imagen_p
 /** Descripción, carpetas y trato en la gráfica de un programa; `null` vuelve a lo normal. */
 export const cambiar = (id: string, cambios: { descripcion?: string | null; carpetas?: Carpeta[] | null; prioridad?: Trato["prioridad"] | null; liberar_min?: number | null }) => orden("cambiar", { id, ...cambios });
 export const textoCategoria = (nombre: string, texto: string) => orden("texto_categoria", { nombre, texto });
+/** Qué notificaciones de Windows se quieren: lo que acaba, lo que sale nuevo y las pruebas del Sandbox. */
+export interface Notificaciones { acaban: boolean; nuevo: boolean; sandbox: boolean }
+export const notificaciones = (cambios?: Notificaciones) => orden<Notificaciones>("notificaciones", { cambios });
+export const notificacionProbar = () => orden("notificacion_probar");
 export const remota = (url: string) => orden("remota", { url });
 export const entorno = (arreglar: boolean) => orden<Comprobacion[]>("entorno", { arreglar });
 export const entornoLeer = () => orden<Record<string, unknown>>("entorno_leer");

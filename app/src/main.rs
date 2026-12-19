@@ -15,6 +15,7 @@ mod historia;
 mod hueco;
 mod llm;
 mod noticias;
+mod notificar;
 mod novedades;
 mod ordenes;
 mod pasarela;
@@ -110,6 +111,8 @@ pub struct Foto {
     huecos: Vec<hueco::Pregunta>,
     /// Los modelos con archivos nuevos, los que se están bajando y los de antes que se guardan.
     modelos: Value,
+    /// La prueba del Sandbox en marcha, o la que ha acabado sin que se haya visto.
+    sandbox: Value,
 }
 
 impl Foto {
@@ -264,6 +267,7 @@ impl App {
             gpu: self.reparto.estado(),
             huecos: self.huecos.preguntas(),
             modelos: self.act_modelos.ver(self),
+            sandbox: sandbox::para_el_menu(self),
         };
         self.historia.apuntar(&f);
         f
@@ -379,6 +383,21 @@ pub fn copia_de_pruebas() -> bool {
 /// Si la web de K-Lab escucha (la ventana carga la interfaz desde ella).
 static WEB_LISTA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Abre la ventana en una página (`#/descargas`).
+fn mostrar_en(app: &AppHandle, pagina: &str) {
+    let habia = app.get_webview_window("main").is_some();
+    if !habia {
+        *DESTINO.lock().unwrap() = pagina.into();
+    }
+    mostrar(app);
+    if habia && let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval(format!("location.hash = {}", serde_json::json!(pagina)));
+    }
+}
+
+/// Por dónde empieza la ventana la primera vez que se abre.
+static DESTINO: Mutex<String> = Mutex::new(String::new());
+
 fn mostrar(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -392,7 +411,7 @@ fn mostrar(app: &AppHandle) {
     // escritorio; las órdenes van por la web, igual que desde el navegador. Si la web no pudo abrir su puerto, la
     // interfaz que lleva el exe.
     let url = match WEB_LISTA.load(std::sync::atomic::Ordering::Relaxed) {
-        true => format!("http://127.0.0.1:{}/?ventana", web::puerto()).parse().map(WebviewUrl::External).unwrap_or(WebviewUrl::App("index.html".into())),
+        true => format!("http://127.0.0.1:{}/?ventana{}", web::puerto(), std::mem::take(&mut *DESTINO.lock().unwrap())).parse().map(WebviewUrl::External).unwrap_or(WebviewUrl::App("index.html".into())),
         false => WebviewUrl::App("index.html".into()),
     };
     let w = WebviewWindowBuilder::new(app, "main", url)
@@ -484,6 +503,8 @@ fn main() {
             });
             api_gpu::vigilar(app.handle().clone());
             llm::vigilar(app.handle().clone());
+            notificar::vigilar(app.handle().clone());
+            act_modelos::reanudar(app.handle().clone());
             if let Some(l) = web::escuchar() {
                 WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);
                 tauri::async_runtime::spawn(web::servir(app.handle().clone(), l));

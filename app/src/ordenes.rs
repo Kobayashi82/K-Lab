@@ -163,6 +163,11 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             acciones::abrir(&carpeta.display().to_string()).map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
+        // Un modelo del disco. La interfaz ya ha preguntado.
+        "modelo_borrar" => {
+            crate::act_modelos::borrar(&app, a.get("ruta").and_then(Value::as_str).ok_or("falta el modelo")?).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
         "configuracion" | "configuracion_guardar" => {
             let c: Configuracion = args(a)?;
             let p = app.programa(&c.id).ok_or("no existe ese programa")?;
@@ -399,6 +404,15 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             app.datos.cambiar(|x| x.remota = Some(url).filter(|u| !u.is_empty())).map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
+        // Las notificaciones de Windows que se quieren; con `cambios`, antes los guarda.
+        "notificaciones" => {
+            if let Some(c) = a.get("cambios").filter(|c| !c.is_null()) {
+                let c = serde_json::from_value(c.clone()).map_err(|e| e.to_string())?;
+                app.datos.cambiar(|x| x.notificaciones = c).map_err(|e| format!("{e:#}"))?;
+            }
+            serde_json::to_value(app.datos.preferencias().notificaciones).map_err(|e| e.to_string())
+        }
+        "notificacion_probar" => crate::notificar::probar(handle).map(|()| Value::Null).map_err(|e| format!("{e:#}")),
         "entorno_leer" => klab_core::entorno::crudo(&app.raiz).map_err(|e| format!("{e:#}")),
         "entorno_guardar" => {
             let EntornoGuardar { seccion, indice, entrada } = args(a)?;

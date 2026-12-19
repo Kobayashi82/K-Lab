@@ -546,6 +546,11 @@ impl Trabajos {
         self.mapa.lock().unwrap().get(id).filter(|t| !caducado(t, ahora())).cloned()
     }
 
+    /// Todos, con su id.
+    pub fn todos(&self) -> Vec<(String, Trabajo)> {
+        self.mapa.lock().unwrap().iter().map(|(k, t)| (k.clone(), t.clone())).collect()
+    }
+
     /// Apunta uno que empieza, si no hay ya otro de lo mismo.
     pub fn nuevo(&self, id: &str, que: &str) -> Result<()> {
         let mut m = self.mapa.lock().unwrap();

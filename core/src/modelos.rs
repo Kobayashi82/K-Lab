@@ -114,6 +114,28 @@ fn sin_comentarios(t: &str) -> String {
     t.lines().filter(|l| !["#", ";", "//"].iter().any(|c| l.trim_start().starts_with(c))).collect::<Vec<_>>().join("\n").to_lowercase()
 }
 
+/// Los archivos que son un modelo de la lista: todos sus trozos y lo que va con su nombre (su ficha, su imagen). De uno de la caché
+/// de Hugging Face, su carpeta.
+pub fn archivos_de(ruta: &Path) -> Vec<PathBuf> {
+    if ruta.is_dir() {
+        return vec![ruta.into()];
+    }
+    let parte = |p: &Path| (p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), p.extension().unwrap_or_default().to_string_lossy().to_lowercase());
+    let (tallo, ext) = parte(ruta);
+    let base = TROZO.captures(&tallo).map(|c| c[1].to_string());
+    let suyo = |p: &Path| {
+        let (t, e) = parte(p);
+        if p == ruta || base.is_some() && e == ext && TROZO.captures(&t).map(|c| c[1].to_string()) == base {
+            return true;
+        }
+        let n = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        !PESOS.contains(&e.as_str()) && n.starts_with(&format!("{}.", base.as_ref().unwrap_or(&tallo)))
+    };
+    let mut v: Vec<PathBuf> = std::fs::read_dir(ruta.parent().unwrap_or(ruta)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && suyo(p)).collect();
+    v.sort();
+    v
+}
+
 /// Los modelos que sirve Llama-Swap según su `config.yaml`, y si cada uno tiene su variante sin pensar (`:nothink`).
 pub fn de_llama_swap(config: &str) -> Vec<(String, bool)> {
     let Ok(v) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(config) else { return vec![] };
@@ -220,6 +242,18 @@ mod tests {
         assert_eq!(de_llama_swap(c), [("a".into(), true), ("b".into(), true), ("c".into(), false)]);
         assert!(de_llama_swap("nada").is_empty());
         assert_eq!(de_llama_swap_que_ven("models:\n  a:\n    cmd: >\n      x\n      --mmproj y\n  b:\n    cmd: x\n"), ["a"]);
+    }
+
+    #[test]
+    fn que_archivos_son_un_modelo() {
+        let t = tempfile::tempdir().unwrap();
+        for n in ["m.gguf", "m.metadata.json", "m.preview.png", "m.safetensors", "m-2.gguf", "q-00001-of-00002.gguf", "q-00002-of-00002.gguf", "q.txt", "config.json"] {
+            std::fs::write(t.path().join(n), "").unwrap();
+        }
+        let de = |n: &str| archivos_de(&t.path().join(n)).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert_eq!(de("m.gguf"), ["m.gguf", "m.metadata.json", "m.preview.png"]);
+        assert_eq!(de("q-00001-of-00002.gguf"), ["q-00001-of-00002.gguf", "q-00002-of-00002.gguf", "q.txt"]);
+        assert_eq!(archivos_de(t.path()), [t.path()]);
     }
 
     #[test]

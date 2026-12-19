@@ -25,6 +25,8 @@ pub struct Preferencias {
     pub categorias: BTreeMap<String, String>,
     /// Lo cambiado de cada programa desde K-Lab: manda sobre su manifiesto.
     pub programas: BTreeMap<String, Cambios>,
+    /// Las notificaciones de Windows que se quieren.
+    pub notificaciones: crate::notificar::Cuales,
 }
 
 /// Lo que se puede cambiar de un programa desde K-Lab, sin tocar su manifiesto (que está en git).

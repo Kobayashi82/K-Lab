@@ -10,14 +10,14 @@ import { ir, type Ruta } from "../ruta";
 import { Barra } from "./comunes";
 import UsaGrafica from "./UsaGrafica";
 
-function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta, progreso }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean; /** De 0 a 100, en una barra al pie. */ progreso?: number | null }) {
+function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta, lista, progreso }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean; /** Ha acabado algo y está por ver. */ lista?: boolean; /** De 0 a 100, en una barra al pie. */ progreso?: number | null }) {
   return (
     <button type="button" className={activo ? "nav activo" : "nav"} onClick={onClick} style={color ? ({ "--c": color } as React.CSSProperties) : undefined}>
       <span className="nav-icono">
         <Icono size={17} />
       </span>
       <span className="nav-texto">{children}</span>
-      {cuenta && <span className={alerta ? "nav-cuenta alerta" : "nav-cuenta"}>{cuenta}</span>}
+      {cuenta && <span className={alerta ? "nav-cuenta alerta" : lista ? "nav-cuenta lista" : "nav-cuenta"}>{cuenta}</span>}
       {progreso != null && (
         <span className="nav-progreso">
           <Barra valor={progreso} total={100} alto={3} color="var(--c)" />
@@ -65,6 +65,9 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
   const cats = foto?.categorias ?? [];
   const nuevas = conNovedades(foto?.programas ?? []) + (foto ? modelosPendientes(foto.modelos) : 0);
 
+  // Con algo en marcha o recién acabado, la entrada lleva a esa prueba; si ya se está en ella, a todas.
+  const enSandbox = foto?.sandbox ?? null;
+  const prueba = enSandbox && ruta.pagina === "sandbox" && ruta.id === enSandbox.prueba && enSandbox.va == null ? null : enSandbox;
   const bajando = [...Object.values(foto?.modelos.trabajos ?? {}), ...(foto?.programas ?? []).flatMap((p) => p.trabajo ?? [])].filter((t) => t.fin === null).length;
   const va = foto && cuantoVa(foto.modelos);
   const malas = (foto?.modelos.descargas.length ?? 0) + Object.values(foto?.modelos.trabajos ?? {}).filter((t) => t.fin !== null && !t.bien).length;
@@ -97,7 +100,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
         <Enlace activo={ruta.pagina === "novedades"} onClick={() => ve({ pagina: "novedades" })} icono={Newspaper} color="#fb7185">
           Novedades
         </Enlace>
-        <Enlace activo={ruta.pagina === "sandbox"} onClick={() => ve({ pagina: "sandbox" })} icono={FlaskConical} color="#c084fc">
+        <Enlace activo={ruta.pagina === "sandbox"} onClick={() => ve(prueba && !(ruta.pagina === "sandbox" && ruta.id === prueba.prueba) ? { pagina: "sandbox", id: prueba.prueba } : { pagina: "sandbox" })} icono={FlaskConical} color="#c084fc" cuenta={prueba ? (prueba.va != null ? `${Math.floor(prueba.va)} %` : "listo") : undefined} lista={!!prueba && prueba.va == null} progreso={prueba?.va}>
           Sandbox
         </Enlace>
         <Enlace activo={ruta.pagina === "descargas"} onClick={() => ve({ pagina: "descargas" })} icono={Download} color="#60a5fa" cuenta={va != null ? `${Math.floor(va)} %` : bajando || malas ? String(bajando || malas) : undefined} alerta={!bajando && malas > 0} progreso={va}>

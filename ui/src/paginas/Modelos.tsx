@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Boxes, CheckCircle2, Download, FlaskConical, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
+import { Boxes, Download, FlaskConical, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Trash2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
@@ -6,7 +6,8 @@ import { categoria } from "../categorias";
 import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModelos";
 import CajaTexto from "../componentes/CajaTexto";
 import DescargarModelo from "../componentes/DescargarModelo";
-import { Avatar, Boton, ChipVariante, nombreModelo, Panel, Vacio } from "../componentes/comunes";
+import ListaDescargas from "../componentes/ListaDescargas";
+import { Avatar, Boton, ChipVariante, Confirmar, nombreModelo, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
@@ -53,6 +54,8 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   const [buscar, setBuscar] = useState("");
   const [bajando, setBajando] = useState(false);
   const [porTamano, setPorTamano] = useState(false);
+  const [tipo, setTipo] = useState<string | null>(null);
+  const [borrando, setBorrando] = useState<Modelo | null>(null);
 
   const cargar = useCallback(async (deNuevo: boolean) => {
     setCargando(true);
@@ -80,8 +83,8 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   const de = ruta.de ?? null;
   const vistos = useMemo(() => {
     const t = buscar.trim().toLowerCase();
-    return (lista ?? []).filter((m) => (!de || (de === "nadie" ? sinDueno(m) : m.usan.includes(de))) && (!t || `${m.grupo} ${m.carpeta} ${m.nombre} ${m.variante ?? ""}`.toLowerCase().includes(t)));
-  }, [lista, de, buscar]);
+    return (lista ?? []).filter((m) => (!tipo || m.grupo === tipo) && (!de || (de === "nadie" ? sinDueno(m) : m.usan.includes(de))) && (!t || `${m.grupo} ${m.carpeta} ${m.nombre} ${m.variante ?? ""}`.toLowerCase().includes(t)));
+  }, [lista, de, buscar, tipo]);
   const grupos = useMemo(() => {
     const g = new Map<string, Modelo[]>();
     for (const m of vistos) g.set(m.grupo, [...(g.get(m.grupo) ?? []), m]);
@@ -97,6 +100,8 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
       {texto} · {bytes(suma(l))}
     </button>
   );
+  const usos = (m: Modelo) => [...m.usan.map((id) => foto.programas.find((p) => p.id === id)?.nombre ?? id), ...m.candidatos.map((c) => `${c} (en el Sandbox)`)];
+  const iconoDe = (g: string) => (g === "Hugging Face" ? { icono: HardDrive, color: "#facc15" } : categoria(foto.programas.find((p) => p.nombre === g)?.categoria ?? g));
   const sueltos = lista.filter(sinDueno);
 
   return (
@@ -104,6 +109,8 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
       <p className="pagina-texto tenue">
         Los archivos de modelo de <code>Modelos</code>, los que guardan los programas en su carpeta y la caché de Hugging Face. Quién usa cada uno sale de los manifiestos y de las configuraciones que los nombran.
       </p>
+      <ListaDescargas className="mod-nuevos" />
+      {hayModelos(foto.modelos) && (
       <Panel
         titulo="Actualizaciones"
         className="mod-nuevos"
@@ -114,17 +121,23 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
           </span>
         }
       >
-        {hayModelos(foto.modelos) ? (
-          <ul className="nov-lista">
-            <FilasModelos m={foto.modelos} />
-          </ul>
-        ) : (
-          <p className="act-al-dia">
-            <CheckCircle2 size={15} /> {foto.modelos.cuando ? "Los modelos son los mismos que hay en su página." : "Se comprueba una vez al día."}
-          </p>
-        )}
+        <ul className="nov-lista">
+          <FilasModelos m={foto.modelos} />
+        </ul>
       </Panel>
+      )}
       <ModelosNuevos m={foto.modelos} className="mod-nuevos" />
+      <div className="filtros">
+        {[null, ...new Set(lista.map((m) => m.grupo))].map((g) => {
+          const suyos = g ? lista.filter((m) => m.grupo === g) : lista;
+          const Icono = g ? iconoDe(g).icono : Boxes;
+          return (
+            <button key={g ?? ""} type="button" aria-pressed={tipo === g} className={tipo === g ? "filtro mod-tipo-filtro activo" : "filtro mod-tipo-filtro"} style={g ? ({ "--c": iconoDe(g).color } as React.CSSProperties) : undefined} onClick={() => setTipo(g)}>
+              <Icono size={14} /> {g ?? "Todos los tipos"} · {bytes(suma(suyos))}
+            </button>
+          );
+        })}
+      </div>
       <div className="filtros">
         {filtro(null, `Todos (${lista.length})`, lista)}
         {foto.programas
@@ -139,14 +152,38 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
           {plural(vistos.length, "modelo", "modelos")} · {bytes(suma(vistos))}
         </span>
         <span className="hueco" />
-        <Boton icono={ArrowDownWideNarrow} pequeno tipo={porTamano ? "normal" : "fantasma"} onClick={() => setPorTamano(!porTamano)} title={porTamano ? "Ordenar por carpeta" : "Ordenar por tamaño"}>
-          Por tamaño
-        </Boton>
+        <span className="segmentos" role="group" aria-label="Orden">
+          {([false, true] as const).map((x) => (
+            <button key={String(x)} type="button" aria-pressed={porTamano === x} className={porTamano === x ? "activo" : undefined} onClick={() => setPorTamano(x)}>
+              {x ? "Por tamaño" : "Por carpeta"}
+            </button>
+          ))}
+        </span>
         <Boton icono={Download} pequeno tipo="primario" onClick={() => setBajando(true)}>
           Descargar modelo
         </Boton>
         <Boton icono={RefreshCw} pequeno tipo="fantasma" disabled={cargando} onClick={() => cargar(true)} title="Volver a buscar en el disco" />
       </div>
+      {borrando && (
+        <Confirmar
+          titulo={`Borrar ${nombreModelo(borrando)}`}
+          texto={
+            <>
+              Se liberan {bytes(borrando.bytes)}. No pasa por la papelera: no se puede deshacer{origenes[borrando.ruta]?.repo || origenes[borrando.ruta]?.url ? ", aunque se puede volver a bajar de su página" : ""}.
+              {usos(borrando).length > 0 && <strong>Lo usa {usos(borrando).join(", ")}: sin él puede dejar de funcionar lo que lo necesite.</strong>}
+              <span className="act-lista-nombres">{borrando.ruta}</span>
+            </>
+          }
+          aceptar={`Borrar ${bytes(borrando.bytes)}`}
+          peligro
+          onCancelar={() => setBorrando(null)}
+          onAceptar={async () => {
+            const m = borrando;
+            setBorrando(null);
+            if (await hacer("No se pudo borrar", () => api.modeloBorrar(m.ruta), `${nombreModelo(m)}, borrado`)) cargar(true);
+          }}
+        />
+      )}
       {bajando && <DescargarModelo onCerrar={() => setBajando(false)} />}
       {error && <p className="rojo">{error}</p>}
       {de === "nadie" && sueltos.length > 0 && (
@@ -157,7 +194,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
       {!vistos.length && <Vacio icono={SearchX} titulo="Ningún modelo coincide" />}
       {grupos.map(([g, l]) => {
         const programa = foto.programas.find((p) => p.nombre === g);
-        const meta = g === "Hugging Face" ? { icono: HardDrive, color: "#facc15" } : categoria(programa?.categoria ?? g);
+        const meta = iconoDe(g);
         const Icono = meta.icono;
         return (
           <section key={g} className="mod-grupo" style={{ "--c": meta.color } as React.CSSProperties}>
@@ -214,6 +251,9 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
                   <DeDonde o={origenes[m.ruta]} />
                   <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => hacer("No se pudo abrir la carpeta", () => api.abrirModelo(m.ruta))} title="Abrir su carpeta (en el PC)">
                     <FolderOpen size={14} />
+                  </button>
+                  <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => setBorrando(m)} title="Borrar el modelo">
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}

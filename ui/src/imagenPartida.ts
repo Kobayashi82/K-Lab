@@ -6,16 +6,16 @@ const MINIMO = 256;
 
 /**
  * Deja una imagen lista para una prueba de edición y la guarda en el PC; devuelve su nombre. Se gira como diga la cámara, se
- * reduce a un megapíxel y se recorta lo justo para que sus lados sean múltiplos de 32: si no, cada flujo la recortaría a su
- * manera y las respuestas no casarían con la original.
+ * reduce a un megapíxel y se recorta lo justo para que sus lados sean múltiplos de `multiplo` (32 en las de edición, 64 en las
+ * de vídeo): si no, cada flujo la recortaría a su manera y las respuestas no casarían con la original.
  */
-export async function subirImagen(archivo: Blob): Promise<string> {
+export async function subirImagen(archivo: Blob, multiplo = 32): Promise<string> {
   const foto = await createImageBitmap(archivo).catch(() => {
     throw new Error("Ese archivo no es una imagen que se pueda abrir.");
   });
   try {
     const escala = Math.min(1, Math.sqrt(PIXELES / (foto.width * foto.height)));
-    const lado = (x: number) => Math.floor((x * escala) / 32 + 0.001) * 32;
+    const lado = (x: number) => Math.floor((x * escala) / multiplo + 0.001) * multiplo;
     const [ancho, alto] = [lado(foto.width), lado(foto.height)];
     if (Math.min(ancho, alto) < MINIMO) throw new Error(`La imagen es demasiado pequeña o alargada: tiene que medir al menos ${MINIMO} px de lado.`);
     const lienzo = document.createElement("canvas");

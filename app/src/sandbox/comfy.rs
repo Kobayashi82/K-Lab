@@ -1,4 +1,4 @@
-//! Las pruebas de imagen y de edición: los flujos que ya hay en ComfyUI, cambiando solo el prompt, la semilla, el tamaño y
+//! Las pruebas de imagen, de edición y de vídeo: los flujos que ya hay en ComfyUI, cambiando solo el prompt, la semilla, el tamaño y
 //! las imágenes de las que parten.
 //!
 //! ComfyUI guarda los flujos como se ven en pantalla, pero para lanzarlos pide otro formato. Los convierte su propia web,
@@ -7,6 +7,8 @@
 //!
 //! De la pantalla del usuario no se toca nada: la ventana entra por `localhost` y no por `127.0.0.1`, así que no comparte
 //! lo que la web recuerda. Lo que el flujo guardaba en la carpeta de salida no se guarda: la imagen va a los resultados.
+
+mod video;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,6 +24,8 @@ use crate::{App, act_modelos::escribir, gpu};
 const FLUJOS: &str = r"ComfyUI\user\default\workflows";
 /// Donde se le dejan las imágenes de las que parte una prueba, dentro de su carpeta de entrada. Al acabar se borra.
 const ENTRADA: &str = "k-lab-sandbox";
+/// Donde deja los vídeos: en su carpeta de salida, que es de donde él deja recogerlos. También se borra.
+const SALIDAS: &str = r"ComfyUI\output\k-lab-sandbox";
 /// Lo que puede tardar una imagen.
 const ESPERA_IMAGEN: Duration = Duration::from_secs(1800);
 
@@ -79,6 +83,11 @@ fn motivo(nombre: &str, v: &Value, tipo: Tipo, imagenes: usize, hay: &dyn Fn(&st
     let especial = ESPECIALES.iter().find(|(n, _)| nombre.contains(n)).map(|(_, m)| *m);
     let m = if c.is_empty() {
         "no es un flujo de los que guarda la pantalla de ComfyUI"
+    } else if tipo == Tipo::Video {
+        match video::motivo(&c, &titulos(v), imagenes) {
+            Some(m) => m,
+            None => return sin_modelo(v, hay),
+        }
     } else if ["SaveVideo", "CreateVideo", "VideoCombine", "MiniMaxH3"].iter().any(|x| tiene(x)) {
         "hace vídeo"
     } else if !c.iter().any(|x| da_imagen(x)) {
@@ -98,9 +107,19 @@ fn motivo(nombre: &str, v: &Value, tipo: Tipo, imagenes: usize, hay: &dyn Fn(&st
     } else if tipo == Tipo::Edicion && cargas.len() == 1 && imagenes > 1 {
         "solo admite una imagen"
     } else {
-        return modelos_de(v).into_iter().find(|m| !hay(m)).map(|m| format!("falta el modelo {}", m.rsplit('\\').next().unwrap_or(&m)));
+        return sin_modelo(v, hay);
     };
     Some(m.into())
+}
+
+fn sin_modelo(v: &Value, hay: &dyn Fn(&str) -> bool) -> Option<String> {
+    modelos_de(v).into_iter().find(|m| !hay(m)).map(|m| format!("falta el modelo {}", m.rsplit('\\').next().unwrap_or(&m)))
+}
+
+/// Los títulos de los nodos, también los de los subgrafos.
+fn titulos(v: &Value) -> Vec<String> {
+    let de_dentro = v["definitions"]["subgraphs"].as_array().into_iter().flatten().flat_map(|s| s["nodes"].as_array().into_iter().flatten());
+    v["nodes"].as_array().into_iter().flatten().chain(de_dentro).filter_map(|n| n["title"].as_str().map(str::to_string)).collect()
 }
 
 fn da_imagen(clase: &str) -> bool {
@@ -220,8 +239,8 @@ impl Comfy {
         }
     }
 
-    /// Genera una imagen: lo que ha tardado y la imagen.
-    fn generar(&self, g: &Grafo, sigue: &dyn Fn() -> bool) -> Result<(f64, Vec<u8>)> {
+    /// Genera una imagen o un vídeo: lo que ha tardado, el archivo y su extensión.
+    fn generar(&self, g: &Grafo, sigue: &dyn Fn() -> bool) -> Result<(f64, Vec<u8>, &'static str)> {
         let desde = Instant::now();
         let v: Value = super::pasar::agente().post(self.url("/prompt")).send_json(json!({ "prompt": g, "client_id": "k-lab-sandbox" })).context("ComfyUI no responde")?.body_mut().read_json().context("ComfyUI ha respondido algo raro")?;
         let Some(id) = v["prompt_id"].as_str() else { bail!("{}", por_que_no(&v)) };
@@ -244,18 +263,20 @@ impl Comfy {
         let s = cuando("execution_start").zip(cuando("execution_success")).map_or(total, |(a, b)| (b - a) / 1000.0);
         let i = &h["outputs"][SALIDA]["images"][0];
         let dato = |k: &str| i[k].as_str().unwrap_or_default().to_string();
-        ensure!(!dato("filename").is_empty(), "el flujo no ha dado ninguna imagen");
-        // En WebP casi sin pérdida: un PNG de 4096 px ocupa más de 20 MB.
+        ensure!(!dato("filename").is_empty(), "el flujo no ha dado ningún resultado");
+        let video = g[SALIDA]["class_type"] == "SaveVideo";
+        ensure!(!video || dato("filename").ends_with(".mp4"), "el vídeo no ha salido en MP4");
+        // Las imágenes, en WebP casi sin pérdida: un PNG de 4096 px ocupa más de 20 MB. Los vídeos, como salen.
         let mut r = super::pasar::agente()
             .get(self.url("/view"))
             .query("filename", dato("filename"))
             .query("subfolder", dato("subfolder"))
             .query("type", dato("type"))
-            .query("preview", "webp;95")
+            .query_pairs((!video).then_some(("preview", "webp;95")))
             .call()
-            .context("no se ha podido recoger la imagen")?;
-        ensure!(r.status().is_success(), "no se ha podido recoger la imagen");
-        Ok((s, r.body_mut().with_config().limit(200 << 20).read_to_vec()?))
+            .context("no se ha podido recoger el resultado")?;
+        ensure!(r.status().is_success(), "no se ha podido recoger el resultado");
+        Ok((s, r.body_mut().with_config().limit(500 << 20).read_to_vec()?, if video { "mp4" } else { "webp" }))
     }
 }
 
@@ -604,20 +625,37 @@ pub struct Hecho {
     pub respuestas: Vec<Respuesta>,
 }
 
-/// Las imágenes de una prueba, en la carpeta de entrada de ComfyUI mientras dura.
-struct Entrada(Option<PathBuf>);
+/// Lo que una prueba deja en las carpetas de ComfyUI mientras dura.
+#[derive(Default)]
+struct Entrada {
+    carpetas: Vec<PathBuf>,
+    archivos: Vec<PathBuf>,
+    /// Si hay que limpiar lo que deja el Extender de MiniMax.
+    comfyui: Option<PathBuf>,
+}
 
 impl Entrada {
     fn poner(app: &App, p: &Prueba) -> Result<Entrada> {
-        if p.imagenes() == 0 {
-            return Ok(Entrada(None));
+        let (comfyui, c) = (comfyui(app).context("falta ComfyUI")?, Carpetas::de(app));
+        let mut e = Entrada::default();
+        if p.tipo == Tipo::Video {
+            // Lo que dejara una prueba que se cortó de golpe.
+            video::limpiar(&comfyui);
+            e.carpetas.push(comfyui.join(SALIDAS));
+            e.comfyui = Some(comfyui.clone());
         }
-        let d = comfyui(app).context("falta ComfyUI")?.join(r"ComfyUI\input").join(ENTRADA);
+        if p.imagenes() == 0 {
+            return Ok(e);
+        }
+        let d = comfyui.join(r"ComfyUI\input").join(ENTRADA);
         std::fs::create_dir_all(&d)?;
-        let e = Entrada(Some(d.clone()));
-        let c = Carpetas::de(app);
+        e.carpetas.push(d.clone());
         for i in p.textos.iter().flat_map(|t| &t.imagenes) {
-            std::fs::copy(c.imagen(i)?, d.join(i)).context("no se ha podido dar la imagen a ComfyUI")?;
+            let b = std::fs::read(c.imagen(i)?)?;
+            std::fs::write(d.join(i), &b).context("no se ha podido dar la imagen a ComfyUI")?;
+            if p.tipo == Tipo::Video {
+                e.archivos.extend(video::dejar_imagen(&comfyui, &super::huella_de(&b, 32), &b)?);
+            }
         }
         Ok(e)
     }
@@ -625,8 +663,14 @@ impl Entrada {
 
 impl Drop for Entrada {
     fn drop(&mut self) {
-        if let Some(d) = &self.0 {
+        for d in &self.carpetas {
             let _ = std::fs::remove_dir_all(d);
+        }
+        for f in &self.archivos {
+            let _ = std::fs::remove_file(f);
+        }
+        if let Some(c) = &self.comfyui {
+            video::limpiar(c);
         }
     }
 }
@@ -647,7 +691,15 @@ fn montado(app: &App, f: &Flujo, p: &Prueba, t: &super::Texto, semilla: u64) -> 
         (None, None) => bail!("la prueba no es de imagen"),
     };
     let imagenes: Vec<String> = t.imagenes.iter().map(|i| format!("{ENTRADA}/{i}")).collect();
-    poner(f, &Caso { prompt: &p.prompt.replace(super::HUECO, &t.texto), semilla, ancho, alto, imagenes: &imagenes })
+    let prompt = &p.prompt.replace(super::HUECO, &t.texto);
+    if p.tipo == Tipo::Video {
+        let c = Carpetas::de(app);
+        let huellas = t.imagenes.iter().map(|i| Ok(super::huella_de(&std::fs::read(c.imagen(i)?)?, 32))).collect::<Result<Vec<_>>>()?;
+        let imagenes: Vec<_> = imagenes.into_iter().zip(huellas).collect();
+        let salida = &comfyui(app).context("falta ComfyUI")?.join(SALIDAS);
+        return video::poner(f, &video::Caso { prompt, semilla, ancho, alto, segundos: p.segundos.context("falta la duración")?, imagenes: &imagenes, salida });
+    }
+    poner(f, &Caso { prompt, semilla, ancho, alto, imagenes: &imagenes })
 }
 
 /// Todos los casos con un flujo. Las imágenes van a `destino`.
@@ -659,10 +711,10 @@ pub fn pasar(app: &App, c: &Comfy, f: &Flujo, p: &Prueba, destino: &Path, sigue:
         let r = c.generar(g, sigue);
         ensure!(sigue(), "parado");
         respuestas.push(match r {
-            Ok((s, b)) => {
+            Ok((s, b, extension)) => {
                 let suma = ring::digest::digest(&ring::digest::SHA256, &b);
-                let f = format!("{n}-{}.webp", suma.as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect::<String>());
-                std::fs::write(destino.join(&f), b).context("no se ha podido guardar la imagen")?;
+                let f = format!("{n}-{}.{extension}", suma.as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect::<String>());
+                std::fs::write(destino.join(&f), b).context("no se ha podido guardar el resultado")?;
                 Respuesta { total_s: s, archivo: Some(f), ..Default::default() }
             }
             Err(e) => Respuesta { error: Some(format!("{e:#}")), ..Default::default() },

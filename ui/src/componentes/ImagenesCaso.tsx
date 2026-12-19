@@ -6,13 +6,22 @@ import { plural } from "../formato";
 
 export const MAX_IMAGENES = 10;
 
+interface Props {
+  imagenes: string[];
+  onImagenes: (f: (l: string[]) => string[]) => void;
+  /** Qué es cada una, si no son una lista sin más: entonces no caben más que estas. */
+  nombres?: string[];
+  /** De cuánto en cuánto van sus lados. */
+  multiplo?: number;
+}
+
 /** Las imágenes de las que parte un caso: se eligen, se arrastran o se pegan. Con varias, el número es el que se usa en la instrucción. */
-export default function ImagenesCaso({ imagenes, onImagenes }: { imagenes: string[]; onImagenes: (f: (l: string[]) => string[]) => void }) {
+export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }: Props) {
   const { hacer } = useKLab();
   const archivo = useRef<HTMLInputElement>(null);
   const [subiendo, setSubiendo] = useState(0);
   const [encima, setEncima] = useState(false);
-  const libres = MAX_IMAGENES - imagenes.length - subiendo;
+  const libres = (nombres?.length ?? MAX_IMAGENES) - imagenes.length - subiendo;
 
   const meter = async (l: Iterable<File>) => {
     const fotos = [...l].filter((f) => f.type.startsWith("image/")).slice(0, libres);
@@ -21,7 +30,7 @@ export default function ImagenesCaso({ imagenes, onImagenes }: { imagenes: strin
     // De una en una: así quedan en el orden en que se han elegido.
     for (const f of fotos) {
       await hacer("No se pudo añadir la imagen", async () => {
-        const nombre = await subirImagen(f);
+        const nombre = await subirImagen(f, multiplo);
         onImagenes((x) => [...x, nombre]);
       });
       setSubiendo((n) => n - 1);
@@ -46,7 +55,7 @@ export default function ImagenesCaso({ imagenes, onImagenes }: { imagenes: strin
       {imagenes.map((n, i) => (
         <span key={`${n}${i}`} className="sb-mini">
           <img src={urlPartida(n)} alt={`Imagen ${i + 1}`} />
-          {imagenes.length > 1 && <b>{i + 1}</b>}
+          {nombres ? nombres.length > 1 && <b>{nombres[i]}</b> : imagenes.length > 1 && <b>{i + 1}</b>}
           <button type="button" title="Quitar la imagen" onClick={() => onImagenes((l) => l.filter((_, k) => k !== i))}>
             <X size={13} />
           </button>
@@ -60,7 +69,7 @@ export default function ImagenesCaso({ imagenes, onImagenes }: { imagenes: strin
       {libres > 0 && (
         <button type="button" className="sb-mini sb-mini-mas" title="Elige una imagen, arrástrala aquí o pégala" onClick={() => archivo.current?.click()}>
           <ImagePlus size={18} />
-          {imagenes.length ? "Otra" : "Imagen"}
+          {nombres ? nombres[imagenes.length + subiendo] : imagenes.length ? "Otra" : "Imagen"}
         </button>
       )}
       <input ref={archivo} type="file" accept="image/*" multiple hidden onChange={(e) => (meter(e.target.files ?? []), (e.target.value = ""))} />

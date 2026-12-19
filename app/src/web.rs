@@ -11,7 +11,7 @@ use axum::{
     Json, Router,
     body::Body,
     extract::{DefaultBodyLimit, Path, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -58,12 +58,28 @@ async fn foto(State(app): State<AppHandle>) -> Response {
     }
 }
 
-/// Una imagen de un resultado del Sandbox. Su nombre lleva su huella: no cambia nunca.
-async fn del_sandbox(State(app): State<AppHandle>, Path((prueba, pasada, nombre)): Path<(String, String, String)>) -> Response {
-    match tokio::task::spawn_blocking(move || crate::sandbox::archivo(&app.state::<crate::App>(), &prueba, &pasada, &nombre)).await {
-        Ok(Some(b)) => ([(header::CONTENT_TYPE, "image/webp"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], b).into_response(),
-        _ => StatusCode::NOT_FOUND.into_response(),
+/// Una imagen o un vídeo de un resultado del Sandbox. Su nombre lleva su huella: no cambia nunca.
+async fn del_sandbox(State(app): State<AppHandle>, Path((prueba, pasada, nombre)): Path<(String, String, String)>, pide: HeaderMap) -> Response {
+    let tipo = if nombre.ends_with(".mp4") { "video/mp4" } else { "image/webp" };
+    let Ok(Some(b)) = tokio::task::spawn_blocking(move || crate::sandbox::archivo(&app.state::<crate::App>(), &prueba, &pasada, &nombre)).await else { return StatusCode::NOT_FOUND.into_response() };
+    let cabeceras = [(header::CONTENT_TYPE, tipo), (header::CACHE_CONTROL, "private, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff"), (header::ACCEPT_RANGES, "bytes")];
+    // Un trozo: sin esto no se puede mover un vídeo adelante y atrás, y en un iPhone ni se ve.
+    match pide.get(header::RANGE).and_then(|r| r.to_str().ok()).and_then(|r| trozo(r, b.len())) {
+        Some((de, a)) => (StatusCode::PARTIAL_CONTENT, cabeceras, [(header::CONTENT_RANGE, format!("bytes {de}-{a}/{}", b.len()))], b[de..=a].to_vec()).into_response(),
+        None => (cabeceras, b).into_response(),
     }
+}
+
+/// El trozo que pide `Range: bytes=…`, con sus dos extremos. Si no se entiende o son varios, nada: se manda entero.
+fn trozo(r: &str, largo: usize) -> Option<(usize, usize)> {
+    let (de, a) = r.strip_prefix("bytes=")?.split_once('-')?;
+    let ultimo = largo.checked_sub(1)?;
+    let (de, a) = match (de, a) {
+        ("", n) => (largo.saturating_sub(n.parse().ok()?), ultimo),
+        (d, "") => (d.parse().ok()?, ultimo),
+        (d, a) => (d.parse().ok()?, a.parse::<usize>().ok()?.min(ultimo)),
+    };
+    (de <= a).then_some((de, a))
 }
 
 /// Una imagen de la que parte una prueba de edición.
@@ -120,5 +136,16 @@ pub async fn servir(app: AppHandle, l: std::net::TcpListener) {
     };
     if let Err(e) = res {
         eprintln!("la web se ha parado: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trozo;
+
+    #[test]
+    fn trozos_de_un_archivo() {
+        assert_eq!((trozo("bytes=0-", 10), trozo("bytes=2-4", 10), trozo("bytes=8-99", 10), trozo("bytes=-3", 10)), (Some((0, 9)), Some((2, 4)), Some((8, 9)), Some((7, 9))));
+        assert!(["bytes=10-", "bytes=5-2", "bytes=0-1,3-4", "x"].iter().all(|r| trozo(r, 10).is_none()) && trozo("bytes=0-", 0).is_none());
     }
 }

@@ -73,6 +73,8 @@ pub enum Tipo {
     Imagen,
     /// Una o varias imágenes y una instrucción.
     Edicion,
+    /// Un prompt y, si se quiere, la imagen del principio y la del final.
+    Video,
     /// Unos documentos y unas preguntas: cuál es el que responde a cada una.
     Embeddings,
 }
@@ -89,9 +91,12 @@ pub struct Prueba {
     id: String,
     #[serde(default)]
     tipo: Tipo,
-    /// El tamaño, en las de imagen.
+    /// El tamaño, en las de imagen y en las de vídeo que no parten de una.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     imagen: Option<Tamano>,
+    /// Lo que dura cada uno, en las de vídeo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    segundos: Option<u32>,
     nombre: String,
     /// Para qué es, en la lista de pruebas.
     #[serde(default)]
@@ -115,6 +120,7 @@ impl Prueba {
         let v = match self.tipo {
             Tipo::Texto => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)),
             Tipo::Imagen => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, t)),
+            Tipo::Video => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, self.segundos, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Embeddings => serde_json::to_vec(&(&self.prompt, self.ajustes.contexto, t, &self.documentos)),
             Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
         }
@@ -134,7 +140,20 @@ impl Prueba {
         ensure!(!self.textos.is_empty(), "hace falta algún texto");
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
         ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
-        ensure!(self.tipo == Tipo::Edicion || self.imagenes() == 0, "solo las de edición parten de una imagen");
+        ensure!(matches!(self.tipo, Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "solo las de edición y las de vídeo parten de una imagen");
+        ensure!(self.tipo == Tipo::Video || self.segundos.is_none(), "solo las de vídeo llevan duración");
+        if self.tipo == Tipo::Video {
+            let n = self.imagenes();
+            ensure!(n <= 2 && self.textos.iter().all(|t| t.imagenes.len() == n), "todos los vídeos tienen que partir de lo mismo: solo el prompt, la imagen del principio, o la del principio y la del final");
+            ensure!(self.segundos.is_some_and(|s| (1..=15).contains(&s)), "la duración va de 1 a 15 segundos");
+            match self.imagen {
+                // De 64 en 64: LTX hace primero uno de la mitad.
+                Some(t) if n == 0 => ensure!([t.ancho, t.alto].iter().all(|x| (256..=1920).contains(x) && x % 64 == 0), "el tamaño va de 256 a 1920 px, de 64 en 64"),
+                None if n > 0 => {}
+                _ => bail!("el tamaño lo da la imagen del principio o, si no hay, la prueba"),
+            }
+            return Ok(());
+        }
         ensure!(self.tipo == Tipo::Embeddings || self.documentos.is_empty(), "solo las de embeddings llevan documentos");
         if self.tipo == Tipo::Imagen {
             let t = self.imagen.context("falta el tamaño de la imagen")?;
@@ -464,7 +483,7 @@ fn sin_pensar(app: &App, modelo: &str) -> bool {
 
 /// `imagenes`: las que lleva cada caso, en las de edición.
 fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
-    if matches!(tipo, Tipo::Imagen | Tipo::Edicion) {
+    if matches!(tipo, Tipo::Imagen | Tipo::Edicion | Tipo::Video) {
         return comfy::modelos(app, tipo, imagenes);
     }
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
@@ -643,9 +662,9 @@ pub fn imagen(app: &App, nombre: &str) -> Option<Vec<u8>> {
     std::fs::read(Carpetas::de(app).imagen(nombre).ok()?).ok()
 }
 
-/// Una imagen de un resultado, para la web.
+/// Una imagen o un vídeo de un resultado, para la web.
 pub fn archivo(app: &App, prueba: &str, pasada: &str, nombre: &str) -> Option<Vec<u8>> {
-    let tallo = nombre.strip_suffix(".webp")?;
+    let tallo = nombre.strip_suffix(".webp").or(nombre.strip_suffix(".mp4"))?;
     if !valido(prueba) || !valido(pasada) || !valido(tallo) {
         return None;
     }
@@ -694,6 +713,21 @@ mod tests {
         let mut texto = caso(&["a.png"]);
         texto["tipo"] = "texto".into();
         assert!(p(texto).comprobar().is_err());
+    }
+
+    #[test]
+    fn las_de_video() {
+        let t = json!({ "ancho": 1344, "alto": 768 });
+        let p = |imagen: &Value, n: &[usize]| {
+            let textos: Vec<_> = n.iter().map(|n| json!({ "texto": "x", "imagenes": vec!["a.png"; *n] })).collect();
+            serde_json::from_value::<Prueba>(json!({ "tipo": "video", "nombre": "a", "prompt": "{texto}", "segundos": 5, "imagen": imagen, "textos": textos })).unwrap()
+        };
+        p(&t, &[0, 0]).comprobar().unwrap();
+        p(&Value::Null, &[2, 2]).comprobar().unwrap();
+        assert!(p(&Value::Null, &[0]).comprobar().is_err() && p(&t, &[1]).comprobar().is_err() && p(&Value::Null, &[1, 2]).comprobar().is_err());
+        let mut q = p(&t, &[0, 0]);
+        q.segundos = Some(3);
+        assert_ne!(q.huella(), p(&t, &[0, 0]).huella());
     }
 
     #[test]

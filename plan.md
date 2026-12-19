@@ -389,8 +389,13 @@ solo: cuántas veces queda el primero o entre los tres primeros. Los GGUF de emb
 (`pooling_type`) y los carga el `llama-server` del Sandbox, en la gráfica o en la CPU. El prefijo que quiere cada modelo lo pone
 K-Lab (tabla `PREFIJOS`); uno que no esté en la tabla va sin él.
 
+**Vídeo: hecho** (`sandbox/comfy/video.rs`), con LTX 2.5 y MiniMax H3. Cada prueba parte solo de un prompt, de la imagen del
+principio, o de la del principio y la del final; la misma duración y el mismo tamaño para todos (el de la imagen, si la hay). En LTX
+las medidas van en las casillas con título `Width`, `Height` y `Duration`. En MiniMax todo va dentro del nodo Extender, y se le
+cambia el número para no pisar el proyecto del usuario. «Regenerate 1080p» no entra: parte de un vídeo ya hecho.
+
 El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Lo siguiente, la voz: hablar y oír (palabras
-falladas). Quedan también vídeo (ComfyUI), visión, música, y quitar fondo y ampliar, que no llevan instrucción.
+falladas). Quedan también visión, música, y quitar fondo y ampliar, que no llevan instrucción.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

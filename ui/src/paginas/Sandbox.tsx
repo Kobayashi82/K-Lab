@@ -27,6 +27,15 @@ function peso(s: string) {
   return (h ^ (h >>> 13)) >>> 0;
 }
 
+/** Pone todos los vídeos de un caso desde el principio y a la vez. Sin sonido: juntos no se entendería ninguno. */
+function aLaVez(caso: HTMLElement | null) {
+  for (const v of caso?.querySelectorAll("video") ?? []) {
+    v.muted = true;
+    v.currentTime = 0;
+    v.play().catch(() => {});
+  }
+}
+
 /** Lo que está en marcha: cada modelo, por dónde va, y parar. */
 function EnMarcha({ m }: { m: MarchaSandbox }) {
   const { hacer } = useKLab();
@@ -115,7 +124,8 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
 
   const prueba = pasadas[0].prueba;
   const imagen = prueba.tipo !== "texto";
-  const deQue = (i: number) => (prueba.textos[i].imagenes ?? []).map((n, k, l) => ({ id: `original-${k}`, url: urlPartida(n), nombre: l.length > 1 ? `Imagen ${k + 1}` : "Original" }));
+  const video = prueba.tipo === "video";
+  const deQue = (i: number) => (prueba.textos[i].imagenes ?? []).map((n, k, l) => ({ id: `original-${k}`, url: urlPartida(n), nombre: video ? (k ? "Final" : "Principio") : l.length > 1 ? `Imagen ${k + 1}` : "Original" }));
   const url = (p: Pasada, i: number) => `/sandbox/${prueba.id}/${p.id}/${p.respuestas[i].archivo}`;
   /** A ciegas, en otro orden en cada texto. */
   const enOrden = (i: number) => (ciegas ? [...vistas].sort((a, b) => peso(`${i}${huella}${a.id}`) - peso(`${i}${huella}${b.id}`)) : vistas);
@@ -143,8 +153,8 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const total = prueba.textos.length;
   const columnas: Columna[] = [
     ...(imagen ? [] : [{ titulo: "Carga", ayuda: "Desde el disco hasta estar listo", de: (p: Pasada) => p.carga_s, ver: segundos }]),
-    { titulo: "1.ª en frío", ayuda: imagen ? "Cargar los modelos y generar la primera imagen" : "Cargar y responder entero al primer texto", de: (p) => p.frio_s, ver: segundos },
-    { titulo: "Ya cargado", ayuda: imagen ? "La media de las demás imágenes, sin tener que cargar" : "La misma respuesta, sin tener que cargar", de: (p) => p.caliente_s, ver: segundos },
+    { titulo: "1.ª en frío", ayuda: video ? "Cargar los modelos y generar el primer vídeo" : imagen ? "Cargar los modelos y generar la primera imagen" : "Cargar y responder entero al primer texto", de: (p) => p.frio_s, ver: segundos },
+    { titulo: "Ya cargado", ayuda: video ? "La media de los demás, sin tener que cargar" : imagen ? "La media de las demás imágenes, sin tener que cargar" : "La misma respuesta, sin tener que cargar", de: (p) => p.caliente_s, ver: segundos },
     ...(imagen ? [] : [{ titulo: "Tokens/s", ayuda: "De media, mientras escribe", de: (p: Pasada) => p.tps, ver: (x: number) => (x ? n1.format(x) : "—"), mayor: true }]),
     { titulo: "VRAM", ayuda: "Lo más que ha ocupado", de: (p) => p.vram_mb, ver: (x) => (x ? memoria(x) : "—") },
     { titulo: "RAM", ayuda: "Lo más que ha ocupado", de: (p) => p.ram_mb, ver: (x) => (x ? memoria(x) : "—") },
@@ -207,14 +217,14 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
                     key={p.id}
                     className={`${buena ? "buena" : ""}${r.error ? "" : " pulsable"}`}
                     // Todo el cuadro marca, menos sus botones y cuando se está seleccionando texto para copiarlo.
-                    onClick={(e) => !r.error && !(e.target as HTMLElement).closest("button") && !getSelection()?.toString() && marcar(i, [p], !buena)}
+                    onClick={(e) => !r.error && !(e.target as HTMLElement).closest("button, video") && !getSelection()?.toString() && marcar(i, [p], !buena)}
                   >
                     <div className="sb-quien">
                       <strong>{nombreDe(p, k)}</strong>
-                      {r.archivo && <Boton icono={Maximize2} tipo="fantasma" pequeno title="Ver en grande" onClick={() => setGrande({ texto: i, pasada: p.id })} />}
+                      {r.archivo && !video && <Boton icono={Maximize2} tipo="fantasma" pequeno title="Ver en grande" onClick={() => setGrande({ texto: i, pasada: p.id })} />}
                       {!r.error && <Boton icono={Check} tipo={buena ? "primario" : "fantasma"} pequeno title={buena ? "Quitar de las buenas" : "Es buena"} onClick={() => marcar(i, [p], !buena)} />}
                     </div>
-                    {r.archivo ? <img className="sb-imagen" src={url(p, i)} alt={`${nombreDe(p, k)}: ${t.texto}`} loading="lazy" draggable={false} /> : <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>}
+                    {r.archivo && video ? <video className="sb-imagen" src={url(p, i)} controls loop playsInline preload="metadata" /> : r.archivo ? <img className="sb-imagen" src={url(p, i)} alt={`${nombreDe(p, k)}: ${t.texto}`} loading="lazy" draggable={false} /> : <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>}
                     {!r.error && (!ciegas || sola) && (
                       <small className="tenue">
                         {!ciegas && (imagen ? segundos(r.total_s) : `${segundos(r.total_s)} · ${plural(r.tokens, "token", "tokens")}`)}
@@ -226,17 +236,24 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
                 );
               })}
             </div>
-            {validas.length > 1 && (
-              <button type="button" aria-pressed={todas} className={todas ? "filtro sb-igual activo" : "filtro sb-igual"} title={todas ? "Quitar la marca a todas" : "Marcar todas como buenas"} onClick={() => marcar(i, validas, !todas)}>
-                {todas && <Check size={14} />} Igual de bien
-              </button>
-            )}
+            <div className="sb-pie">
+              {video && validas.length > 0 && (
+                <button type="button" className="filtro sb-igual" title="Desde el principio y sin sonido" onClick={(e) => aLaVez(e.currentTarget.closest("section"))}>
+                  <Play size={14} /> {validas.length > 1 ? "Ver a la vez" : "Ver"}
+                </button>
+              )}
+              {validas.length > 1 && (
+                <button type="button" aria-pressed={todas} className={todas ? "filtro sb-igual activo" : "filtro sb-igual"} title={todas ? "Quitar la marca a todas" : "Marcar todas como buenas"} onClick={() => marcar(i, validas, !todas)}>
+                  {todas && <Check size={14} />} Igual de bien
+                </button>
+              )}
+            </div>
           </section>
         );
       })}
       {grande && (
         <VisorImagenes
-          imagenes={[...deQue(grande.texto), ...enOrden(grande.texto).flatMap((p, k) => (p.respuestas[grande.texto]?.archivo ? [{ id: p.id, url: url(p, grande.texto), nombre: nombreDe(p, k) }] : []))]}
+          imagenes={[...deQue(grande.texto), ...(video ? [] : enOrden(grande.texto)).flatMap((p, k) => (p.respuestas[grande.texto]?.archivo ? [{ id: p.id, url: url(p, grande.texto), nombre: nombreDe(p, k) }] : []))]}
           inicial={grande.pasada}
           pie={prueba.textos[grande.texto].texto}
           onCerrar={() => setGrande(null)}

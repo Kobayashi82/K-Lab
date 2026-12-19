@@ -19,16 +19,41 @@ const TAMANOS = [
   { nombre: "Horizontal", ancho: 1344, alto: 768 },
   { nombre: "Vertical", ancho: 768, alto: 1344 },
 ];
+const TAMANOS_VIDEO = [
+  { nombre: "Horizontal", ancho: 1344, alto: 768 },
+  { nombre: "Vertical", ancho: 768, alto: 1344 },
+  { nombre: "Pequeño", ancho: 896, alto: 512 },
+];
+/** De qué puede partir un vídeo: el número de imágenes de cada caso. */
+const PARTIDAS = [
+  { nombre: "Solo el prompt", imagenes: [] },
+  { nombre: "Una imagen", imagenes: ["Principio"] },
+  { nombre: "Principio y final", imagenes: ["Principio", "Final"] },
+];
 
 export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResultados, onCerrar, onGuardada }: { prueba?: Prueba; tipo?: TipoPrueba; conResultados?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
   const { hacer } = useKLab();
-  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
+  const [p, setP] = useState<Prueba>(() => structuredClone(prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
   const { uno, varios: losTextos, nombre: suTipo } = TIPOS[p.tipo];
   const img = p.imagen;
   const edicion = p.tipo === "edicion";
   const documentos = p.documentos;
   /** Las que lanzan flujos de ComfyUI: sin referencia ni ajustes de texto. */
-  const visual = !!img || edicion;
+  const visual = p.tipo === "imagen" || p.tipo === "video" || edicion;
+  const video = p.tipo === "video";
+  const [partida, setPartida] = useState(() => (video ? (p.textos[0]?.imagenes?.length ?? 0) : 0));
+  const tamanos = video ? TAMANOS_VIDEO : TAMANOS;
+  const partirDe = (n: number) => {
+    setPartida(n);
+    // Con una imagen, el tamaño lo da ella.
+    setP((x) => ({ ...x, imagen: n ? undefined : (x.imagen ?? { ancho: 1344, alto: 768 }), textos: x.textos.map((t) => ({ ...t, imagenes: t.imagenes?.slice(0, n) })) }));
+  };
+  const semilla = (
+    <label className="campo">
+      <span>Semilla</span>
+      <CampoNumero valor={String(p.ajustes.semilla)} onValor={(v) => ajuste({ semilla: Math.max(0, Math.round(Number(v))) })} min={0} max={4294967295} />
+    </label>
+  );
   const [pegar, setPegar] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const siguiente = useRef(p.textos.length);
@@ -51,8 +76,9 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
   };
 
   const buenos = p.textos.filter((t) => t.texto.trim() || t.imagenes?.length);
+  const sinSusImagenes = video && buenos.some((t) => (t.imagenes?.length ?? 0) !== partida);
   const aMedias = edicion && buenos.findIndex((t) => !t.texto.trim() || !t.imagenes?.length);
-  const falta = !p.nombre.trim() ? "Ponle un nombre" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? (edicion ? "Añade algún caso" : `Escribe algún ${uno}`) : typeof aMedias === "number" && aMedias >= 0 ? (buenos[aMedias].texto.trim() ? "Hay un caso sin imagen" : "Hay un caso sin instrucción") : !documentos ? null : documentos.length < 2 ? "Hacen falta dos documentos" : documentos.some((d) => !d.trim()) ? "Hay un documento vacío" : buenos.some((t) => !t.buenos?.length) ? "Falta decir qué documento responde" : null;
+  const falta = !p.nombre.trim() ? "Ponle un nombre" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? (edicion ? "Añade algún caso" : `Escribe algún ${uno}`) : typeof aMedias === "number" && aMedias >= 0 ? (buenos[aMedias].texto.trim() ? "Hay un caso sin imagen" : "Hay un caso sin instrucción") : sinSusImagenes ? (partida > 1 ? "Faltan imágenes del principio o del final" : "Falta alguna imagen") : video && buenos.some((t) => !t.texto.trim()) ? "Hay un vídeo sin prompt" : video && img && (img.ancho % 64 || img.alto % 64) ? "El tamaño va de 64 en 64" : !documentos ? null : documentos.length < 2 ? "Hacen falta dos documentos" : documentos.some((d) => !d.trim()) ? "Hay un documento vacío" : buenos.some((t) => !t.buenos?.length) ? "Falta decir qué documento responde" : null;
   const varios = (pegar ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 
   const guardar = async () => {
@@ -80,19 +106,38 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             <CajaTexto valor={p.descripcion} onValor={(descripcion) => poner({ descripcion })} placeholder="Para qué es (opcional)" maxLength={300} />
           </label>
           <label className="campo">
-            <span>{img ? "Para todos los prompts" : edicion ? "Para todas las instrucciones" : documentos ? "Para todas las preguntas" : "Prompt"}</span>
+            <span>{img || video ? "Para todos los prompts" : edicion ? "Para todas las instrucciones" : documentos ? "Para todas las preguntas" : "Prompt"}</span>
             <textarea rows={visual || documentos ? 2 : 4} value={p.prompt} onChange={(e) => poner({ prompt: e.target.value })} spellCheck={false} />
             <small>
-              <code>{"{texto}"}</code> se cambia por {edicion ? "la instrucción de cada caso" : `cada uno de los ${losTextos} de abajo`}. {visual ? "Alrededor se puede poner algo común, como un estilo." : documentos ? "Lo que cada modelo necesita delante lo pone K-Lab solo." : "Para preguntar los textos tal cual, deja solo {texto}."}
+              <code>{"{texto}"}</code> se cambia por {edicion ? "la instrucción de cada caso" : video ? "el prompt de cada vídeo" : `cada uno de los ${losTextos} de abajo`}. {visual ? "Alrededor se puede poner algo común, como un estilo." : documentos ? "Lo que cada modelo necesita delante lo pone K-Lab solo." : "Para preguntar los textos tal cual, deja solo {texto}."}
             </small>
           </label>
 
+          {video && (
+            <div className="sb-video">
+              <div className="campo">
+                <span>Parte de</span>
+                <span className="segmentos">
+                  {PARTIDAS.map((x, n) => (
+                    <button key={x.nombre} type="button" aria-pressed={partida === n} className={partida === n ? "activo" : undefined} onClick={() => partirDe(n)}>
+                      {x.nombre}
+                    </button>
+                  ))}
+                </span>
+              </div>
+              <label className="campo">
+                <span>Duración</span>
+                <CampoNumero valor={String(p.segundos ?? 5)} onValor={(v) => poner({ segundos: Math.round(Number(v)) })} min={1} max={15} unidad="s" />
+              </label>
+              {!img && semilla}
+            </div>
+          )}
           {img && (
             <div className="sb-tamano">
               <div className="campo">
                 <span>Tamaño</span>
                 <span className="segmentos">
-                  {TAMANOS.map((t) => (
+                  {tamanos.map((t) => (
                     <button key={t.nombre} type="button" className={img.ancho === t.ancho && img.alto === t.alto ? "activo" : undefined} onClick={() => poner({ imagen: { ancho: t.ancho, alto: t.alto } })}>
                       {t.nombre}
                     </button>
@@ -102,28 +147,20 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
               {(["ancho", "alto"] as const).map((k) => (
                 <label key={k} className="campo">
                   <span>{k === "ancho" ? "Ancho" : "Alto"}</span>
-                  <CampoNumero valor={String(img[k])} onValor={(v) => poner({ imagen: { ...img, [k]: Math.round(Number(v)) } })} min={256} max={2048} unidad="px" />
+                  <CampoNumero valor={String(img[k])} onValor={(v) => poner({ imagen: { ...img, [k]: Math.round(Number(v)) } })} min={256} max={video ? 1920 : 2048} unidad="px" />
                 </label>
               ))}
-              <label className="campo">
-                <span>Semilla</span>
-                <CampoNumero valor={String(p.ajustes.semilla)} onValor={(v) => ajuste({ semilla: Math.max(0, Math.round(Number(v))) })} min={0} max={4294967295} />
-              </label>
+              {semilla}
             </div>
           )}
 
-          {edicion && (
-            <label className="campo sb-semilla">
-              <span>Semilla</span>
-              <CampoNumero valor={String(p.ajustes.semilla)} onValor={(v) => ajuste({ semilla: Math.max(0, Math.round(Number(v))) })} min={0} max={4294967295} />
-            </label>
-          )}
+          {edicion && <div className="sb-semilla">{semilla}</div>}
 
           {documentos && <EditorDocumentos documentos={documentos} textos={p.textos} onCambio={(d, t) => poner({ documentos: d, textos: t })} />}
 
           <div className="sb-textos-cabeza">
             <h4>{plural(buenos.length, uno, losTextos)}</h4>
-            {!edicion && (
+            {!edicion && !partida && (
               <Boton icono={ListPlus} tipo="fantasma" pequeno onClick={() => setPegar(pegar === null ? "" : null)}>
                 Pegar varios
               </Boton>
@@ -149,16 +186,18 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             </div>
           )}
           {edicion && <p className="tenue act-nota">Cada caso es una imagen, o varias, y lo que hay que hacer con ella. Con varias, la instrucción puede nombrarlas por su número (image 1, image 2), y el resultado toma el tamaño de la primera. Las imágenes se reducen a un megapíxel.</p>}
+          {video && partida > 0 && <p className="tenue act-nota">El vídeo toma el tamaño de la imagen del principio, que se reduce a un megapíxel.</p>}
           <ul className="sb-textos">
             {p.textos.map((t, i) => (
-              <li key={claves[i]} className={edicion ? "con-imagenes" : visual ? "sin-referencia" : undefined}>
+              <li key={claves[i]} className={edicion || partida ? "con-imagenes" : visual ? "sin-referencia" : undefined}>
                 <span className="sb-numero">{i + 1}</span>
                 {edicion && <ImagenesCaso imagenes={t.imagenes ?? []} onImagenes={(f) => imagenes(claves[i], f)} />}
-                <textarea rows={edicion ? 3 : 2} aria-label={`${i + 1}`} placeholder={documentos ? "¿…?" : edicion ? "Change the jacket to red, keep everything else unchanged" : visual ? "A red fox sleeping in the snow, morning light" : "Texto"} value={t.texto} onChange={(e) => texto(i, { texto: e.target.value })} />
+                {partida > 0 && <ImagenesCaso imagenes={t.imagenes ?? []} onImagenes={(f) => imagenes(claves[i], f)} nombres={PARTIDAS[partida].imagenes} multiplo={64} />}
+                <textarea rows={edicion || partida ? 3 : 2} aria-label={`${i + 1}`} placeholder={documentos ? "¿…?" : edicion ? "Change the jacket to red, keep everything else unchanged" : video ? "A red fox wakes up, stretches and walks towards the camera. Birds singing, wind in the trees" : visual ? "A red fox sleeping in the snow, morning light" : "Texto"} value={t.texto} onChange={(e) => texto(i, { texto: e.target.value })} />
                 {documentos && <Responden documentos={documentos} buenos={t.buenos ?? []} onBuenos={(b) => texto(i, { buenos: b })} />}
                 {!visual && !documentos && <textarea rows={2} aria-label={`Referencia del texto ${i + 1}`} placeholder="Respuesta de referencia (opcional)" value={t.referencia ?? ""} onChange={(e) => texto(i, { referencia: e.target.value })} />}
                 <span className="sb-caso-botones">
-                  {edicion && <Boton icono={CopyPlus} tipo="fantasma" pequeno title="Otro caso con la misma imagen" disabled={!t.imagenes?.length} onClick={() => anadir([{ texto: "", imagenes: t.imagenes }])} />}
+                  {(edicion || partida > 0) && <Boton icono={CopyPlus} tipo="fantasma" pequeno title="Otro caso con la misma imagen" disabled={!t.imagenes?.length} onClick={() => anadir([{ texto: "", imagenes: t.imagenes }])} />}
                   <Boton icono={Trash2} tipo="fantasma" pequeno title="Quitar" onClick={() => quitar(i)} />
                 </span>
               </li>
@@ -193,7 +232,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             </div>
           </details>}
         </div>
-        {conResultados && <p className="tenue act-nota">{edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {documentos ? "El nombre, la descripción y qué documento responde" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
+        {conResultados && <p className="tenue act-nota">{edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : video ? "Si cambias los prompts, las imágenes, el tamaño, la duración o la semilla" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {documentos ? "El nombre, la descripción y qué documento responde" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

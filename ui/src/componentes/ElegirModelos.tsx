@@ -97,7 +97,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
             if (m.motivo && !tiene(m.clave, "grafica"))
               return (
                 <li key={m.clave} className="sb-elegir sb-no-vale" aria-disabled>
-                  <label title={m.clave.replace(/^\w+:/, "")}>
+                  <label>
                     <input type="checkbox" disabled />
                     <span className="desc-nombre">
                       {m.nombre}
@@ -108,7 +108,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
               );
             return (
               <li key={m.clave} className="sb-elegir">
-                <label title={m.clave.replace(/^\w+:/, "")}>
+                <label>
                   <input type="checkbox" checked={!!e} onChange={() => alternar(m.clave)} />
                   <span className="desc-nombre">{m.nombre}</span>
                   {!e && (tiene(m.clave, "grafica") || tiene(m.clave, "cpu")) && <span className="chip chip-verde">ya probado</span>}
@@ -136,7 +136,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
         {cambiada && <p className="tenue act-nota">La prueba ha cambiado desde la última vez: hay que volver a generarlos todos.</p>}
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
-          {grupo("Flujos de ComfyUI", tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
+          {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
         {lista?.length === 0 && <p className="tenue act-nota">{tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}
@@ -149,7 +149,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
             </span>
           </div>
         )}
-        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{(tipo === "imagen" || tipo === "edicion") && " Si ComfyUI está cerrado, se abre."}</p>}
+        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{["imagen", "edicion", "video"].includes(tipo) && " Si ComfyUI está cerrado, se abre."}</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

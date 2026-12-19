@@ -6,8 +6,9 @@ import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
 import { ir } from "../ruta";
 import CajaTexto from "./CajaTexto";
-import { comoVa, esDescarga } from "../descargas";
-import { Barra, Boton, Confirmar, Panel } from "./comunes";
+import { esDescarga } from "../descargas";
+import { Barra, Boton, Confirmar, Panel, Vacio } from "./comunes";
+import ComoVa from "./ComoVa";
 import DescargarModelo from "./DescargarModelo";
 
 const pagina = (repo: string) => `https://huggingface.co/${repo}`;
@@ -161,7 +162,7 @@ export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nu
                 <span>
                   <strong>{t.nombre}</strong>
                   <Barra valor={t.progreso.hecho} total={t.progreso.total} alto={5} color="var(--acento)" />
-                  <small>{comoVa(t)}</small>
+                  <ComoVa t={t} />
                 </span>
               </button>
               <Icono titulo="Parar (lo bajado se guarda para seguir)" icono={Square} onClick={() => orden("No se pudo parar", () => api.actualizarParar(`modelo:${repo}`))} />
@@ -258,10 +259,10 @@ export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nu
   );
 }
 
-/** Los modelos que han salido y parece que sustituyen a uno de los que hay. Nada, si no hay ninguno. */
-export function ModelosNuevos({ m, className }: { m: EstadoModelos; className?: string }) {
+/** Los modelos que han salido y parece que sustituyen a uno de los que hay. `siempre`: también cuando no hay ninguno. */
+export function ModelosNuevos({ m, className, siempre }: { m: EstadoModelos; className?: string; siempre?: boolean }) {
   const { hacer } = useKLab();
-  if (!m.sustitutos.length) return null;
+  if (!m.sustitutos.length && !siempre) return null;
   return (
     <Panel
       titulo="Modelos nuevos"
@@ -272,9 +273,13 @@ export function ModelosNuevos({ m, className }: { m: EstadoModelos; className?: 
         </button>
       }
     >
-      <ul className="nov-lista">
-        <FilasModelos m={m} nuevos />
-      </ul>
+      {m.sustitutos.length ? (
+        <ul className="nov-lista">
+          <FilasModelos m={m} nuevos />
+        </ul>
+      ) : (
+        <Vacio icono={Sparkles} titulo="No hay modelos nuevos" texto={m.cuando ? `Comprobado hace ${hace(m.cuando)}` : undefined} />
+      )}
     </Panel>
   );
 }

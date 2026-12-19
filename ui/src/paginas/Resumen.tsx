@@ -105,7 +105,7 @@ export default function Resumen() {
 
         <Panel titulo="Actividad de la gráfica">{foto.gpu?.historial.length ? <Actividad historial={foto.gpu.historial} max={7} /> : <Vacio icono={Activity} titulo="Sin actividad" />}</Panel>
 
-        <ModelosNuevos m={foto.modelos} />
+        <ModelosNuevos m={foto.modelos} siempre />
 
         {(avisosProg.length > 0 || foto.errores.length > 0) && (
           <Panel titulo="Avisos" className="ancho">

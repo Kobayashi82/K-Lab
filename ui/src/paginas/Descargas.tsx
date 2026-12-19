@@ -3,8 +3,8 @@ import { useState } from "react";
 import * as api from "../api";
 import type { EstadoModelos } from "../api";
 import { Avatar, Barra, Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
+import ComoVa from "../componentes/ComoVa";
 import DescargarModelo from "../componentes/DescargarModelo";
-import { comoVa } from "../descargas";
 import { useKLab } from "../estado";
 import { bytes, elDia } from "../formato";
 import { ir } from "../ruta";
@@ -48,7 +48,7 @@ export default function Descargas() {
                     {t.progreso && <b>{Math.floor((100 * t.progreso.hecho) / t.progreso.total)} %</b>}
                   </span>
                   {t.progreso && <Barra valor={t.progreso.hecho} total={t.progreso.total} alto={7} color="var(--acento)" />}
-                  <small>{comoVa(t)}</small>
+                  <ComoVa t={t} />
                 </div>
                 {pagina(t.url)}
                 <Boton icono={Square} pequeno onClick={() => orden("No se pudo parar", () => api.actualizarParar(`modelo:${repo}`))}>
@@ -85,8 +85,11 @@ export default function Descargas() {
                     <b>{d.bytes ? Math.floor((100 * d.hecho) / d.bytes) : 0} %</b>
                   </span>
                   <Barra valor={d.hecho} total={d.bytes} alto={7} color="var(--ambar)" />
-                  <small>
-                    {bytes(d.hecho)} de {bytes(d.bytes)}
+                  <small className="como-va">
+                    <span />
+                    <span>
+                      {bytes(d.hecho)} de {bytes(d.bytes)}
+                    </span>
                   </small>
                 </div>
                 {pagina(d.url)}

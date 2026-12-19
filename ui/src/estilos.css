@@ -712,6 +712,7 @@ button.pestana-arriba { padding-right: 12px; }
 .mod-quien strong, .mod-quien small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mod-quien strong { font-weight: 600; }
 .mod-tipo { display: flex; align-items: center; gap: 8px; }
+.mod-tipo small { min-width: 66px; }
 .mod-fila .num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mod-usan { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .mod-dueno { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; border: 1px solid var(--borde); border-radius: 7px; background: none; color: var(--texto-2); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }

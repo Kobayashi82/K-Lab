@@ -29,6 +29,9 @@ const TAREAS: Record<string, string> = {
   "text-to-video": "Texto a vídeo",
   translation: "Traduce",
 };
+/** Cómo se ordenan dentro de cada tipo. */
+const ORDENES = { carpeta: "Por carpeta", nombre: "Por nombre", tamano: "Por tamaño" };
+
 const sinDueno = (m: Modelo) => !m.usan.length && !m.candidatos.length;
 
 const suma = (l: Modelo[]) => l.reduce((s, m) => s + m.bytes, 0);
@@ -53,7 +56,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   const [origenes, setOrigenes] = useState<Record<string, api.Origen>>({});
   const [buscar, setBuscar] = useState("");
   const [bajando, setBajando] = useState(false);
-  const [porTamano, setPorTamano] = useState(false);
+  const [orden, setOrden] = useState<keyof typeof ORDENES>("carpeta");
   const [tipo, setTipo] = useState<string | null>(null);
   const [borrando, setBorrando] = useState<Modelo | null>(null);
 
@@ -88,9 +91,11 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   const grupos = useMemo(() => {
     const g = new Map<string, Modelo[]>();
     for (const m of vistos) g.set(m.grupo, [...(g.get(m.grupo) ?? []), m]);
-    if (porTamano) g.forEach((l) => l.sort((a, b) => b.bytes - a.bytes));
+    // Por carpeta es como llegan.
+    if (orden === "tamano") g.forEach((l) => l.sort((a, b) => b.bytes - a.bytes));
+    if (orden === "nombre") g.forEach((l) => l.sort((a, b) => nombreModelo(a).localeCompare(nombreModelo(b), "es", { numeric: true })));
     return [...g];
-  }, [vistos, porTamano]);
+  }, [vistos, orden]);
 
   if (!foto) return null;
   if (!lista) return error ? <Vacio icono={Boxes} titulo="No se pudo leer la lista" texto={error} /> : <Vacio icono={Boxes} titulo="Buscando modelos…" />;
@@ -153,9 +158,9 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
         </span>
         <span className="hueco" />
         <span className="segmentos" role="group" aria-label="Orden">
-          {([false, true] as const).map((x) => (
-            <button key={String(x)} type="button" aria-pressed={porTamano === x} className={porTamano === x ? "activo" : undefined} onClick={() => setPorTamano(x)}>
-              {x ? "Por tamaño" : "Por carpeta"}
+          {(Object.keys(ORDENES) as (keyof typeof ORDENES)[]).map((x) => (
+            <button key={x} type="button" aria-pressed={orden === x} className={orden === x ? "activo" : undefined} onClick={() => setOrden(x)}>
+              {ORDENES[x]}
             </button>
           ))}
         </span>
@@ -223,8 +228,8 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
                     </small>
                   </span>
                   <span className="mod-tipo">
-                    <ChipVariante m={m} />
                     <small>{m.formato}</small>
+                    <ChipVariante m={m} />
                   </span>
                   <strong className="num">{bytes(m.bytes)}</strong>
                   <span className="mod-usan">

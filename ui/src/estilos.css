@@ -855,3 +855,31 @@ svg.lucide-cpu { color: #a3e635; }
 .cuenta-clave > div { display: flex; align-items: center; gap: 8px; }
 .cuenta-clave .caja-texto { flex: 1; max-width: 420px; }
 .cuenta-clave a { color: var(--acento); white-space: nowrap; }
+
+/* Descargar un modelo */
+.desc { display: flex; flex-direction: column; max-height: calc(100vh - 40px); overflow: auto; }
+.desc-enlace { display: flex; gap: 8px; }
+.desc-enlace .caja-texto { flex: 1; }
+.desc-titulo { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 8px; overflow-wrap: anywhere; }
+.desc-titulo a { flex: none; color: var(--acento); font-size: 12.5px; }
+.desc-lista { flex: none; max-height: 250px; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--borde); border-radius: var(--radio-peq); list-style: none; }
+.desc-lista li + li { border-top: 1px solid var(--borde); }
+.desc-lista label { display: flex; align-items: center; gap: 10px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+.desc-lista label:hover { background: var(--superficie-3); }
+.desc-lista label.tengo { cursor: default; color: var(--tenue); }
+.desc-lista i { display: grid; color: var(--ambar); }
+.desc-lista .num { flex: none; min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+.desc-nombre { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.desc-nombre small, .desc-config small { display: block; color: var(--tenue); font-size: 12px; }
+.desc-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 14px; }
+.desc-campos .campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12.5px; color: var(--texto-2); }
+.desc-campos select { width: 100%; }
+.desc-ancho { grid-column: 1 / -1; }
+.desc-config { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-size: 13px; cursor: pointer; }
+.desc-ruta { margin-bottom: 0; overflow-wrap: anywhere; }
+.de-que-pagina { margin-top: 12px; }
+@media (max-width: 560px) {
+  .desc-campos { grid-template-columns: 1fr; }
+  .mod-barra { flex-wrap: wrap; }
+  .mod-barra .caja-texto { width: 100%; }
+}

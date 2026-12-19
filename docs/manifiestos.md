@@ -217,6 +217,17 @@ Strata tiene preparado aparte, lo que en su página tiene ahora otro nombre, y u
 aquí (mismo nombre con un número de versión mayor y un tamaño parecido; en Civitai, una versión posterior para el mismo
 modelo base).
 
+### Modelos nuevos
+
+En ese mismo repaso se apuntan los modelos que no estén en `origenes.json` (los que llevan al menos diez minutos sin
+cambiar): se busca su suma en Civitai, su nombre en Hugging Face y los datos que deja LoRA Manager. Solo vale si la suma
+coincide; si la página la esconde, el mismo nombre con el mismo tamaño exacto. Lo que no aparece sale como «no se sabe de
+dónde salió», para pegar el enlace, y se vuelve a buscar cada semana.
+
+«Descargar modelo» (en Modelos) enseña lo que hay en un enlace de Hugging Face o de Civitai, con el tamaño de cada
+variante, y lo deja en la carpeta que se elija, ya apuntado. Baja solo pesos y archivos de configuración, nunca código. Una
+descarga a medias se guarda en `Modelos\Descargas` aunque se cierre K-Lab, hasta que se sigue o se quita.
+
 ## Cuentas
 
 La clave de Hugging Face se guarda en `HF_HOME\token`, donde la leen sus herramientas. Las de GitHub y Civitai, en

@@ -212,6 +212,23 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             .map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
+        // Un modelo nuevo a partir de su enlace: qué hay, bajarlo, seguir una descarga a medias o quitarla.
+        "modelo_mirar" => crate::act_modelos::descargar::mirar(&app, a.get("enlace").and_then(Value::as_str).ok_or("falta el enlace")?).map_err(|e| format!("{e:#}")),
+        "modelo_descargar" => {
+            crate::act_modelos::descargar::empezar(handle, &args(a)?).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        "modelo_seguir" | "modelo_quitar" => {
+            let que = a.get("que").and_then(Value::as_str).ok_or("falta la descarga")?;
+            if orden == "modelo_seguir" { crate::act_modelos::descargar::seguir(handle, que) } else { crate::act_modelos::descargar::quitar(&app, que) }.map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
+        // De qué página salió un modelo que K-Lab no ha reconocido. Se comprueba.
+        "modelo_origen" => {
+            let dato = |k: &str| a.get(k).and_then(Value::as_str).ok_or(format!("falta {k}"));
+            crate::act_modelos::decir(&app, dato("ruta")?, dato("enlace")?).map_err(|e| format!("{e:#}"))?;
+            Ok(Value::Null)
+        }
         // Las cuentas: cómo están, poner la clave de una o quitarla. La clave nunca sale de aquí.
         "cuentas" => serde_json::to_value(crate::cuentas::ver()).map_err(|e| e.to_string()),
         "cuenta_poner" | "cuenta_quitar" => {

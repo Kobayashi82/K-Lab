@@ -1,10 +1,11 @@
-import { ArrowDownWideNarrow, Boxes, CheckCircle2, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
+import { ArrowDownWideNarrow, Boxes, CheckCircle2, Download, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
 import { categoria } from "../categorias";
 import FilasModelos, { hayModelos } from "../componentes/ActModelos";
 import CajaTexto from "../componentes/CajaTexto";
+import DescargarModelo from "../componentes/DescargarModelo";
 import { Avatar, Boton, ChipVariante, nombreModelo, Panel, Vacio } from "../componentes/comunes";
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
@@ -31,6 +32,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   const [cargando, setCargando] = useState(false);
   const [origenes, setOrigenes] = useState<Record<string, api.Origen>>({});
   const [buscar, setBuscar] = useState("");
+  const [bajando, setBajando] = useState(false);
   const [porTamano, setPorTamano] = useState(false);
 
   const cargar = useCallback(async (deNuevo: boolean) => {
@@ -120,8 +122,12 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
         <Boton icono={ArrowDownWideNarrow} pequeno tipo={porTamano ? "normal" : "fantasma"} onClick={() => setPorTamano(!porTamano)} title={porTamano ? "Ordenar por carpeta" : "Ordenar por tamaño"}>
           Por tamaño
         </Boton>
+        <Boton icono={Download} pequeno tipo="primario" onClick={() => setBajando(true)}>
+          Descargar modelo
+        </Boton>
         <Boton icono={RefreshCw} pequeno tipo="fantasma" disabled={cargando} onClick={() => cargar(true)} title="Volver a buscar en el disco" />
       </div>
+      {bajando && <DescargarModelo onCerrar={() => setBajando(false)} />}
       {error && <p className="rojo">{error}</p>}
       {de === "nadie" && sueltos.length > 0 && (
         <div className="banda-aviso">

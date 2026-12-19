@@ -5,6 +5,9 @@
 //!
 //! Siempre es el mismo modelo en la misma variante. Que haya salido otro que lo sustituye es solo un aviso.
 
+mod apuntar;
+pub mod descargar;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
@@ -23,6 +26,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::novedades::{Cambio, ahora, json_de, pasajero};
 use crate::{App, actualizar, cuentas, noticias, reparto};
+pub use apuntar::decir;
 
 const CADA_S: f64 = 24.0 * 3600.0;
 /// Si no se ha podido (sin conexión), se repite antes.
@@ -139,8 +143,12 @@ struct Guardado {
     sustitutos: Vec<Sustituto>,
     anteriores: BTreeMap<String, Anterior>,
     fallos: BTreeMap<String, Fallo>,
-    /// Lo que el usuario no quiere: la dirección de un sustituto, o `repo@commit`.
+    /// Lo que el usuario no quiere: la dirección de un sustituto, `repo@commit`, o `origen:<ruta>` (no sabe de dónde salió).
     descartados: BTreeSet<String>,
+    /// Los que no se sabe de dónde salieron.
+    perdidos: BTreeMap<String, apuntar::Perdido>,
+    /// Las descargas sin acabar, por el sitio al que van.
+    descargas: BTreeMap<String, descargar::Descarga>,
 }
 
 #[derive(Default)]
@@ -148,8 +156,8 @@ pub struct ActModelos {
     todo: Mutex<Option<Guardado>>,
     mirando: AtomicBool,
     origenes: Mutex<()>,
-    /// Cómo se llama cada uno de los que tienen un trabajo: al acabar puede no quedar nada más de él.
-    nombres: Mutex<BTreeMap<String, String>>,
+    /// El nombre y la página de cada uno de los que tienen un trabajo: al acabar puede no quedar nada más de él.
+    nombres: Mutex<BTreeMap<String, (String, String)>>,
 }
 
 /// El nombre de sus trabajos en la cola de actualizaciones.
@@ -210,12 +218,15 @@ impl ActModelos {
                 "cuando": g.cuando,
                 "mirando": self.mirando.load(Ordering::Relaxed),
                 "nuevas": nuevas,
+                "perdidos": g.perdidos.iter().filter(|(k, _)| !g.descartados.contains(&format!("origen:{k}"))).map(|(k, p)| json!({ "ruta": k, "nombre": p.nombre, "bytes": p.bytes })).collect::<Vec<_>>(),
+                "descargas": g.descargas.iter().filter(|(k, _)| !st.trabajos.en_marcha(&id_de(k))).map(|(k, d)| json!({ "id": k, "nombre": d.nombre, "url": d.url, "bytes": d.bytes, "hecho": descargar::hecho(&st.raiz.raiz.join("Modelos"), k) })).collect::<Vec<_>>(),
                 "sustitutos": g.sustitutos.iter().filter(|s| !g.descartados.contains(&s.url)).collect::<Vec<_>>(),
                 "anteriores": g.anteriores.iter().map(|(r, a)| json!({ "repo": r, "nombre": a.nombre, "cuando": a.cuando, "bytes": a.bytes, "probado": a.probado, "usan": a.usan })).collect::<Vec<_>>(),
                 "fallos": g.fallos.iter().filter(|(_, f)| !pasajero(&f.motivo) || ahora() - f.desde > FALLO_LARGO_S).map(|(r, f)| json!({ "repo": r, "nombre": f.nombre, "motivo": f.motivo, "desde": f.desde })).collect::<Vec<_>>(),
-                "trabajos": self.nombres.lock().unwrap().iter().filter_map(|(r, n)| {
+                "trabajos": self.nombres.lock().unwrap().iter().filter_map(|(r, (n, url))| {
                     let mut t = json!(st.trabajos.de(&id_de(r))?);
                     t["nombre"] = json!(n);
+                    t["url"] = json!(url);
                     Some((r.clone(), t))
                 }).collect::<Map<_, _>>(),
             })
@@ -243,6 +254,12 @@ struct Remoto {
 type Arbol = BTreeMap<String, Remoto>;
 
 const HF: &str = "https://huggingface.co/api/models";
+/// Delante de la suma de git de un archivo grande cuya suma de verdad esconde la página: esa es la de su ficha, no la suya.
+const OCULTA: &str = "lfs:";
+
+fn url_hf(repo: &str, commit: &str, ruta: &str) -> String {
+    format!("https://huggingface.co/{repo}/resolve/{commit}/{}", ruta.split('/').map(escapar).collect::<Vec<_>>().join("/"))
+}
 
 fn arbol(repo: &str, commit: &str) -> Result<Arbol> {
     let v = noticias::hf(&format!("{HF}/{repo}/tree/{commit}?recursive=true"))?;
@@ -252,7 +269,8 @@ fn arbol(repo: &str, commit: &str) -> Result<Arbol> {
         .filter(|x| x["type"] == "file")
         .filter_map(|x| {
             let sha256 = x["lfs"]["oid"].as_str().filter(|s| s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())).map(str::to_string);
-            Some((x["path"].as_str()?.to_string(), Remoto { bytes: x["size"].as_u64()?, oid: x["oid"].as_str().unwrap_or_default().into(), sha256 }))
+            let oculta = sha256.is_none() && x["lfs"].is_object();
+            Some((x["path"].as_str()?.to_string(), Remoto { bytes: x["size"].as_u64()?, oid: format!("{}{}", if oculta { OCULTA } else { "" }, x["oid"].as_str().unwrap_or_default()), sha256 }))
         })
         .collect())
 }
@@ -604,7 +622,14 @@ pub fn mirar(app: &AppHandle, solo: Option<&str>) -> Result<()> {
         return Ok(());
     }
     let res = (|| -> Result<()> {
-        let todos = leer_origenes(datos)?;
+        // Los que han llegado desde la última vez.
+        if solo.is_none()
+            && let Err(e) = apuntar::apuntar(&st)
+        {
+            eprintln!("no se han podido apuntar los modelos nuevos: {e:#}");
+        }
+        let mut todos = leer_origenes(datos)?;
+        todos.retain(|k, _| Path::new(k).exists());
         let repos: BTreeSet<&str> = todos.values().filter(|o| !o.preparado).filter_map(|o| o.repo.as_deref()).filter(|r| solo.is_none_or(|s| s == *r)).collect();
         let mut sin_conexion = 0;
         for r in &repos {
@@ -636,6 +661,8 @@ pub fn mirar(app: &AppHandle, solo: Option<&str>) -> Result<()> {
         for (k, o) in todos.iter().filter(|(_, o)| o.civitai.is_some()) {
             match json_de(&format!("https://civitai.com/api/v1/models/{}", o.civitai.unwrap_or(0))) {
                 Ok(v) => otros.extend(de_civitai(k, o, &v)),
+                // Su autor lo ha quitado: no va a haber otra versión.
+                Err(e) if format!("{e:#}").starts_with("no existe") => {}
                 Err(_) => civitai_bien = false,
             }
         }
@@ -707,9 +734,9 @@ impl Obra<'_> {
     }
 
     /// Un archivo, con curl: sigue donde se quedó si se corta, y vale para los de muchos GB.
-    fn bajar(&mut self, n: &Nueva, a: &Archivo, a_donde: &Path, hechos: u64) -> Result<()> {
+    /// `(hechos, total)`: lo que ya había antes de este y lo que suman todos.
+    fn bajar(&mut self, url: &str, cuenta: &str, a: &Archivo, a_donde: &Path, (hechos, total): (u64, u64)) -> Result<()> {
         let parte = a_donde.with_extension("part");
-        let url = format!("https://huggingface.co/{}/resolve/{}/{}", n.repo, n.commit, a.remoto.split('/').map(escapar).collect::<Vec<_>>().join("/"));
         let curl = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())).join("System32").join("curl.exe");
         let nombre = a.remoto.rsplit('/').next().unwrap_or(&a.remoto).to_string();
         let tiene = || std::fs::metadata(&parte).map_or(0, |m| m.len());
@@ -718,11 +745,11 @@ impl Obra<'_> {
         while tiene() < a.bytes {
             let antes = tiene();
             let mut c = Command::new(&curl);
-            c.args(["-L", "--fail", "-sS", "-C", "-", "--connect-timeout", "30", "--speed-limit", "2000", "--speed-time", "60", "-K", "-", "-o"]).arg(&parte).arg(&url);
+            c.args(["-L", "--fail", "-sS", "-C", "-", "--connect-timeout", "30", "--speed-limit", "2000", "--speed-time", "60", "-K", "-", "-o"]).arg(&parte).arg(url);
             let mut h = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(self.log.try_clone()?).creation_flags(SIN_VENTANA).spawn().context("no se pudo ejecutar curl")?;
             if let Some(mut s) = h.stdin.take() {
                 // La clave, por la entrada: en la línea de órdenes la vería cualquier programa.
-                if let Some(t) = cuentas::token(cuentas::HF) {
+                if let Some(t) = cuentas::token(cuenta) {
                     let _ = writeln!(s, "header = \"Authorization: Bearer {t}\"");
                 }
             }
@@ -735,7 +762,7 @@ impl Obra<'_> {
                     velocidad = (ya.saturating_sub(medido.1)) as f64 / medido.0.elapsed().as_secs_f64();
                     medido = (Instant::now(), ya);
                 }
-                let texto = format!("Descargando {nombre} · {} de {} · {}/s", tamano(hechos + ya), tamano(n.bytes), tamano(velocidad as u64));
+                let texto = format!("Descargando {nombre} · {} de {} · {}/s", tamano(hechos + ya), tamano(total), tamano(velocidad as u64));
                 if let Err(e) = self.st.trabajos.paso(&self.id, &texto) {
                     let _ = h.kill();
                     let _ = h.wait();
@@ -749,11 +776,11 @@ impl Obra<'_> {
             fallos = if tiene() > antes { 0 } else { fallos + 1 };
             let dicho = std::fs::read_to_string(&self.ruta_log).unwrap_or_default();
             let ultima = dicho.lines().rev().find(|l| l.starts_with("curl:")).unwrap_or("la descarga se ha cortado").to_string();
-            ensure!(!["401", "403", "404"].iter().any(|c| ultima.ends_with(c)), "Hugging Face no lo deja bajar ({ultima}): puede que haya que aceptar sus condiciones en su página");
+            ensure!(!["401", "403", "404"].iter().any(|c| ultima.ends_with(c)), "su página no lo deja bajar ({ultima}): puede que pida una cuenta (en Ajustes) o aceptar sus condiciones allí");
             ensure!(fallos < INTENTOS, "no se puede bajar: {ultima}");
             self.decir("Se ha cortado: se sigue donde estaba");
             for _ in 0..(5 * fallos.max(1)) {
-                self.st.trabajos.paso(&self.id, &format!("Se ha cortado la conexión: se sigue en un momento · {} de {}", tamano(hechos + tiene()), tamano(n.bytes)))?;
+                self.st.trabajos.paso(&self.id, &format!("Se ha cortado la conexión: se sigue en un momento · {} de {}", tamano(hechos + tiene()), tamano(total)))?;
                 std::thread::sleep(Duration::from_secs(1));
             }
         }
@@ -833,7 +860,7 @@ impl Obra<'_> {
         for a in &n.archivos {
             let d = destino(a);
             if !d.is_file() {
-                self.bajar(n, a, &d, hechos)?;
+                self.bajar(&url_hf(&n.repo, &n.commit, &a.remoto), cuentas::HF, a, &d, (hechos, n.bytes))?;
             }
             hechos += a.bytes;
         }
@@ -969,17 +996,17 @@ fn tamano(b: u64) -> String {
 }
 
 /// Pone en marcha un trabajo con un modelo, en la misma cola que los programas.
-fn trabajar(app: &AppHandle, repo: String, nombre: &str, que: String, f: impl FnOnce(&mut Obra) -> Result<String> + Send + 'static) -> Result<()> {
+fn trabajar(app: &AppHandle, repo: String, nombre: &str, url: &str, que: String, f: impl FnOnce(&mut Obra) -> Result<String> + Send + 'static) -> Result<()> {
     let st = app.state::<App>();
     let id = id_de(&repo);
     st.trabajos.nuevo(&id, &que)?;
-    st.act_modelos.nombres.lock().unwrap().insert(repo.clone(), nombre.into());
+    st.act_modelos.nombres.lock().unwrap().insert(repo.clone(), (nombre.into(), url.into()));
     let app = app.clone();
     std::thread::spawn(move || {
         let st = app.state::<App>();
         let _turno = st.trabajos.turno();
         let res = (|| {
-            let ruta_log = actualizar::registro(st.datos.dir(), &format!("modelo-{}", carpeta_de(&repo)));
+            let ruta_log = actualizar::registro(st.datos.dir(), &format!("modelo-{}", carpeta_de(&repo).replace(['\\', ':'], "_")));
             std::fs::create_dir_all(ruta_log.parent().unwrap_or(Path::new(".")))?;
             let _ = std::fs::remove_file(&ruta_log);
             let log = std::fs::OpenOptions::new().create(true).append(true).open(&ruta_log)?;
@@ -1006,14 +1033,14 @@ pub fn empezar(app: &AppHandle, repo: &str) -> Result<()> {
     if let Some(m) = &n.a_mano {
         bail!("{m}");
     }
-    trabajar(app, repo.into(), &n.nombre.clone(), format!("Actualizar {}", n.nombre), move |o| o.actualizar(&n))
+    trabajar(app, repo.into(), &n.nombre.clone(), &format!("https://huggingface.co/{repo}"), format!("Actualizar {}", n.nombre), move |o| o.actualizar(&n))
 }
 
 pub fn volver(app: &AppHandle, repo: &str) -> Result<()> {
     let st = app.state::<App>();
     let a = st.act_modelos.con(st.datos.dir(), |g| g.anteriores.get(repo).cloned()).context("no hay ninguno anterior guardado")?;
     let r = repo.to_string();
-    trabajar(app, repo.into(), &a.nombre.clone(), format!("Volver al {} de antes", a.nombre), move |o| o.volver(&r, &a))
+    trabajar(app, repo.into(), &a.nombre.clone(), &format!("https://huggingface.co/{repo}"), format!("Volver al {} de antes", a.nombre), move |o| o.volver(&r, &a))
 }
 
 /// El nuevo funciona: se borra el de antes.

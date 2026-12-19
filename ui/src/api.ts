@@ -164,9 +164,26 @@ export interface EstadoModelos {
   /** Ha salido otro que parece sustituir al de aquí: solo se avisa. */
   sustitutos: { url: string; de: string; nuevo: string; fecha: string }[];
   anteriores: ModeloAnterior[];
+  /** No se sabe de qué página salieron. */
+  perdidos: { ruta: string; nombre: string; bytes: number }[];
+  /** Descargas sin acabar que no están en marcha. */
+  descargas: { id: string; nombre: string; url: string; bytes: number; hecho: number }[];
   fallos: { repo: string; nombre: string; motivo: string; desde: number }[];
   /** Por repo. */
-  trabajos: Record<string, Trabajo & { nombre: string }>;
+  trabajos: Record<string, Trabajo & { nombre: string; url: string }>;
+}
+/** Lo que hay en un enlace. `tengo`: dónde está ya en este PC; `cerrada`: falta aceptar sus condiciones. */
+export interface PaginaModelo {
+  titulo: string;
+  url: string;
+  cerrada: boolean;
+  opciones: { clave: string; nombre: string; detalle: string; bytes: number; variante: string | null; tengo: string | null; aviso: string | null; elegida: boolean }[];
+  codigo: string[];
+  configuracion: number;
+  base: string;
+  carpeta: string;
+  bases: { ruta: string; carpetas: string[] }[];
+  libre: number;
 }
 /** Una cuenta. La clave no sale nunca de K-Lab. */
 export interface Cuenta { id: "huggingface" | "github" | "civitai"; hay: boolean; usuario: string | null; permiso: string | null; error: string | null }
@@ -213,6 +230,12 @@ export const modelosVolver = (repo: string) => orden("modelos_volver", { que: re
 export const modelosConfirmar = (repo: string) => orden("modelos_confirmar", { que: repo });
 /** No avisar más: un repo (hasta que cambie otra vez) o la dirección de un sustituto. */
 export const modelosDescartar = (que: string) => orden("modelos_descartar", { que });
+export const modeloMirar = (enlace: string) => orden<PaginaModelo>("modelo_mirar", { enlace });
+export const modeloDescargar = (p: { enlace: string; claves: string[]; base: string; carpeta: string; nombre?: string; configuracion: boolean }) => orden("modelo_descargar", p);
+export const modeloSeguir = (id: string) => orden("modelo_seguir", { que: id });
+export const modeloQuitar = (id: string) => orden("modelo_quitar", { que: id });
+/** De qué página salió un modelo: K-Lab comprueba que allí está ese mismo archivo. */
+export const modeloOrigen = (ruta: string, enlace: string) => orden("modelo_origen", { ruta, enlace });
 export const cuentas = () => orden<Cuenta[]>("cuentas");
 export const cuentaPoner = (id: string, clave: string) => orden("cuenta_poner", { id, clave });
 export const cuentaQuitar = (id: string) => orden("cuenta_quitar", { id });

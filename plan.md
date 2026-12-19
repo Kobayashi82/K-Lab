@@ -334,22 +334,41 @@ base `http://127.0.0.1:8082/v1`).
 - 7.6 Novedades: modelos y herramientas que salen, por categorías, con resumen en inglés del Qwen 4 local. **Hecho** (`app/src/noticias.rs`).
 - 7.7 Actualizar modelos. **Hecho** (`app/src/act_modelos.rs`): una vez al día se comparan con su página
   (`datos\origenes.json` dice de dónde salió cada uno); al pedirlo se bajan diciendo antes los GB, se prueban y el de
-  antes se guarda hasta que el usuario dice que el nuevo funciona. Uno que sustituye a otro, solo como aviso. Falta que
-  los modelos que se bajen nuevos se apunten solos en `origenes.json`.
+  antes se guarda hasta que el usuario dice que el nuevo funciona. Uno que sustituye a otro, solo como aviso.
+- 7.8 Apuntar solos los modelos nuevos (`act_modelos/apuntar.rs`) y «Descargar modelo» a partir de un enlace
+  (`act_modelos/descargar.rs`). **Hecho (2026-12-19).** Lo que no se encuentra, se pregunta, y la respuesta se comprueba.
 - 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen (con un botón por fila), el menú y la ficha.
 
 **Hecho cuando:** se actualiza ACE Step o ComfyUI desde aquí y se puede deshacer.
 
 ### Fase 8: escritorio completo
 
+Va después del Sandbox, y lo del móvil, lo último (usuario, 2026-12-19).
+
 - 8.1 Pestañas con la web de cada programa (o una ventana por programa).
 - 8.2 El icono de la bandeja enseña el estado de la gráfica.
 - 8.3 Notificaciones: actualizaciones, errores al arrancar, turnos.
-- 8.4 Integraciones: comandos de K-Desktop, tarjeta en KobaNet y la app Android si hace falta.
+- 8.4 Integraciones: comandos de K-Desktop y tarjeta en KobaNet.
+- 8.5 La web en el móvil: repasar todas las páginas (textos solapados, columnas estrechas, nombres cortados).
+- 8.6 App de Android como la de KobaNet: la propia web dentro de una app.
 
 **Hecho cuando:** K-Lab se usa a diario desde su ventana sin abrir el navegador.
 
 ### Fase 9: Sandbox
+
+Orden (propuesto al usuario el 2026-12-19, que dio el visto bueno para empezar): LLM y traductores (se estrena con Hy-MT3
+contra Hy-MT2), imagen con ComfyUI, voz en los dos sentidos, y adoptar o borrar candidatos. Cada prueba es: qué se
+compara, un conjunto fijo de entradas y un resultado guardado. Un modelo entero antes de pasar al siguiente, con un solo
+turno de gráfica. Se mide en frío y ya cargado, con el máximo de VRAM y RAM; lo que no se puede puntuar solo se juzga a
+ciegas.
+
+Imagen: K-Lab manda a ComfyUI los flujos que ya hay, cambiando solo la descripción, la semilla y el tamaño (la primera vez se
+confirma qué casillas son). En frío: `POST /free` y generar. Ya cargado: otra semilla, o ComfyUI devuelve la imagen que
+ya tiene. **Por comprobar, lo primero:** los 32 flujos están en el formato de la pantalla y `/prompt` pide el de la API;
+la idea es que los convierta la propia web de ComfyUI, oculta.
+
+Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
+escribe a mano.
 
 - 9.1 Añadir un candidato: de dónde sale (Hugging Face, GitHub), qué variante y cuánto ocupa, antes de bajarlo.
 - 9.2 Instalación aislada en `Sandbox\Candidatos` (su propio entorno, sin tocar los programas).

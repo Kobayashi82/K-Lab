@@ -39,7 +39,8 @@ static VARIANTE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:^|[-_. ])((?:UD-)?I?Q\d_(?:K_(?:XL|[SML])|K|[01])|PT?Q\d_\d|nvfp4|w4a8|int[48]|fp8|bf16|fp16|f16|fp32|f32)(?:$|[-_. a-z])").unwrap()
 });
 
-fn variante(nombre: &str) -> Option<String> {
+/// La variante que dice un nombre de archivo, sin su extensión.
+pub fn variante(nombre: &str) -> Option<String> {
     VARIANTE.captures(nombre).map(|c| c[1].to_string())
 }
 

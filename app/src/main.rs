@@ -20,6 +20,7 @@ mod novedades;
 mod ordenes;
 mod pasarela;
 mod reparto;
+mod reposo;
 mod sandbox;
 mod ventana;
 mod web;
@@ -47,6 +48,18 @@ const OCULTO: &str = "--oculto";
 /// `--pausa` (o `--pausa=30`, en minutos), para un atajo: con K-Lab ya abierto, pausa los turnos de la gráfica o, si ya lo
 /// estaban, los reanuda. No abre la ventana.
 const PAUSA: &str = "--pausa";
+
+/// `--liberar`, también para un atajo: descarga de la gráfica los modelos que nadie esté usando.
+const LIBERAR: &str = "--liberar";
+
+/// Descarga todo lo que no use ningún turno.
+pub fn liberar(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let st = app.state::<App>();
+        st.reparto.liberar(&st, None).await;
+    });
+}
 
 fn pausa_pedida(args: &[String]) -> Option<u32> {
     let a = args.iter().find_map(|a| a.strip_prefix(PAUSA))?;
@@ -77,6 +90,8 @@ pub struct App {
     pub reparto: reparto::Reparto,
     /// Hacer sitio entre los programas que no piden turno.
     pub huecos: hueco::Huecos,
+    /// Cerrar lo que abre K-Lab cuando ya no se usa.
+    pub reposo: reposo::Reposo,
     /// Las pruebas para comparar modelos.
     pub sandbox: sandbox::Sandbox,
     direcciones: Vec<Direccion>,
@@ -113,6 +128,14 @@ pub struct Foto {
     modelos: Value,
     /// La prueba del Sandbox en marcha, o la que ha acabado sin que se haya visto.
     sandbox: Value,
+    /// Los minutos sin uso generales: para descargar un modelo y para cerrar lo que ha abierto K-Lab.
+    sin_uso: SinUso,
+}
+
+#[derive(Serialize)]
+struct SinUso {
+    descargar_min: u32,
+    cerrar_min: u32,
 }
 
 impl Foto {
@@ -150,6 +173,8 @@ struct Ficha {
     anterior: Option<String>,
     /// Su trato en la gráfica; nada si no la usa o va por turnos.
     trato: Option<Trato>,
+    /// Cuándo suelta su modelo y cuándo se cierra; nada si no es de los que abre K-Lab por una petición.
+    reposo: Option<reposo::Ficha>,
 }
 
 #[derive(Serialize)]
@@ -228,7 +253,6 @@ impl App {
                 programa: p.clone(),
                 ruta: p.carpeta(&self.raiz).display().to_string(),
                 manifiesto: format!("programas\\{}.toml", p.id),
-                ahora,
                 avisos: p.avisos(&self.raiz),
                 elegido: pref.arrancar.get(&p.id).copied().filter(|i| *i < p.arrancar.len()).unwrap_or(0),
                 imagen: self.datos.marca_icono(p, &self.raiz),
@@ -240,11 +264,13 @@ impl App {
                 }),
                 mirando: mirando.contains(&p.id),
                 trabajo: self.trabajos.de(&p.id),
+                reposo: self.reposo.ficha(p, ahora.procesos.iter().map(|x| x.pid), pref.programas.get(&p.id)),
                 trato: hueco::elegible(self, p).then(|| {
                     let c = pref.programas.get(&p.id);
                     Trato { prioridad: c.and_then(|c| c.prioridad).unwrap_or_default(), liberar_min: c.and_then(|c| c.liberar_min).unwrap_or(0), pico: self.huecos.pico(&p.id) }
                 }),
                 anterior: actualizar::copia_de(self.datos.dir(), &p.id).map(|c| c.version),
+                ahora,
             })
             .collect();
         let sistema = s.sistema();
@@ -268,6 +294,7 @@ impl App {
             huecos: self.huecos.preguntas(),
             modelos: self.act_modelos.ver(self),
             sandbox: sandbox::para_el_menu(self),
+            sin_uso: SinUso { descargar_min: self.reparto.sin_uso_min(), cerrar_min: pref.cerrar_min.unwrap_or(reposo::CERRAR_MIN) },
         };
         self.historia.apuntar(&f);
         f
@@ -466,6 +493,7 @@ fn main() {
     let mut builder = tauri::Builder::default();
     if !copia_de_pruebas() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| match pausa_pedida(&args) {
+            None if args.iter().any(|a| a == LIBERAR) => liberar(app),
             Some(min) => {
                 let pausado = app.state::<App>().reparto.con_leer(|a| a.bloqueo.pausa);
                 app.state::<App>().reparto.con(|a| if pausado && min == 0 { a.reanudar() } else { a.pausar(Some(f64::from(min))) });
@@ -480,6 +508,7 @@ fn main() {
             cuentas::cargar(datos.dir(), &raiz.raiz);
             let reparto = reparto::Reparto::new(datos.dir());
             let huecos = hueco::Huecos::new(datos.dir());
+            let reposo = reposo::Reposo::new(datos.dir());
             let st = App {
                 datos,
                 raiz,
@@ -496,6 +525,7 @@ fn main() {
                 llm: Default::default(),
                 reparto,
                 huecos,
+                reposo,
                 sandbox: Default::default(),
                 direcciones: direcciones(),
             };
@@ -517,6 +547,7 @@ fn main() {
             });
             api_gpu::vigilar(app.handle().clone());
             llm::vigilar(app.handle().clone());
+            reposo::vigilar(app.handle().clone());
             notificar::vigilar(app.handle().clone());
             act_modelos::reanudar(app.handle().clone());
             if let Some(l) = web::escuchar() {
@@ -552,7 +583,7 @@ fn main() {
             if auto.is_enabled().unwrap_or(false) {
                 auto.enable().inspect_err(|e| eprintln!("arranque con Windows: {e:#}")).ok();
             }
-            if !std::env::args().any(|a| a == OCULTO || a.starts_with(PAUSA)) {
+            if !std::env::args().any(|a| a == OCULTO || a == LIBERAR || a.starts_with(PAUSA)) {
                 mostrar(app.handle());
             }
             Ok(())

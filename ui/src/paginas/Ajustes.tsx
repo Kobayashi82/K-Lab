@@ -1,7 +1,8 @@
-import { Bell, Check, Copy, Download, FileCode2, FlaskConical, Globe, Monitor, Network, Pencil, Power, RefreshCcw, Sparkles } from "lucide-react";
+import { Bell, Check, CircleAlert, Hourglass, Copy, Download, PowerOff, Unplug, FileCode2, FlaskConical, Globe, Monitor, Network, Pencil, Power, RefreshCcw, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import AjustesGrafica from "../componentes/AjustesGrafica";
+import Rato from "../componentes/Rato";
 import Cuentas from "../componentes/Cuentas";
 import CajaTexto from "../componentes/CajaTexto";
 import { Interruptor, Boton, Panel } from "../componentes/comunes";
@@ -55,6 +56,8 @@ const NOTIFICACIONES = [
   { clave: "acaban", icono: Download, titulo: "Descargas y actualizaciones", texto: "Cuando acaba una, o si falla." },
   { clave: "nuevo", icono: Sparkles, titulo: "Lo que sale nuevo", texto: "Modelos nuevos y actualizaciones que hay, en una sola al día." },
   { clave: "sandbox", icono: FlaskConical, titulo: "Pruebas del Sandbox", texto: "Cuando termina una que ha durado un rato." },
+  { clave: "arranque", icono: CircleAlert, titulo: "Programas que no arrancan", texto: "Si uno se cierra nada más abrirse, con lo último que dice su consola." },
+  { clave: "turnos", icono: Hourglass, titulo: "Esperas de la gráfica", texto: "Cuando un programa lleva 3 minutos esperando su turno." },
 ] as const;
 
 function Notificaciones() {
@@ -79,12 +82,13 @@ function Notificaciones() {
 }
 
 export default function Ajustes() {
-  const { foto, hacer, avisar } = useKLab();
+  const { foto, hacer, avisar, refrescar } = useKLab();
   const [auto, setAuto] = useState<boolean | null>(null);
   useEffect(() => {
     api.autostart().then(setAuto, () => setAuto(null));
   }, []);
   if (!foto) return null;
+  const general = (c: Partial<api.SinUso>) => hacer("No se pudo cambiar", () => api.sinUso(c)).then(refrescar);
   const copiar = (t: string) => navigator.clipboard?.writeText(t).then(() => avisar("info", "Copiado", t));
 
   return (
@@ -127,6 +131,16 @@ export default function Ajustes() {
       <Panel titulo="Cuentas">
         <p className="panel-texto">Cada clave se comprueba antes de guardarla y solo se manda a su web. Una vez puesta, no se vuelve a enseñar.</p>
         <Cuentas />
+      </Panel>
+
+      <Panel titulo="Sin usar">
+        <p className="panel-texto">Lo general. Cada programa y cada modelo puede tener el suyo en su ficha.</p>
+        <Linea icono={Unplug} titulo="Descargar un modelo" texto="Los de lenguaje y los de voz, para dejar libre la gráfica o la RAM.">
+          <Rato valor={foto.sin_uso.descargar_min} poner={(v) => general({ descargar_min: v ?? 0 })} titulo="Descargar un modelo" />
+        </Linea>
+        <Linea icono={PowerOff} titulo="Cerrar un motor" texto="Solo los que ha abierto K-Lab porque los pidió un programa. Lo que abres tú no se cierra.">
+          <Rato valor={foto.sin_uso.cerrar_min} poner={(v) => general({ cerrar_min: v ?? 0 })} titulo="Cerrar un motor" />
+        </Linea>
       </Panel>
 
       <Panel titulo="Turnos de la gráfica">

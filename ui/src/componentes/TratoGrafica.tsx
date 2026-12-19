@@ -2,9 +2,7 @@ import * as api from "../api";
 import type { Ficha, Trato } from "../api";
 import { useKLab } from "../estado";
 import { memoria } from "../formato";
-
-const RATOS = [0, 5, 10, 30, 60, 120];
-const rato = (m: number) => (m === 0 ? "Nunca" : m < 60 ? `${m} minutos` : m === 60 ? "1 hora" : `${m / 60} horas`);
+import Rato from "./Rato";
 
 /** Qué hace K-Lab con este programa cuando la gráfica se llena. */
 export default function TratoGrafica({ p, trato }: { p: Ficha; trato: Trato }) {
@@ -31,21 +29,16 @@ export default function TratoGrafica({ p, trato }: { p: Ficha; trato: Trato }) {
           <option value="baja">Baja</option>
         </select>
       </div>
-      <div className="ajuste-fila campo">
-        <span>
-          Liberar sin uso
-          <small>{soltar}</small>
-        </span>
-        <select value={trato.liberar_min} aria-label="Liberar sin uso" onChange={(e) => cambiar({ liberar_min: Number(e.target.value) || null })}>
-          {[...new Set([...RATOS, trato.liberar_min])]
-            .sort((a, b) => a - b)
-            .map((m) => (
-              <option key={m} value={m}>
-                {rato(m)}
-              </option>
-            ))}
-        </select>
-      </div>
+      {/* Los que abre K-Lab lo tienen en «Sin usar». */}
+      {!p.reposo && (
+        <div className="ajuste-fila campo">
+          <span>
+            Liberar sin uso
+            <small>{soltar}</small>
+          </span>
+          <Rato valor={trato.liberar_min} poner={(v) => cambiar({ liberar_min: v || null })} titulo="Liberar sin uso" />
+        </div>
+      )}
     </div>
   );
 }

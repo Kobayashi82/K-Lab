@@ -27,6 +27,9 @@ pub struct Preferencias {
     pub programas: BTreeMap<String, Cambios>,
     /// Las notificaciones de Windows que se quieren.
     pub notificaciones: crate::notificar::Cuales,
+    /// Los minutos sin uso tras los que se cierra lo que ha abierto K-Lab; 0, nunca.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cerrar_min: Option<u32>,
 }
 
 /// Lo que se puede cambiar de un programa desde K-Lab, sin tocar su manifiesto (que está en git).
@@ -40,14 +43,17 @@ pub struct Cambios {
     /// Para hacer sitio en la gráfica (hueco.rs). Sin nada, normal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prioridad: Option<Nivel>,
-    /// Suelta la gráfica tras estos minutos sin usarla. Sin nada, nunca.
+    /// Suelta sus modelos tras estos minutos sin usarlos; 0, nunca. Sin nada, los motores de voz, lo general, y los demás, nunca.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub liberar_min: Option<u32>,
+    /// Si lo ha abierto K-Lab, se cierra tras estos minutos sin usarlo; 0, nunca. Sin nada, lo general (reposo.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cerrar_min: Option<u32>,
 }
 
 impl Cambios {
     pub fn vacio(&self) -> bool {
-        self.descripcion.is_none() && self.carpetas.is_none() && self.prioridad.is_none() && self.liberar_min.is_none()
+        self.descripcion.is_none() && self.carpetas.is_none() && self.prioridad.is_none() && self.liberar_min.is_none() && self.cerrar_min.is_none()
     }
 
     /// El programa con lo cambiado encima.

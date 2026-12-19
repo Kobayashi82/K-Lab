@@ -74,10 +74,18 @@ pub struct Llm {
     escucha: AtomicBool,
     /// De quién es cada proceso que ha preguntado: (programa, nombre, cuándo se miró).
     quienes: Mutex<HashMap<u32, (Option<String>, String, Instant)>>,
-    arranque: tokio::sync::Mutex<()>,
+    /// Se abre o se cierra uno cada vez.
+    pub arranque: tokio::sync::Mutex<()>,
+    /// El `ttl` de cada modelo, en segundos, y de qué versión del archivo es.
+    ttls: Mutex<(Option<std::time::SystemTime>, HashMap<String, u32>)>,
 }
 
 impl Llm {
+    /// Si hay una petición a medias de un motor de voz o, sin él, de los de lenguaje.
+    pub fn atiende(&self, voz: Option<&str>) -> bool {
+        self.peticiones.lock().unwrap().iter().any(|p| p.voz.as_deref() == voz && matches!(p.estado, "turno" | "motor" | "responde"))
+    }
+
     fn cambiar(&self, id: u64, f: impl FnOnce(&mut Peticion)) {
         if let Some(p) = self.peticiones.lock().unwrap().iter_mut().find(|p| p.id == id) {
             f(p);
@@ -275,10 +283,11 @@ fn modelo_de_voz(id: &str, v: &Voz) -> Value {
 
 /// Llama-Swap escucha, o se arranca (una sola vez aunque pregunten varios).
 pub async fn asegurar(app: &AppHandle, p: &Programa, puerto: u16) -> Result<(), String> {
-    if puertos_en_escucha().contains(&puerto) {
+    let st = app.state::<App>();
+    st.reposo.tocar(&p.id);
+    if !st.reposo.cerrando(&p.id) && puertos_en_escucha().contains(&puerto) {
         return Ok(());
     }
-    let st = app.state::<App>();
     let _uno = st.llm.arranque.lock().await;
     if puertos_en_escucha().contains(&puerto) {
         return Ok(());
@@ -291,10 +300,13 @@ pub async fn asegurar(app: &AppHandle, p: &Programa, puerto: u16) -> Result<(), 
     let fin = Instant::now() + ESPERA_MOTOR;
     while Instant::now() < fin {
         if puertos_en_escucha().contains(&puerto) {
+            let (a, p) = (app.clone(), p.clone());
+            let _ = aparte(move || crate::reposo::apuntar(&a.state::<App>(), &p)).await;
             return Ok(());
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    crate::notificar::no_arranca(&st, p, format!("Lleva {} s abierto y no responde.", ESPERA_MOTOR.as_secs()));
     Err(format!("{} no ha arrancado: mira su consola en K-Lab", p.nombre))
 }
 
@@ -477,14 +489,46 @@ pub fn descargar(app: &App, modelo: &str) -> Result<(), String> {
 
 // ---------- Los modelos que sirve ----------
 
+/// El archivo de modelos de Llama-Swap: de quién es, dónde está y dónde van sus copias.
+fn archivo_modelos(app: &App) -> anyhow::Result<(Programa, std::path::PathBuf, std::path::PathBuf)> {
+    use anyhow::Context;
+    let (p, _) = motor(app).context("no hay ningún motor de modelos")?;
+    let c = p.configuracion.iter().find(|c| c.ruta.ends_with(".yaml")).context("el motor no tiene su archivo de modelos")?;
+    let (ruta, copias) = (p.carpeta_extra(&app.raiz, c), crate::detalle::copias(app.datos.dir(), &p.id, &c.ruta));
+    Ok((p, ruta, copias))
+}
+
+/// Los segundos sin uso tras los que se descarga un modelo, si los dice su archivo. Con 0, nunca.
+pub fn ttl(app: &App, modelo: &str) -> Option<u32> {
+    let (_, ruta, _) = archivo_modelos(app).ok()?;
+    let version = std::fs::metadata(&ruta).and_then(|m| m.modified()).ok();
+    let mut t = app.llm.ttls.lock().unwrap();
+    if t.0 != version || version.is_none() {
+        let l = std::fs::read_to_string(&ruta).ok().and_then(|s| klab_core::llamaswap::leer(&s.replace("\r\n", "\n")).ok()).unwrap_or_default();
+        *t = (version, l.into_iter().filter_map(|m| Some((m.id, m.ttl?))).collect());
+    }
+    t.1.get(modelo).copied()
+}
+
+/// El tiempo sin uso general ha cambiado: los modelos que lo seguían lo siguen siguiendo.
+pub fn cambiar_general(app: &App, antes: u32, ahora: u32) -> anyhow::Result<()> {
+    let Ok((p, ruta, copias)) = archivo_modelos(app) else { return Ok(()) };
+    let archivo = klab_core::configuracion::leer(&ruta, &copias)?;
+    let texto = klab_core::llamaswap::cambiar_ttl(&archivo.texto, antes, ahora)?;
+    if texto != archivo.texto {
+        validar(&p.carpeta(&app.raiz), &texto, app.datos.dir())?;
+        klab_core::configuracion::guardar(&ruta, &copias, &texto, &archivo.marca, &crate::detalle::fecha())?;
+        app.detalles.olvidar();
+    }
+    Ok(())
+}
+
 /// Los modelos del archivo de Llama-Swap y los GGUF que se le pueden añadir. `cambiar` (`id`, `contexto`, `ttl`), `poner` (`id`,
 /// `ruta`, `ver`, `contexto`, `ttl`) y `quitar` (el nombre) lo cambian antes: con copia, y solo si Llama-Swap lo da por bueno.
 pub fn modelos(app: &App, a: &Value) -> anyhow::Result<Value> {
     use anyhow::Context;
     use klab_core::{configuracion, llamaswap, modelos::mmproj_de};
-    let (p, _) = motor(app).context("no hay ningún motor de modelos")?;
-    let c = p.configuracion.iter().find(|c| c.ruta.ends_with(".yaml")).context("el motor no tiene su archivo de modelos")?;
-    let (ruta, copias) = (p.carpeta_extra(&app.raiz, c), crate::detalle::copias(app.datos.dir(), &p.id, &c.ruta));
+    let (p, ruta, copias) = archivo_modelos(app)?;
     let archivo = configuracion::leer(&ruta, &copias)?;
     let mut texto = archivo.texto.clone();
     let del_disco = app.detalles.modelos(&app.manifiestos(), &app.raiz, false);

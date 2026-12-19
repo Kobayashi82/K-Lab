@@ -70,6 +70,7 @@ fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
 /// Con su lanzador o, si no lo tiene (lo que K-Lab arranca con consola no tiene ventana que cerrar), terminando sus
 /// procesos: los que K-Lab le atribuye por su manifiesto, con todo lo que cuelga de ellos.
 pub fn cerrar(app: &App, p: &klab_core::Programa) -> Result<(), String> {
+    crate::notificar::se_cierra(&p.id);
     if let Some(acc) = &p.cerrar {
         return acciones::lanzar(&p.carpeta(&app.raiz), acc).map_err(|e| format!("{e:#}"));
     }
@@ -104,9 +105,11 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             if let Some(o) = &acc.consola {
                 let nombre = acc.nombre.clone().unwrap_or_else(|| p.nombre.clone());
                 acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;
+                crate::notificar::ver_si_arranca(handle, &p);
                 return Ok(Value::Null);
             }
             acciones::lanzar(&p.carpeta(&app.raiz), &acc).map_err(|e| format!("{e:#}"))?;
+            crate::notificar::ver_si_arranca(handle, &p);
             Ok(Value::Null)
         }
         "abrir" => {
@@ -355,7 +358,8 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 }
             };
             let prioridad = a.get("prioridad").map(hueco::nivel).transpose()?;
-            let liberar_min = a.get("liberar_min").map(|v| v.as_u64().filter(|m| (1..=1440).contains(m)).map(|m| m as u32));
+            let minutos = |k: &str| a.get(k).map(|v| v.as_u64().filter(|m| *m <= crate::reposo::MAX_MIN).map(|m| m as u32));
+            let (liberar_min, cerrar_min) = (minutos("liberar_min"), minutos("cerrar_min"));
             app.datos
                 .cambiar(|x| {
                     let c = x.programas.entry(id.clone()).or_default();
@@ -364,6 +368,9 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                     }
                     if let Some(m) = liberar_min {
                         c.liberar_min = m;
+                    }
+                    if let Some(m) = cerrar_min {
+                        c.cerrar_min = m;
                     }
                     if let Some(d) = descripcion {
                         c.descripcion = d;
@@ -468,6 +475,8 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         }
         // Los programas abiertos en el PC, para elegir uno.
         "abiertos" => serde_json::to_value(app.con_sondeo(|s, _, _| s.abiertos())).map_err(|e| e.to_string()),
+        // Lo que se espera para descargar un modelo y para cerrar un motor sin uso; con `cambios`, antes lo cambia.
+        "sin_uso" => crate::reposo::generales(&app, a.get("cambios")),
         // Los ajustes del reparto; con `cambios`, antes los cambia.
         "gpu_ajustes" => app.reparto.ajustes(a.get("cambios")),
         "gpu_olvidar" => {

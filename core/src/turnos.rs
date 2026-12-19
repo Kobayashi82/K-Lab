@@ -475,6 +475,12 @@ impl Arbitro {
         v.iter().map(|t| t.id).collect()
     }
 
+    /// Los turnos que llevan en la cola al menos estos segundos, sin los de fondo, que no tienen prisa: cuál es y de quién.
+    pub fn llevan_esperando(&self, s: f64) -> Vec<(u64, String)> {
+        let ahora = self.ahora();
+        self.turnos.values().filter(|t| t.estado == Estado::Esperando && t.prioridad != Prioridad::Fondo && ahora - t.creado >= s).map(|t| (t.id, t.cliente.clone())).collect()
+    }
+
     pub fn activos(&self) -> Vec<u64> {
         self.turnos.values().filter(|t| t.estado.tiene()).map(|t| t.id).collect()
     }

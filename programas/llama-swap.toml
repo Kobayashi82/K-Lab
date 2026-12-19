@@ -44,16 +44,6 @@ procesos = [{ exe = "llama-swap.exe" }]
 
 [[ajustes]]
 en = 'config.yaml'
-titulo = "Descargar un modelo sin usar tras"
-ayuda = "Vale para todos los modelos."
-patron = '(?m)^    ttl: (\d+)'
-tipo = "numero"
-minimo = 0
-maximo = 86400
-unidad = "s"
-
-[[ajustes]]
-en = 'config.yaml'
 titulo = "Contexto de Qwen 3.5 4B"
 ayuda = "Más contexto, más VRAM."
 patron = '-m "\$\{models\}\\Qwen 3\.5 4B\\[^\n]+\n(?:\s+(?:--mmproj|\$\{common\}|-ngl)[^\n]*\n)*\s+-c (\d+)'

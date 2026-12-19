@@ -89,6 +89,16 @@ impl Huecos {
         self.preguntas.lock().unwrap().clone()
     }
 
+    /// Cuánto hace que un programa no toca la gráfica, si tiene algo en ella.
+    pub fn quieto(&self, id: &str) -> Option<Duration> {
+        self.usos.lock().unwrap().get(id).map(|u| u.ultimo.elapsed())
+    }
+
+    /// Los que ocupan un buen trozo de la gráfica, y si la están usando.
+    pub fn ocupan(&self) -> Vec<(String, bool)> {
+        self.usos.lock().unwrap().iter().filter(|(_, u)| u.vram >= ESTORBA_MB).map(|(id, u)| (id.clone(), u.ultimo.elapsed().as_secs_f64() < USANDO_S)).collect()
+    }
+
     /// Lo más que ha ocupado en sus últimas cargas.
     pub fn pico(&self, id: &str) -> Option<u32> {
         self.picos.lock().unwrap().mib(id)
@@ -109,7 +119,7 @@ fn lo_usa_un_turno(p: &Programa, turnos: &BTreeSet<String>) -> bool {
 }
 
 /// Los recursos que usa o espera algún turno.
-fn en_turno(app: &App) -> BTreeSet<String> {
+pub fn en_turno(app: &App) -> BTreeSet<String> {
     app.reparto.con_leer(|a| a.turnos.values().filter(|t| !t.estado.acabado()).flat_map(|t| t.necesita.iter().cloned()).collect())
 }
 
@@ -166,7 +176,7 @@ pub fn mirar(app: &AppHandle) {
 
     let pref = st.datos.preferencias();
     let turnos = en_turno(&st);
-    for p in st.manifiestos().iter().filter(|p| elegible(&st, p) && !lo_usa_un_turno(p, &turnos)) {
+    for p in st.manifiestos().iter().filter(|p| p.voz.is_none() && elegible(&st, p) && !lo_usa_un_turno(p, &turnos)) {
         let min = pref.programas.get(&p.id).and_then(|c| c.liberar_min).unwrap_or(0);
         let sobra = min > 0 && st.huecos.usos.lock().unwrap().get(&p.id).is_some_and(|u| u.vram >= ESTORBA_MB && u.ultimo.elapsed() >= Duration::from_secs(u64::from(min) * 60));
         if sobra {

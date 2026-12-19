@@ -10,7 +10,7 @@ modelos = ['{raiz}\Modelos\Voz\Kokoro 82M v1.0']
 
 [voz]
 hace = "hablar"
-motor = 8090
+motor = 8094
 idiomas = ["es", "en", "fr", "it", "pt", "hi"]
 
 [voz.voces]
@@ -22,7 +22,7 @@ pt = ["dora (pt)", "alex (pt)", "santa (pt)"]
 hi = ["alpha", "beta", "omega", "psi"]
 
 [[arrancar]]
-consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_kokoro.py", "--puerto", "8090", "--modelo", '..\..\..\Modelos\Voz\Kokoro 82M v1.0'], entorno = { HF_HUB_OFFLINE = "1" } }
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_kokoro.py", "--puerto", "8094", "--modelo", '..\..\..\Modelos\Voz\Kokoro 82M v1.0'], entorno = { HF_HUB_OFFLINE = "1" } }
 
 # Al cambiar el modelo por uno nuevo.
 [comprobar]
@@ -31,5 +31,5 @@ argumentos = ["servicio_kokoro.py", "--modelo", '..\..\..\Modelos\Voz\Kokoro 82M
 entorno = { HF_HUB_OFFLINE = "1" }
 
 [estado]
-puertos = [8090]
-procesos = [{ exe = "python.exe", contiene = "servicio_kokoro.py --puerto 8090" }]
+puertos = [8094]
+procesos = [{ exe = "python.exe", contiene = "servicio_kokoro.py --puerto 8094" }]

@@ -108,12 +108,11 @@ function ListaProgramas({ valor, poner, titulo }: { valor: string[]; poner: (v: 
   );
 }
 
-type Numero = "presupuesto_mib" | "sin_uso_s" | "juego_vram_mib" | "juego_uso" | "aviso_s";
+type Numero = "presupuesto_mib" | "juego_vram_mib" | "juego_uso" | "aviso_s";
 type Lista = "juegos_excluir" | "juegos_siempre" | "juegos_solo_delante";
 
-const NUMEROS: { clave: Numero; titulo: string; ayuda: string; unidad: string; por?: number; min: number; max: number; juegos?: boolean }[] = [
+const NUMEROS: { clave: Numero; titulo: string; ayuda: string; unidad: string; min: number; max: number; juegos?: boolean }[] = [
   { clave: "presupuesto_mib", titulo: "VRAM para los turnos", ayuda: "Lo que pueden sumar los que van a la vez.", unidad: "MB", min: 2000, max: 24000 },
-  { clave: "sin_uso_s", titulo: "Descargar sin uso", ayuda: "Un modelo que nadie usa se descarga tras este rato. Con 0, nunca.", unidad: "min", por: 60, min: 0, max: 1440 },
   { clave: "aviso_s", titulo: "Cuenta atrás", ayuda: "De los programas que avisan en pantalla antes de usar la gráfica.", unidad: "s", min: 3, max: 120 },
   { clave: "juego_vram_mib", titulo: "VRAM de un juego", ayuda: "Un juego cuenta si ocupa al menos esto...", unidad: "MB", min: 0, max: 24000, juegos: true },
   { clave: "juego_uso", titulo: "Uso 3D de un juego", ayuda: "...o si usa al menos esto del motor 3D.", unidad: "%", min: 0, max: 100, juegos: true },
@@ -166,7 +165,7 @@ export default function AjustesGrafica() {
         {x.titulo}
         <small>{x.ayuda}</small>
       </span>
-      <CampoNumero valor={String(v[x.clave] / (x.por ?? 1))} onValor={(t) => poner(x.clave, Math.max(0, Number(t)) * (x.por ?? 1))} min={x.min} max={x.max} unidad={x.unidad} aria-label={x.titulo} />
+      <CampoNumero valor={String(v[x.clave])} onValor={(t) => poner(x.clave, Math.max(0, Number(t)))} min={x.min} max={x.max} unidad={x.unidad} aria-label={x.titulo} />
     </div>
   );
 

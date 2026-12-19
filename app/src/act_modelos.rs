@@ -875,6 +875,7 @@ impl Obra<'_> {
     fn arrancar(&mut self, l: &[Programa]) {
         for p in l {
             self.decir(&format!("Volviendo a arrancar {}", p.nombre));
+            crate::reposo::reabierto(self.app, p);
             if let Err(e) = crate::ordenes::ejecutar(self.app, "accion", &json!({ "id": p.id, "que": "arrancar" })) {
                 self.decir(&format!("ERROR: {} no arranca: {e}", p.nombre));
             }

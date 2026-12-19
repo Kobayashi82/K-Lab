@@ -165,12 +165,12 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
 .titulo-icono { --c: var(--acento); display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); flex: none; }
 .buscador { width: min(340px, 34vw); height: 36px; }
 /* La caja de texto de toda la interfaz (CajaTexto.tsx); las listas y los textos largos llevan el mismo estilo */
-.caja-texto, .campo select, .editable textarea, .editable input {
+.caja-texto, .campo select, .ajuste-control select, .editable textarea, .editable input {
   background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-peq); color: var(--texto); font-size: 13px;
   transition: border-color 0.12s, box-shadow 0.12s; outline: none;
 }
 .caja-texto { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; min-width: 0; color: var(--tenue); }
-.caja-texto:focus-within, .campo select:focus, .editable textarea:focus, .editable input:focus { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-suave); }
+.caja-texto:focus-within, .campo select:focus, .ajuste-control select:focus, .editable textarea:focus, .editable input:focus { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-suave); }
 .caja-texto input { flex: 1; min-width: 0; width: 100%; padding: 0; background: none; border: none; outline: none; color: var(--texto); }
 .caja-texto input::placeholder { color: var(--tenue); }
 .caja-texto input:disabled { color: var(--tenue); font-style: italic; }
@@ -189,7 +189,7 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
 .campo-numero .campo-numero-botones button:active { background: var(--acento-suave); color: var(--acento); }
 .campo-numero .campo-numero-botones button:disabled { background: none; color: var(--borde-fuerte); cursor: default; }
 .ajuste-fila .campo-numero input { text-align: right; }
-.campo select { height: 32px; padding: 0 10px; min-width: 0; }
+.campo select, .ajuste-control select { height: 32px; padding: 0 10px; min-width: 0; }
 .editable textarea, .editable input { width: 100%; padding: 8px 10px; resize: vertical; }
 .cabecera-acciones { display: flex; align-items: center; gap: 2px; }
 .cabecera .titulo .avatar { width: 38px; height: 38px; border-radius: 10px; }

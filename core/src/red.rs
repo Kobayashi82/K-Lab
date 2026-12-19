@@ -49,6 +49,20 @@ pub fn pid_de_conexion(desde: u16, hacia: u16) -> Option<u32> {
     cuatro.or_else(|| leer(AF_INET6)?.split_first().and_then(|(n, t)| t.chunks_exact(14).take(*n as usize).find(|f| puerto(f[5]) == desde && puerto(f[11]) == hacia).map(|f| f[13])))
 }
 
+/// Las conexiones abiertas ahora mismo a un puerto de este PC: de dónde viene cada una (su puerto).
+pub fn conexiones_a(hacia: u16) -> Vec<u16> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCP_STATE_ESTAB, TCP_TABLE_OWNER_PID_CONNECTIONS};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    let puerto = |x: u32| u16::from_be(x as u16);
+    // SAFETY: `tabla` da un búfer alineado y con su tamaño.
+    let leer = |familia: u16| tabla(|b, n| unsafe { GetExtendedTcpTable(b.cast(), n, 0, familia.into(), TCP_TABLE_OWNER_PID_CONNECTIONS, 0) }).unwrap_or_else(|| vec![0]);
+    let abierta = |estado: u32| estado == MIB_TCP_STATE_ESTAB as u32;
+    // Las mismas filas que arriba, vistas desde quien escucha.
+    let (cuatro, seis) = (leer(AF_INET), leer(AF_INET6));
+    let cuatro = cuatro[1..].chunks_exact(6).take(cuatro[0] as usize).filter(|f| abierta(f[0]) && puerto(f[2]) == hacia).map(|f| puerto(f[4]));
+    cuatro.chain(seis[1..].chunks_exact(14).take(seis[0] as usize).filter(|f| abierta(f[12]) && puerto(f[5]) == hacia).map(|f| puerto(f[11]))).collect()
+}
+
 fn nombre(indice: u32) -> Option<String> {
     // SAFETY: NET_LUID_LH es un entero de 64 bits; el cero es un valor válido que la llamada rellena.
     let mut luid: NET_LUID_LH = unsafe { std::mem::zeroed() };
@@ -75,6 +89,7 @@ mod tests {
             let (desde, hacia) = (c.local_addr().unwrap().port(), l.local_addr().unwrap().port());
             assert_eq!(super::pid_de_conexion(desde, hacia), Some(std::process::id()), "{ip}");
             assert_eq!(super::pid_de_conexion(hacia, 1), None);
+            assert_eq!(super::conexiones_a(hacia), [desde], "{ip}");
             assert_eq!(super::pid_que_escucha(hacia), Some(std::process::id()), "{ip}");
         }
     }

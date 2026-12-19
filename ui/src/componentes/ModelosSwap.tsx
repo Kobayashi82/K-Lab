@@ -5,9 +5,9 @@ import type { Ficha, ModeloSwap, ModelosSwap as Datos } from "../api";
 import { useKLab } from "../estado";
 import CampoNumero from "./CampoNumero";
 import { Boton, Confirmar, Interruptor } from "./comunes";
+import Rato from "./Rato";
 
 const CONTEXTO = { min: 512, max: 1048576 };
-const TTL = { min: 0, max: 86400 };
 
 /** Un nombre para pedirlo, a partir del de su archivo. */
 const nombreDe = (archivo: string) =>
@@ -19,7 +19,11 @@ const nombreDe = (archivo: string) =>
 
 /** Los modelos que sirve Llama-Swap, sin tocar su archivo a mano: cambiar lo básico, añadir uno del disco y quitar los añadidos. */
 export default function ModelosSwap({ p, alCambiar }: { p: Ficha; alCambiar: () => void }) {
-  const { hacer } = useKLab();
+  const { hacer, foto } = useKLab();
+  const general = foto?.sin_uso.descargar_min ?? 10;
+  /** Los segundos del archivo, en minutos; `null`, si es el general. */
+  const minutos = (s: number) => (s === general * 60 ? null : Math.round(s / 60));
+  const segundos = (m: number | null) => String((m ?? general) * 60);
   const [d, setD] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
@@ -59,7 +63,7 @@ export default function ModelosSwap({ p, alCambiar }: { p: Ficha; alCambiar: () 
   };
   const elegir = (ruta: string) => {
     const s = d.sueltos.find((x) => x.ruta === ruta);
-    if (s) setNuevo({ ruta, id: nombreDe(ruta.split("\\").pop()!.replace(/\.gguf$/i, "")), ver: false, contexto: nuevo?.contexto ?? "8192", ttl: nuevo?.ttl ?? "600" });
+    if (s) setNuevo({ ruta, id: nombreDe(ruta.split("\\").pop()!.replace(/\.gguf$/i, "")), ver: false, contexto: nuevo?.contexto ?? "8192", ttl: nuevo?.ttl ?? segundos(null) });
   };
   const suelto = nuevo && d.sueltos.find((x) => x.ruta === nuevo.ruta);
 
@@ -99,9 +103,14 @@ export default function ModelosSwap({ p, alCambiar }: { p: Ficha; alCambiar: () 
                   {m.ttl !== null && (
                     <div className="ajuste-fila campo">
                       <span>
-                        Descargarlo sin usar tras<small>Con 0, no se descarga solo.</small>
+                        Descargarlo sin usar tras
                       </span>
-                      <CampoNumero valor={cambio.ttl ?? String(m.ttl)} onValor={(v) => setCambio((c) => ({ ...c, ttl: v === String(m.ttl) ? undefined : v }))} {...TTL} unidad="s" aria-label="Descargarlo sin usar tras" />
+                      <Rato
+                        valor={minutos(Number(cambio.ttl ?? m.ttl))}
+                        general={general}
+                        poner={(v) => setCambio((c) => ({ ...c, ttl: segundos(v) === String(m.ttl) ? undefined : segundos(v) }))}
+                        titulo="Descargarlo sin usar tras"
+                      />
                     </div>
                   )}
                   {fijo && <p className="tenue act-nota">Este solo se cambia en el archivo.</p>}
@@ -163,7 +172,7 @@ export default function ModelosSwap({ p, alCambiar }: { p: Ficha; alCambiar: () 
           </div>
           <div className="ajuste-fila campo">
             <span>Descargarlo sin usar tras</span>
-            <CampoNumero valor={nuevo.ttl} onValor={(v) => setNuevo({ ...nuevo, ttl: v })} {...TTL} unidad="s" aria-label="Descargarlo sin usar tras" />
+            <Rato valor={minutos(Number(nuevo.ttl))} general={general} poner={(v) => setNuevo({ ...nuevo, ttl: segundos(v) })} titulo="Descargarlo sin usar tras" />
           </div>
           {suelto?.ve && (
             <div className="ajuste-fila campo">

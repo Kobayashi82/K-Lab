@@ -87,7 +87,12 @@ export interface Ficha {
   suelta: string | null;
   /** Su trato cuando la gráfica se llena; nada si no la usa o va por turnos. */
   trato: Trato | null;
+  /** Cuándo suelta su modelo y cuándo se cierra; nada si no lo abre K-Lab por una petición. */
+  reposo: Reposo | null;
 }
+/** En minutos: 0, nunca; `null`, lo general. */
+export interface Reposo { de_klab: boolean; cerrar_min: number | null; descargar_min: number | null }
+export interface SinUso { descargar_min: number; cerrar_min: number }
 export interface Trato { prioridad: "alta" | "normal" | "baja"; liberar_min: number; pico: number | null }
 /** Un programa necesita sitio en la gráfica: si se cierran (o se descargan) otros. MB. */
 export interface Hueco { id: number; quien: string; nombre: string; necesita: number; libre: number; programas: { id: string; nombre: string; vram: number; usando: boolean; cierra: boolean }[] }
@@ -153,6 +158,8 @@ export interface Foto {
   modelos: EstadoModelos;
   /** La prueba del Sandbox en marcha y cuánto lleva (0 a 100) o, sin `va`, la que ha acabado y no se ha visto. */
   sandbox: { prueba: string; nombre: string; va: number | null } | null;
+  /** Lo general, en minutos. */
+  sin_uso: SinUso;
 }
 
 /** Un modelo con archivos nuevos en su página. `a_mano`: por qué no se puede actualizar desde aquí. */
@@ -306,10 +313,10 @@ export const elegir = (id: string, indice: number) => orden("elegir", { id, indi
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });
 /** Descripción, carpetas y trato en la gráfica de un programa; `null` vuelve a lo normal. */
-export const cambiar = (id: string, cambios: { descripcion?: string | null; carpetas?: Carpeta[] | null; prioridad?: Trato["prioridad"] | null; liberar_min?: number | null }) => orden("cambiar", { id, ...cambios });
+export const cambiar = (id: string, cambios: { descripcion?: string | null; carpetas?: Carpeta[] | null; prioridad?: Trato["prioridad"] | null; liberar_min?: number | null; cerrar_min?: number | null }) => orden("cambiar", { id, ...cambios });
 export const textoCategoria = (nombre: string, texto: string) => orden("texto_categoria", { nombre, texto });
 /** Qué notificaciones de Windows se quieren: lo que acaba, lo que sale nuevo y las pruebas del Sandbox. */
-export interface Notificaciones { acaban: boolean; nuevo: boolean; sandbox: boolean }
+export interface Notificaciones { acaban: boolean; nuevo: boolean; sandbox: boolean; arranque: boolean; turnos: boolean }
 export const notificaciones = (cambios?: Notificaciones) => orden<Notificaciones>("notificaciones", { cambios });
 export const notificacionProbar = () => orden("notificacion_probar");
 export const remota = (url: string) => orden("remota", { url });
@@ -326,6 +333,8 @@ export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa",
 export const abiertos = () => orden<{ exe: string; nombre: string; vram: number }[]>("abiertos");
 /** Los ajustes del reparto; con `cambios`, antes los cambia. */
 export const gpuAjustes = (cambios?: Partial<AjustesGpu>) => orden<AjustesGpu>("gpu_ajustes", cambios ? { cambios } : {});
+/** Lo que se espera para descargar un modelo y para cerrar un motor, si no tienen el suyo. */
+export const sinUso = (cambios: Partial<SinUso>) => orden<SinUso>("sin_uso", { cambios });
 export const gpuOlvidar = (recurso: string) => orden("gpu_olvidar", { recurso });
 /** La cuenta atrás de un turno: sin `parado`, adelante. */
 export const gpuAviso = (id: number, parado?: "cancelado" | "pospuesto") => orden("gpu_aviso", parado ? { id, parado } : { id });

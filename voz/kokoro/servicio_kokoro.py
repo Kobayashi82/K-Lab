@@ -1,6 +1,6 @@
 """Kokoro, texto a voz en la CPU, para todos los programas. Se le habla por K-Lab (8082), con `model: "kokoro"`.
 
-    python servicio_kokoro.py --puerto 8090 --modelo <carpeta>
+    python servicio_kokoro.py --puerto 8094 --modelo <carpeta>
 
 Cada voz es de un idioma. El japonés y el chino piden más programas: no están. Lo demás, en `habla.py` y `comun.py`.
 """

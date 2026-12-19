@@ -144,6 +144,15 @@ pub fn cambiar(t: &str, id: &str, c: &Cambios) -> Result<String> {
     Ok(sale)
 }
 
+/// El tiempo sin uso de los que tienen el de antes: los demás tienen uno propio.
+pub fn cambiar_ttl(t: &str, antes: u32, ahora: u32) -> Result<String> {
+    let mut sale = t.to_string();
+    for m in leer(t)?.iter().filter(|m| m.ttl == Some(antes)) {
+        sale = cambiar(&sale, &m.id, &Cambios { contexto: None, ttl: Some(ahora) })?;
+    }
+    Ok(sale)
+}
+
 /// Añade un modelo detrás del último. Usa las macros `server` y `common`, las de todos los de llama.cpp.
 pub fn poner(t: &str, n: &Nuevo) -> Result<String> {
     comprobar(Some(n.contexto), Some(n.ttl))?;
@@ -246,6 +255,12 @@ routing:
         assert!(cambiar(T, "strata", &Cambios { contexto: Some(8192), ttl: None }).is_err());
         assert!(cambiar(T, "nada", &Cambios::default()).is_err());
         assert!(cambiar(T, "uno", &Cambios { contexto: Some(10), ttl: None }).is_err());
+    }
+
+    #[test]
+    fn el_tiempo_general_respeta_los_propios() {
+        let s = cambiar_ttl(T, 600, 1200).unwrap();
+        assert_eq!(leer(&s).unwrap().iter().map(|m| m.ttl).collect::<Vec<_>>(), [Some(1200), Some(0), Some(60)]);
     }
 
     #[test]

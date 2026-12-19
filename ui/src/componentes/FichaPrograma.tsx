@@ -12,6 +12,7 @@ import Actualizaciones from "./Actualizaciones";
 import CajaTexto from "./CajaTexto";
 import DetallePrograma from "./Detalle";
 import Editable from "./Editable";
+import SinUso from "./SinUso";
 import TratoGrafica from "./TratoGrafica";
 import Registros from "./Registro";
 
@@ -289,6 +290,13 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
                   );
                 })}
               </div>
+            </section>
+          )}
+
+          {p.reposo && (
+            <section>
+              <h4>Sin usar</h4>
+              <SinUso p={p} reposo={p.reposo} />
             </section>
           )}
 

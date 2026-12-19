@@ -128,7 +128,8 @@ disco (`core/src/llamaswap.rs`). Solo se toca el trozo de ese modelo, y no se gu
 Cada motor es un programa (`libra.toml`, `parakeet.toml`, `kokoro.toml`, `paradee.toml`, `zonos3.toml`), con su carpeta, su entorno y su proceso. Lo que llega a
 `/v1/audio/` por el puerto de la pasarela va al que diga `model` (el id del programa) y, si no dice ninguno, al `normal`
 de los que hablan o de los que oyen. Salen en `/v1/models` detrás de los de Llama-Swap, con
-`owned_by: "k-lab"` y lo que entra y sale de cada uno. Se arranca solo con la primera petición. Con `recurso`, pide turno de la gráfica;
+`owned_by: "k-lab"` y lo que entra y sale de cada uno. Se arranca solo con la primera petición y se
+cierra tras un rato sin uso (Ajustes, «Sin usar»). Con `recurso`, pide turno de la gráfica;
 sin él (en la CPU), no.
 
 ```toml

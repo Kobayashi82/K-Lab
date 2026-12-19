@@ -177,12 +177,16 @@ impl Comfy {
             return Ok(c);
         }
         ensure!(app.trabajos.de(&p.id).is_none_or(|t| t.fin.is_some()), "ComfyUI se está actualizando");
-        if !klab_core::estado::puertos_en_escucha().contains(&puerto) && app.estado_de(&p).procesos.is_empty() {
+        let abierto = !klab_core::estado::puertos_en_escucha().contains(&puerto) && app.estado_de(&p).procesos.is_empty();
+        if abierto {
             crate::ordenes::ejecutar(h, "accion", &json!({ "id": p.id, "que": "arrancar" })).map_err(anyhow::Error::msg)?;
         }
         let fin = Instant::now() + Duration::from_secs(180);
         while Instant::now() < fin {
             if c.leer("/system_stats").is_some() {
+                if abierto {
+                    crate::reposo::apuntar(&app, &p);
+                }
                 return Ok(c);
             }
             std::thread::sleep(Duration::from_millis(300));

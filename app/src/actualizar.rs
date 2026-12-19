@@ -172,6 +172,7 @@ fn cambiar_carpeta(dir: &Path, nueva: &Path) -> Result<()> {
 
 /// Cierra un programa y espera a que no quede nada suyo en marcha.
 pub fn cerrar_y_esperar(app: &AppHandle, st: &App, p: &Programa) -> Result<()> {
+    crate::reposo::se_va_a_reabrir(st, &p.id);
     crate::ordenes::ejecutar(app, "accion", &json!({ "id": p.id, "que": "cerrar" })).map_err(anyhow::Error::msg)?;
     let fin = Instant::now() + Duration::from_secs(60);
     while st.estado_de(p).encendido {
@@ -665,6 +666,7 @@ pub fn empezar(app: &AppHandle, p: Programa, pedido: Pedido, cerrar: bool) -> Re
             // Aunque haya fallado: si estaba en marcha, se deja en marcha.
             if hay_que_cerrar && !st.estado_de(&p).encendido {
                 f.decir("\nVolviendo a arrancar el programa");
+                crate::reposo::reabierto(&app, &p);
                 if let Err(e) = crate::ordenes::ejecutar(&app, "accion", &json!({ "id": p.id, "que": "arrancar" })) {
                     res = res.and_then(|m| Err(anyhow::anyhow!("{m}, pero no se ha podido volver a arrancar: {e}")));
                 }

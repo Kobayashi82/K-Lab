@@ -1,8 +1,8 @@
-//! Las notificaciones de Windows: lo que acaba (descargas, actualizaciones y pruebas del Sandbox) y, una vez al día, lo que ha
-//! salido nuevo. Solo cuando no se está mirando K-Lab, que ya avisa dentro de su ventana, y nunca con un juego abierto: esperan a
+//! Las notificaciones de Windows: lo que acaba (descargas, actualizaciones y pruebas del Sandbox), los programas que no arrancan,
+//! los que llevan un rato esperando la gráfica y, una vez al día, lo que ha salido nuevo. Solo cuando no se está mirando K-Lab, que ya avisa dentro de su ventana, y nunca con un juego abierto: esperan a
 //! que se cierre. Al pulsarlas se abre K-Lab por donde toca.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -36,11 +36,15 @@ pub struct Cuales {
     /// Modelos nuevos y actualizaciones que hay.
     pub nuevo: bool,
     pub sandbox: bool,
+    /// Programas que no arrancan.
+    pub arranque: bool,
+    /// Programas que esperan demasiado la gráfica.
+    pub turnos: bool,
 }
 
 impl Default for Cuales {
     fn default() -> Self {
-        Cuales { acaban: true, nuevo: true, sandbox: true }
+        Cuales { acaban: true, nuevo: true, sandbox: true, arranque: true, turnos: true }
     }
 }
 
@@ -139,7 +143,72 @@ fn en_una(mut l: Vec<Aviso>) -> Option<Aviso> {
     }
 }
 
+// ---------- Los que no arrancan ----------
+
+/// Lo que se mira a un programa recién abierto, y lo que puede tardar en dar señales de vida.
+const ARRANCANDO: Duration = Duration::from_secs(45);
+const SIN_SENALES: Duration = Duration::from_secs(20);
+
+/// Los que se ha mandado cerrar: si dejan de estar, es por eso.
+static CERRADOS: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+/// Lo que espera a que lo recoja `vigilar`, con el programa de cada uno.
+static NO_ARRANCAN: Mutex<Vec<(String, Aviso)>> = Mutex::new(Vec::new());
+
+pub fn se_cierra(id: &str) {
+    CERRADOS.lock().unwrap().get_or_insert_default().insert(id.into(), Instant::now());
+}
+
+/// Cómo va un programa recién abierto, cada vez que se mira. `Some`: ya se sabe que no arranca.
+fn como_arranca(visto: &mut Option<Duration>, vivo: bool, lleva: Duration) -> Option<String> {
+    match (vivo, *visto) {
+        (true, _) => {
+            *visto = Some(lleva);
+            None
+        }
+        (false, Some(v)) => Some(if v.as_secs() < 2 { "Se ha cerrado nada más abrirse.".into() } else { format!("Se ha cerrado a los {} s de abrirse.", v.as_secs()) }),
+        (false, None) => (lleva >= SIN_SENALES).then(|| "No ha dado señales de vida.".into()),
+    }
+}
+
+/// Se acaba de abrir un programa: si se cae enseguida, se dice.
+pub fn ver_si_arranca(app: &AppHandle, p: &klab_core::Programa) {
+    let (app, p, inicio) = (app.clone(), p.clone(), Instant::now());
+    std::thread::spawn(move || {
+        let st = app.state::<App>();
+        let mut visto = None;
+        while inicio.elapsed() < ARRANCANDO {
+            std::thread::sleep(Duration::from_secs(1));
+            let vivo = st.estado_de(&p).encendido;
+            if CERRADOS.lock().unwrap().as_ref().and_then(|c| c.get(&p.id)).is_some_and(|t| *t >= inicio) {
+                return;
+            }
+            if let Some(m) = como_arranca(&mut visto, vivo, inicio.elapsed()) {
+                return no_arranca(&st, &p, m);
+            }
+        }
+    });
+}
+
+pub fn no_arranca(st: &App, p: &klab_core::Programa, motivo: String) {
+    let mut l = NO_ARRANCAN.lock().unwrap();
+    if l.iter().any(|x| x.0 == p.id) {
+        return;
+    }
+    let ultima = st.registros(p).into_iter().find(|r| r.consola && r.existe).and_then(|r| std::fs::read(r.ruta).ok()).and_then(|b| ultima_linea(&String::from_utf8_lossy(&b)));
+    let texto = ultima.map_or(motivo.clone(), |u| format!("{motivo}\n{u}"));
+    l.push((p.id.clone(), Aviso { titulo: format!("{} no ha arrancado", p.nombre), texto, destino: format!("#/resumen?p={}", p.id) }));
+}
+
+/// Lo último que ha dicho un programa en su consola: suele ser por qué se ha caído. Sin colores ni lo que escribe K-Lab.
+fn ultima_linea(log: &str) -> Option<String> {
+    static COLOR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("\u{1b}\\[[0-9;]*[A-Za-z]").expect("un patrón fijo"));
+    log.lines().rev().map(|l| COLOR.replace_all(l, "").trim().to_string()).find(|l| !l.is_empty()).filter(|l| !l.starts_with("── K-Lab")).map(|l| l.chars().take(160).collect())
+}
+
 // ---------- Vigilar ----------
+
+/// Lo que se espera la gráfica antes de decirlo.
+const ESPERA_LARGA_S: f64 = 180.0;
 
 pub fn vigilar(app: AppHandle) {
     if !crate::copia_de_pruebas()
@@ -149,7 +218,7 @@ pub fn vigilar(app: AppHandle) {
     }
     std::thread::spawn(move || {
         let (mut en_marcha, mut prueba, mut espera) = (BTreeSet::new(), None::<f64>, Vec::new());
-        let mut mirado = Instant::now();
+        let (mut mirado, mut esperando) = (Instant::now(), BTreeSet::new());
         loop {
             std::thread::sleep(MIRAR);
             let st = app.state::<App>();
@@ -170,6 +239,10 @@ pub fn vigilar(app: AppHandle) {
                 }
                 _ => {}
             }
+            let caidos = std::mem::take(&mut *NO_ARRANCAN.lock().unwrap());
+            if cuales.arranque {
+                espera.extend(caidos.into_iter().map(|x| x.1));
+            }
             let (juego, mira) = (st.reparto.con_leer(|a| a.bloqueo.juego), mirando(&app));
             if mira {
                 // Dentro de K-Lab ya se ve.
@@ -178,6 +251,14 @@ pub fn vigilar(app: AppHandle) {
             if !juego && !mira && mirado.elapsed() >= MIRAR_NUEVO {
                 mirado = Instant::now();
                 espera.extend(lo_nuevo(&st, cuales.nuevo));
+            }
+            // Con un juego no se guarda: cuando se cierre, ya no estará esperando.
+            let cola = if juego { Vec::new() } else { st.reparto.con_leer(|a| a.llevan_esperando(ESPERA_LARGA_S)) };
+            for (id, cliente) in cola {
+                if esperando.insert(id) && cuales.turnos && !mira {
+                    let nombre = st.programa(&cliente).map_or(cliente.clone(), |p| p.nombre);
+                    espera.push(Aviso { titulo: format!("{nombre} lleva {} minutos esperando la gráfica", (ESPERA_LARGA_S / 60.0) as u32), texto: st.reparto.por_que_espera(&cliente), destino: "#/rendimiento".into() });
+                }
             }
             if !juego && let Some(a) = en_una(std::mem::take(&mut espera)) {
                 enviar(&app, a);
@@ -289,6 +370,18 @@ mod tests {
         let a = de_trabajo("comfyui", &trabajo("Actualizar ComfyUI", false, "sin red")).unwrap();
         assert_eq!((a.titulo.as_str(), a.destino.as_str()), ("Actualizar ComfyUI: no ha podido ser", "#/resumen?p=comfyui"));
         assert_eq!(de_trabajo("modelo:x", &trabajo("Descargar X", false, "la has parado: se guarda")), None);
+    }
+
+    #[test]
+    fn cuando_no_arranca() {
+        let s = Duration::from_secs;
+        let mut v = None;
+        assert_eq!(como_arranca(&mut v, false, s(3)), None);
+        assert_eq!(como_arranca(&mut v, true, s(5)), None);
+        assert_eq!(como_arranca(&mut v, false, s(6)).unwrap(), "Se ha cerrado a los 5 s de abrirse.");
+        assert_eq!(como_arranca(&mut None, false, s(20)).unwrap(), "No ha dado señales de vida.");
+        assert_eq!(ultima_linea("a\n\u{1b}[31mOSError: ocupado\u{1b}[0m\n\n").as_deref(), Some("OSError: ocupado"));
+        assert_eq!(ultima_linea("\u{1b}[2m── K-Lab arranca «x»: y\u{1b}[0m\n"), None);
     }
 
     #[test]

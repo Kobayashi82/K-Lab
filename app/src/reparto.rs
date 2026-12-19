@@ -72,6 +72,8 @@ struct Dentro {
     arb: Arbitro,
     tam: Tamanos,
     cargados: BTreeMap<Clave, Cargado>,
+    /// Los segundos sin uso tras los que se descarga cada cosa, si no son los generales. Con 0, nunca.
+    ratos: BTreeMap<Clave, f64>,
     pedidas: HashMap<Clave, f64>,
     /// El proceso de cada programa (y cuándo arrancó), para saber qué VRAM es suya.
     pids: HashMap<String, (u32, u64)>,
@@ -112,7 +114,7 @@ impl Reparto {
             arb.aj.tiempos = t;
         }
         Reparto {
-            dentro: Mutex::new(Dentro { arb, tam, cargados: BTreeMap::new(), pedidas: HashMap::new(), pids: HashMap::new(), canales: HashMap::new(), bloqueado: false, vigia: Vigia::default(), medidor: None, ajenas: Vec::new() }),
+            dentro: Mutex::new(Dentro { arb, tam, cargados: BTreeMap::new(), ratos: BTreeMap::new(), pedidas: HashMap::new(), pids: HashMap::new(), canales: HashMap::new(), bloqueado: false, vigia: Vigia::default(), medidor: None, ajenas: Vec::new() }),
             inicio,
             cambio: watch::Sender::new(0),
             despertar: Notify::new(),
@@ -351,8 +353,9 @@ impl Reparto {
             let fuera = |(k, c): &(&Clave, &Cargado)| empieza && !usadas.contains(*k) && (c.nuestro || c.fuente == Fuente::Cliente);
             return vec![(d.cargados.iter().filter(fuera).map(|(k, _)| k.clone()).collect(), "bloqueo")];
         }
-        let (rato, esperadas) = (d.arb.aj.sin_uso_s, d.esperadas());
-        let sin_uso = |(k, c): &(&Clave, &Cargado)| rato > 0.0 && c.nuestro && c.fuente != Fuente::Cliente && !usadas.contains(*k) && !esperadas.contains(*k) && ahora - c.uso >= rato;
+        let (general, esperadas) = (d.arb.aj.sin_uso_s, d.esperadas());
+        let rato = |k: &Clave| d.ratos.get(k).copied().unwrap_or(general);
+        let sin_uso = |(k, c): &(&Clave, &Cargado)| rato(k) > 0.0 && c.nuestro && c.fuente != Fuente::Cliente && !usadas.contains(*k) && !esperadas.contains(*k) && ahora - c.uso >= rato(k);
         let viejas: Vec<Clave> = d.cargados.iter().filter(sin_uso).map(|(k, _)| k.clone()).collect();
 
         let mut sitio = Vec::new();
@@ -395,10 +398,12 @@ impl Reparto {
         .ok() else {
             return;
         };
-        let ahora = self.ahora();
-        let mut d = self.dentro.lock().unwrap();
         // Los que van en la CPU no están en la gráfica: no cuentan.
         let modelos: Vec<_> = modelos.into_iter().filter_map(|(m, p)| Some((app.recurso_llm(&m)?, m, p))).collect();
+        let ratos = ratos(app, &modelos);
+        let ahora = self.ahora();
+        let mut d = self.dentro.lock().unwrap();
+        d.ratos = ratos;
         for recurso in ["qwen4", "bonsai", "traductor"] {
             let m: BTreeMap<String, u16> = modelos.iter().filter(|x| x.0 == recurso).map(|x| (x.1.clone(), x.2)).collect();
             let hay = !m.is_empty();
@@ -534,6 +539,11 @@ impl Reparto {
         Some(v)
     }
 
+    /// Los minutos sin uso tras los que se descarga un modelo, si no tiene los suyos.
+    pub fn sin_uso_min(&self) -> u32 {
+        (self.con_leer(|a| a.aj.sin_uso_s) / 60.0).round() as u32
+    }
+
     /// Los ajustes; con `cambios`, antes los cambia y los guarda.
     pub fn ajustes(&self, cambios: Option<&Value>) -> Result<Value, String> {
         if let Some(c) = cambios {
@@ -580,6 +590,24 @@ impl Dentro {
     fn esperadas(&self) -> BTreeSet<Clave> {
         self.arb.claves(&self.arb.turnos.values().filter(|t| t.estado.pendiente()).map(|t| t.id).collect::<Vec<_>>())
     }
+}
+
+/// Lo que tiene un rato propio: los modelos de lenguaje, en su archivo, y los programas, en su ficha.
+fn ratos(app: &App, modelos: &[(String, String, u16)]) -> BTreeMap<Clave, f64> {
+    let pref = app.datos.preferencias();
+    let mut v = BTreeMap::new();
+    for p in app.manifiestos() {
+        let recurso = p.voz.as_ref().and_then(|v| v.recurso.as_deref()).or(p.gpu.iter().map(String::as_str).find(|r| *r == "comfyui"));
+        if let (Some(r), Some(m)) = (recurso, pref.programas.get(&p.id).and_then(|c| c.liberar_min)) {
+            v.insert(clave("", r), f64::from(m) * 60.0);
+        }
+    }
+    for (recurso, modelo, _) in modelos {
+        if let Some(s) = crate::llm::ttl(app, modelo) {
+            v.insert(clave("", recurso), f64::from(s));
+        }
+    }
+    v
 }
 
 async fn pedir(f: impl FnOnce() -> bool + Send + 'static) -> bool {

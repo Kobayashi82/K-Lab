@@ -811,3 +811,9 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .pregunta-hueco { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column; gap: 14px; width: 400px; max-width: calc(100vw - 40px); padding: 16px; border: 1px solid var(--borde-fuerte); border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra); animation: aparecer 0.15s ease-out; }
 .pregunta-hueco .aviso-turno-cabeza, .aviso-turno-cabeza { align-items: flex-start; }
 .tabla-tamanos th:nth-child(4), .tabla-tamanos td:nth-child(4) { width: 50%; padding-left: 32px; white-space: nowrap; }
+
+.elegir-abierto { display: flex; flex-direction: column; gap: 6px; width: 320px; max-width: calc(100vw - 32px); }
+.elegir-abierto-lista { max-height: 300px; overflow-y: auto; }
+.elegir-abierto-lista p { margin: 8px 10px; }
+.elegir-abierto-lista .opcion { width: 100%; }
+.elegir-abierto-lista .opcion-texto { flex: 1; min-width: 0; }

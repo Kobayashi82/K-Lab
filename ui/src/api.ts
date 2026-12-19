@@ -73,6 +73,8 @@ export interface Ficha {
   paquetes_sueltos: boolean;
   /** Si es el motor de los modelos de lenguaje. */
   pasarela: { puerto: number; motor: number } | null;
+  /** Si es el servicio de voz. */
+  voz: { motor: number; recurso: string } | null;
   nuevo: { cuando: number; ultima: string; hay: boolean; avisar: boolean; bytes: number | null; nodos: number; paquetes: number } | null;
   /** Se está mirando ahora si hay versiones nuevas. */
   mirando: boolean;
@@ -189,6 +191,8 @@ export const actualizar = (id: string, p: Pedido) => orden("actualizar", { id, c
 export const actualizarParar = (id: string) => orden("actualizar_parar", { id });
 export const actualizarVisto = (id: string) => orden("actualizar_visto", { id });
 export const llm = () => orden<EstadoLlm | null>("llm");
+export const voz = () => orden<EstadoLlm | null>("voz");
+export const vozDescargar = () => orden("voz_descargar");
 export const llmDescargar = (modelo: string) => orden("llm_descargar", { modelo });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
@@ -206,6 +210,8 @@ export const historia = (desde: number) => orden<Punto[]>("historia", { desde })
 export const autostart = (poner?: boolean) => orden<boolean>("autostart", poner === undefined ? {} : { poner });
 export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa", minutos ? { poner, minutos } : { poner });
 
+/** Los programas abiertos en el PC; antes los que usan la gráfica. */
+export const abiertos = () => orden<{ exe: string; nombre: string; vram: number }[]>("abiertos");
 /** Los ajustes del reparto; con `cambios`, antes los cambia. */
 export const gpuAjustes = (cambios?: Partial<AjustesGpu>) => orden<AjustesGpu>("gpu_ajustes", cambios ? { cambios } : {});
 export const gpuOlvidar = (recurso: string) => orden("gpu_olvidar", { recurso });
@@ -217,6 +223,9 @@ export async function noEsJuego(exe: string) {
   const a = await gpuAjustes();
   await gpuAjustes({ juegos_excluir: [...new Set([...a.juegos_excluir, exe])].sort(), juegos_siempre: a.juegos_siempre.filter((x) => x !== exe) });
 }
+
+/** Si se está en el propio PC: sus archivos son los de K-Lab. */
+export const enEstePc = enVentana || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 /** Si se ha entrado desde fuera de casa (por un nombre, no por una IP ni por este PC). */
 export const desdeFuera = !enVentana && !/^(localhost|127\.0\.0\.1|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(location.hostname);

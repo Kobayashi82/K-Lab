@@ -108,6 +108,17 @@ motor = 8083
 turnos = [{ modelo = "code64k" }, { modelo = "qwen4", recurso = "qwen4" }, { recurso = "bonsai" }]
 ```
 
+## Servicio de voz
+
+Solo en uno (`voz.toml`). Lo que llega a `/v1/audio/` por el puerto de la pasarela va a `motor`; hablar pide turno de
+`recurso`, y oír no, que va en la CPU. Se arranca solo con la primera petición. La API, en `voz/servicio_voz.py`.
+
+```toml
+[voz]
+motor = 8084
+recurso = "voz"
+```
+
 ## Lanzadores
 
 K-Lab no depende de los `.vbs`: son para abrir un programa a mano, sin K-Lab. Arranca con `consola` y cierra y actualiza

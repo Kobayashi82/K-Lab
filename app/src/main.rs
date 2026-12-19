@@ -280,6 +280,11 @@ impl App {
         self.programas.read().unwrap().iter().find_map(|p| p.pasarela.as_ref().map(|g| g.motor))
     }
 
+    /// El servicio de voz: dónde escucha y su recurso.
+    pub fn voz(&self) -> Option<(u16, String)> {
+        self.programas.read().unwrap().iter().find_map(|p| p.voz.as_ref().map(|v| (v.motor, v.recurso.clone())))
+    }
+
     pub fn puerto_comfyui(&self) -> Option<u16> {
         self.programas.read().unwrap().iter().find(|p| p.gpu.iter().any(|g| g == "comfyui"))?.estado.puertos.first().copied()
     }

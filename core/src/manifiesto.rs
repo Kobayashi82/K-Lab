@@ -83,6 +83,9 @@ pub struct Programa {
     /// Si es el motor de los modelos de lenguaje: los programas le hablan a través de K-Lab.
     #[serde(default)]
     pub pasarela: Option<Pasarela>,
+    /// Si es el servicio de voz: le llega lo de `/v1/audio/` por el puerto de la pasarela.
+    #[serde(default)]
+    pub voz: Option<Voz>,
     /// Sus recursos en los turnos de la gráfica.
     #[serde(default)]
     pub gpu: Vec<String>,
@@ -114,6 +117,15 @@ pub struct Pasarela {
     /// Qué recurso de la gráfica usa cada modelo: el primero que coincida. Sin ninguno, no se pide turno.
     #[serde(default)]
     pub turnos: Vec<TurnoDe>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voz {
+    /// Donde escucha, en este PC.
+    pub motor: u16,
+    /// El recurso de la gráfica del que habla (el que oye va en la CPU).
+    pub recurso: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -7,6 +7,7 @@
 //! Qué hay cargado:
 //! - Los modelos de lenguaje, lo que diga Llama-Swap (`/running`). Se descargan uno a uno.
 //! - ComfyUI, si tiene modelos en la gráfica (`/system_stats`). Se sueltan con `/free`.
+//! - El Libra del servicio de voz, lo que diga él (`/estado`). Se suelta con `/descargar`.
 //! - Lo que vive dentro de un programa (el Libra de Echo), lo que diga él. Para descargarlo se le pide por su canal.
 //!
 //! Qué se descarga:
@@ -52,6 +53,7 @@ enum Fuente {
     /// Los modelos en marcha, y el puerto de cada uno.
     Modelos(BTreeMap<String, u16>),
     ComfyUI,
+    Voz,
     Cliente,
 }
 
@@ -286,6 +288,10 @@ impl Reparto {
                     let puerto = app.motor_llm();
                     pedir(move || m.keys().all(|m| puerto.is_some_and(|p| enviar(&format!("http://127.0.0.1:{p}/api/models/unload/{m}"), None)))).await
                 }
+                Fuente::Voz => {
+                    let puerto = app.voz().map(|v| v.0);
+                    pedir(move || puerto.is_some_and(|p| enviar(&format!("http://127.0.0.1:{p}/descargar"), None))).await
+                }
                 Fuente::ComfyUI => {
                     let puerto = app.puerto_comfyui();
                     pedir(move || puerto.is_some_and(|p| enviar(&format!("http://127.0.0.1:{p}/free"), Some(json!({ "unload_models": true, "free_memory": true }))))).await
@@ -345,8 +351,9 @@ impl Reparto {
 
     /// Qué tienen cargado Llama-Swap y ComfyUI.
     async fn sondeo(&self, app: &App) {
-        let (llm, comfy) = (app.motor_llm(), app.puerto_comfyui());
-        let Some((modelos, comfy)) = tokio::task::spawn_blocking(move || {
+        let (llm, comfy, voz) = (app.motor_llm(), app.puerto_comfyui(), app.voz());
+        let puerto_voz = voz.as_ref().map(|v| v.0);
+        let Some((modelos, comfy, hablando)) = tokio::task::spawn_blocking(move || {
             let abiertos = puertos_en_escucha();
             let leer = |p: Option<u16>, ruta: &str| p.filter(|p| abiertos.contains(p)).and_then(|p| crate::gpu::leer_de(&format!("http://127.0.0.1:{p}{ruta}")));
             let modelos: Vec<(String, u16)> = leer(llm, "/running")
@@ -359,7 +366,8 @@ impl Reparto {
                     Some((m["model"].as_str()?.to_string(), puerto))
                 })
                 .collect();
-            (modelos, leer(comfy, "/system_stats").is_some_and(|v| v["devices"][0]["torch_vram_total"].as_f64().unwrap_or(0.0) > COMFY_CARGADO))
+            let comfy = leer(comfy, "/system_stats").is_some_and(|v| v["devices"][0]["torch_vram_total"].as_f64().unwrap_or(0.0) > COMFY_CARGADO);
+            (modelos, comfy, leer(puerto_voz, "/estado").is_some_and(|v| v["libra"] == true))
         })
         .await
         .ok() else {
@@ -374,6 +382,14 @@ impl Reparto {
             d.poner(clave("", recurso), Fuente::Modelos(m), hay, ahora);
         }
         d.poner(clave("", "comfyui"), Fuente::ComfyUI, comfy, ahora);
+        if let Some((_, r)) = voz {
+            let k = clave("", &r);
+            d.poner(k.clone(), Fuente::Voz, hablando, ahora);
+            // Solo se carga a petición de un programa, aunque su turno haya sido tan corto que no se haya visto.
+            if let Some(c) = d.cargados.get_mut(&k) {
+                c.nuestro = true;
+            }
+        }
     }
 
     // ---------- Medir ----------
@@ -393,6 +409,7 @@ impl Reparto {
                 }
             }
             puertos.extend(app.puerto_comfyui().map(|p| (p, "comfyui".to_string())));
+            puertos.extend(app.voz());
             // Lo que tiene cada programa que no es de todos: si solo es una cosa, su tamaño es lo que ocupa el programa.
             let mut ex: HashMap<String, BTreeSet<String>> = HashMap::new();
             let activas = d.arb.activos().into_iter().flat_map(|i| d.arb.claves(&[i])).collect::<Vec<_>>();

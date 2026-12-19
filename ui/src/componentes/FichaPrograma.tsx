@@ -228,7 +228,7 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
             </div>
           </section>
 
-          {p.pasarela && <Llm p={p} />}
+          {(p.pasarela || p.voz) && <Llm key={`llm-${p.id}`} p={p} />}
 
           {p.registros.length > 0 && (
             <section>

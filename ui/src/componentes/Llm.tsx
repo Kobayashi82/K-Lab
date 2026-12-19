@@ -33,11 +33,12 @@ function Estado({ p }: { p: PeticionLlm }) {
   );
 }
 
-/** Qué modelo hay cargado, quién lo pide y lo que tarda. */
+/** Qué modelo hay cargado, quién lo pide y lo que tarda: de los de lenguaje o de los de voz. */
 export default function Llm({ p }: { p: Ficha }) {
   const { hacer } = useKLab();
   const [d, setD] = useState<EstadoLlm | null>(null);
-  const cargar = useCallback(() => api.llm().then(setD, () => {}), []);
+  const voz = !!p.voz;
+  const cargar = useCallback(() => (voz ? api.voz() : api.llm()).then(setD, () => {}), [voz]);
   useEffect(() => {
     cargar();
     const t = setInterval(cargar, CADA);
@@ -60,14 +61,18 @@ export default function Llm({ p }: { p: Ficha }) {
                 <strong>{m.modelo}</strong>
                 <small>{[CARGA[m.estado] ?? m.estado, m.quien && `último: ${m.quien}, hace ${hace(m.cuando)}`].filter(Boolean).join(" · ")}</small>
               </span>
-              <button type="button" className="btn btn-fantasma btn-icono btn-peq" title="Descargarlo de la gráfica" aria-label={`Descargar ${m.modelo} de la gráfica`} onClick={() => hacer("No se pudo descargar", () => api.llmDescargar(m.modelo)).then(cargar)}>
-                <LogOut size={14} />
-              </button>
+              {voz && m.modelo !== "Libra" ? (
+                <span className="tenue">en la CPU</span>
+              ) : (
+                <button type="button" className="btn btn-fantasma btn-icono btn-peq" title="Descargarlo de la gráfica" aria-label={`Descargar ${m.modelo} de la gráfica`} onClick={() => hacer("No se pudo descargar", () => (voz ? api.vozDescargar() : api.llmDescargar(m.modelo))).then(cargar)}>
+                  <LogOut size={14} />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="tenue act-nota">{d.encendido ? "Ninguno cargado." : `${p.nombre} está cerrado: se abre solo cuando un programa pide un modelo.`}</p>
+        <p className="tenue act-nota">{d.encendido ? "Ninguno cargado." : `${p.nombre} está cerrado: se abre solo cuando un programa ${voz ? "quiere hablar u oír" : "pide un modelo"}.`}</p>
       )}
       {d.peticiones.length > 0 && (
         <div className="llm-tabla">
@@ -78,7 +83,7 @@ export default function Llm({ p }: { p: Ficha }) {
                 <th>Quién</th>
                 <th title="Hasta que empieza a responder: la espera de la gráfica, la carga del modelo y lo que tarda en leer la petición">Primera respuesta</th>
                 <th>Total</th>
-                <th>Velocidad</th>
+                <th>{voz ? "Qué" : "Velocidad"}</th>
                 <th />
               </tr>
             </thead>
@@ -89,7 +94,7 @@ export default function Llm({ p }: { p: Ficha }) {
                   <td>{x.quien}</td>
                   <td>{seg(x.primera_s)}</td>
                   <td>{seg(x.total_s)}</td>
-                  <td>{velocidad(x)}</td>
+                  <td>{voz ? x.modelo : velocidad(x)}</td>
                   <td>
                     <Estado p={x} />
                   </td>

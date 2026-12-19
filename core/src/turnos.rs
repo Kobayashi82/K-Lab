@@ -30,7 +30,13 @@ pub const RECURSOS: &[(&str, u32, bool)] = &[
     ("acemusic", 8200, false),
     ("comfyui", 10900, true),
     ("letras", 6600, false),
+    // Libra en el servicio de voz de K-Lab («libra» es el de un programa que lleva el suyo).
+    ("voz", 2200, true),
 ];
+
+/// Los de todos que atienden a un programa cada vez: dos programas con uno de estos no van a la vez, aunque quepan. Así
+/// lo urgente corta a lo de fondo en vez de esperar detrás.
+const DE_UNO: &[&str] = &["voz"];
 
 pub fn existe(recurso: &str) -> bool {
     RECURSOS.iter().any(|r| r.0 == recurso)
@@ -521,7 +527,15 @@ impl Arbitro {
         claves.iter().map(|(_, r)| i64::from(self.mib(r))).sum()
     }
 
+    /// Si dos programas piden lo que solo atiende a uno.
+    fn se_estorban(&self, ids: &[u64]) -> bool {
+        DE_UNO.iter().any(|r| ids.iter().filter_map(|i| self.turnos.get(i)).filter(|t| t.necesita.contains(*r)).map(|t| &t.cliente).collect::<BTreeSet<_>>().len() > 1)
+    }
+
     fn cabe(&self, ids: &[u64]) -> bool {
+        if self.se_estorban(ids) {
+            return false;
+        }
         let c = self.claves(ids);
         // Lo de uno solo cabe siempre; y los que usan parte de eso mismo no añaden nada.
         self.suma(&c) <= i64::from(self.aj.presupuesto_mib) || ids.iter().any(|i| self.claves(&[*i]) == c)
@@ -755,6 +769,24 @@ mod tests {
         for (n, p) in [(&[][..], "inmediata"), (&["gpt5"][..], "inmediata"), (&["bonsai"][..], "ya")] {
             assert_eq!(a.0.crear("echo", &lista(n), p, 60.0, None).unwrap_err().0, 400);
         }
+    }
+
+    #[test]
+    fn la_voz_de_uno_en_uno() {
+        let mut a = A::new();
+        let (radio, otro) = (a.pide("radio-slop", &["voz"], "fondo"), a.pide("k-fitness", &["voz"], "fondo"));
+        assert_eq!((a.e(radio), a.e(otro)), (Activo, Esperando));
+        // Echo corta a la radio, con sitio de sobra; y mientras la tiene, los demás esperan.
+        let echo = a.pide("echo", &["voz"], "inmediata");
+        assert_eq!((a.e(radio), a.e(echo)), (Cancelando, Esperando));
+        a.0.soltar(radio);
+        assert_eq!((a.e(echo), a.e(otro)), (Activo, Esperando));
+        // Un mismo programa puede tener dos turnos.
+        let mas = a.pide("echo", &["voz"], "rapida");
+        assert_eq!(a.e(mas), Activo);
+        a.0.soltar(echo);
+        a.0.soltar(mas);
+        assert_eq!(a.e(otro), Activo);
     }
 
     #[test]

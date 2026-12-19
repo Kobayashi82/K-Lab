@@ -1,0 +1,29 @@
+[project]
+name = "klab-voz"
+version = "0.1.0"
+description = "El servicio de voz de K-Lab: Libra (TTS) y Parakeet v3 (STT), con la API de audio de OpenAI"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.10",
+    "libra-tts",
+    "numpy>=2.5.5",
+    "onnx-asr[hub]>=0.12.0,<0.13",
+    "onnxruntime==1.32.0",
+    "safetensors>=0.8.0",
+    "soundfile>=0.14.0",
+    "soxr>=1.2.0",
+    "tokenizers>=0.23.3,<1",
+    "torch==2.14.1",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+libra-tts = { url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

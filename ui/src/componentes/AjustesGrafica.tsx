@@ -1,19 +1,55 @@
-import { Plus, Save, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AppWindow, FolderOpen, Loader2, Plus, Save, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import type { AjustesGpu } from "../api";
 import { useKLab } from "../estado";
 import CajaTexto from "./CajaTexto";
-import { Boton, Interruptor } from "./comunes";
+import { memoria } from "../formato";
+import { Boton, Interruptor, Menu } from "./comunes";
+
+/** Los programas abiertos en el PC, con un buscador. Los que ya están en la lista no salen. */
+function ElegirAbierto({ ya, elegir }: { ya: string[]; elegir: (exe: string) => void }) {
+  const [lista, setLista] = useState<Awaited<ReturnType<typeof api.abiertos>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
+  useEffect(() => {
+    api.abiertos().then(setLista, (e) => setError(String((e as Error).message ?? e)));
+  }, []);
+  const b = busca.trim().toLowerCase();
+  const salen = lista?.filter((x) => !ya.includes(x.exe) && (!b || x.exe.includes(b) || x.nombre.toLowerCase().includes(b)));
+  return (
+    <div className="elegir-abierto">
+      <CajaTexto icono={Search} valor={busca} onValor={setBusca} placeholder="Buscar entre los abiertos" spellCheck={false} autoFocus onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), salen?.length === 1 && elegir(salen[0].exe))} />
+      <div className="elegir-abierto-lista">
+        {error && <p className="rojo">{error}</p>}
+        {!lista && !error && <Loader2 className="girar" size={16} />}
+        {salen?.length === 0 && <p className="tenue">Ninguno.</p>}
+        {salen?.map((x) => (
+          <button key={x.exe} type="button" className="opcion" onClick={() => elegir(x.exe)}>
+            <span className="opcion-texto">
+              {x.nombre}
+              <small>{x.exe}</small>
+            </span>
+            {x.vram >= 50 && <span className="tenue">{memoria(x.vram)}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Una lista de programas (`juego.exe`), con su × cada uno y una caja para añadir. */
 function ListaProgramas({ valor, poner, titulo }: { valor: string[]; poner: (v: string[]) => void; titulo: string }) {
   const [nuevo, setNuevo] = useState("");
-  const anadir = () => {
-    let exe = nuevo.trim().toLowerCase();
+  const archivo = useRef<HTMLInputElement>(null);
+  const meter = (nombre: string) => {
+    let exe = nombre.trim().toLowerCase();
     if (!exe) return;
-    if (!exe.includes(".")) exe += ".exe";
+    if (!exe.endsWith(".exe")) exe += ".exe";
     if (!valor.includes(exe)) poner([...valor, exe].sort());
+  };
+  const anadir = () => {
+    meter(nuevo);
     setNuevo("");
   };
   return (
@@ -40,6 +76,28 @@ function ListaProgramas({ valor, poner, titulo }: { valor: string[]; poner: (v: 
           }}
         />
         <Boton pequeno icono={Plus} title="Añadir" disabled={!nuevo.trim()} onClick={anadir} />
+        <Menu
+          boton={(abrir) => (
+            <Boton pequeno icono={AppWindow} onClick={abrir} title="Elegir entre los programas abiertos en el PC" />
+          )}
+        >
+          {(cerrar) => (
+            <ElegirAbierto
+              ya={valor}
+              elegir={(exe) => {
+                meter(exe);
+                cerrar();
+              }}
+            />
+          )}
+        </Menu>
+        {/* Solo hace falta el nombre: el archivo no se lee ni se envía. Desde otro equipo serían sus archivos, no los del PC. */}
+        {api.enEstePc && (
+          <>
+            <Boton pequeno icono={FolderOpen} onClick={() => archivo.current?.click()} title="Examinar: buscar el programa en el disco" />
+            <input ref={archivo} type="file" accept=".exe" hidden onChange={(e) => (meter(e.target.files?.[0]?.name ?? ""), (e.target.value = ""))} />
+          </>
+        )}
       </span>
     </div>
   );

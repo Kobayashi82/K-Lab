@@ -355,6 +355,15 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         }
         // Los modelos de lenguaje: lo cargado y quién pide qué (llm.rs).
         "llm" => serde_json::to_value(crate::llm::estado(&app)).map_err(|e| e.to_string()),
+        "voz" => serde_json::to_value(crate::llm::estado_voz(&app)).map_err(|e| e.to_string()),
+        // Libra, fuera de la gráfica (Parakeet va en la CPU), si nadie la está usando.
+        "voz_descargar" => {
+            let (_, r) = app.voz().ok_or("no hay servicio de voz")?;
+            if tauri::async_runtime::block_on(app.reparto.liberar(&app, Some(&[r]))).is_empty() {
+                return Err("la está usando un programa".into());
+            }
+            Ok(Value::Null)
+        }
         "llm_descargar" => {
             crate::llm::descargar(&app, a.get("modelo").and_then(Value::as_str).ok_or("falta el modelo")?)?;
             Ok(Value::Null)
@@ -365,6 +374,8 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             app.reparto.con(|r| if poner { r.pausar(minutos.map(f64::from)) } else { r.reanudar() });
             Ok(Value::Null)
         }
+        // Los programas abiertos en el PC, para elegir uno.
+        "abiertos" => serde_json::to_value(app.con_sondeo(|s, _, _| s.abiertos())).map_err(|e| e.to_string()),
         // Los ajustes del reparto; con `cambios`, antes los cambia.
         "gpu_ajustes" => app.reparto.ajustes(a.get("cambios")),
         "gpu_olvidar" => {

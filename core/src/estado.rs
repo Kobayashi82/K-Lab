@@ -53,6 +53,22 @@ pub struct Otro {
     pub gpu: f32,
 }
 
+/// De Windows, aunque no deje ver su ruta.
+const PROTEGIDOS: &[&str] = &[
+    "dwm.exe", "csrss.exe", "smss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe", "fontdrvhost.exe", "msmpeng.exe", "nissrv.exe", "mpdefendercoreservice.exe",
+    "securityhealthservice.exe", "audiodg.exe", "lsaiso.exe", "vmmem.exe", "vmmemwsl.exe", "sgrmbroker.exe", "wudfhost.exe", "spoolsv.exe",
+];
+
+/// Un programa abierto, para elegirlo de una lista.
+#[derive(Debug, Clone, Serialize)]
+pub struct Abierto {
+    /// En minúsculas (`juego.exe`).
+    pub exe: String,
+    pub nombre: String,
+    /// MB.
+    pub vram: u64,
+}
+
 /// La CPU y la memoria de todo el PC.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Sistema {
@@ -170,6 +186,28 @@ impl Sondeo {
         }
         let mut v: Vec<Otro> = por.into_values().collect();
         v.sort_by_key(|o| std::cmp::Reverse((o.vram, o.ram)));
+        v
+    }
+
+    /// Los programas abiertos, uno por ejecutable: antes los que usan la gráfica. Los de Windows, no.
+    pub fn abiertos(&self) -> Vec<Abierto> {
+        let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase() + "\\";
+        let mut por: HashMap<String, Abierto> = HashMap::new();
+        for p in self.sys.processes().values() {
+            let ruta = p.exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+            if ruta.to_lowercase().starts_with(&windir) || p.pid().as_u32() <= 4 {
+                continue;
+            }
+            let exe = p.name().to_string_lossy().to_lowercase();
+            if !exe.ends_with(".exe") || (ruta.is_empty() && PROTEGIDOS.contains(&exe.as_str())) {
+                continue;
+            }
+            // De un programa abierto como administrador no se sabe la ruta: queda su nombre.
+            let nombre = if ruta.is_empty() { exe.trim_end_matches(".exe").to_string() } else { crate::version::descripcion(&ruta) };
+            por.entry(exe.clone()).or_insert(Abierto { exe, nombre, vram: 0 }).vram += self.vram(p.pid().as_u32());
+        }
+        let mut v: Vec<Abierto> = por.into_values().collect();
+        v.sort_by(|a, b| b.vram.cmp(&a.vram).then_with(|| a.nombre.to_lowercase().cmp(&b.nombre.to_lowercase())));
         v
     }
 

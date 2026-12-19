@@ -4,6 +4,9 @@
 //! - pide el turno de la gráfica (reparto.rs) por los programas que no lo piden, como Open WebUI;
 //! - apunta quién pide qué modelo y lo que tarda, para enseñarlo en la ficha.
 //!
+//! Lo de `/v1/audio/` va al servicio de voz (`[voz]` en su manifiesto), con el mismo trato: los programas tienen una sola
+//! dirección para todo. Hablar pide turno; oír, que va en la CPU, no.
+//!
 //! Qué puerto, qué motor y qué recurso usa cada modelo lo dice el manifiesto (`[pasarela]`). Si el puerto está ocupado
 //! (Llama-Swap abierto a mano sin K-Lab lo coge él), se espera a que quede libre.
 
@@ -50,6 +53,8 @@ pub struct Peticion {
     /// Quién la hace: el programa, el ejecutable o la dirección desde la que llega.
     quien: String,
     modelo: String,
+    /// Es del servicio de voz.
+    voz: bool,
     /// `turno` (espera la gráfica), `motor` (el modelo carga o piensa), `responde`, `bien`, `mal` o `cortada`.
     estado: &'static str,
     codigo: Option<u16>,
@@ -119,10 +124,19 @@ async fn aparte<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Op
 async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<SocketAddr>, req: Request) -> Response {
     let Some((p, g)) = motor(&app.state::<App>()) else { return fallo(StatusCode::SERVICE_UNAVAILABLE, "K-Lab no tiene ningún motor de modelos") };
     let ruta = req.uri().path().to_string();
+    let puerto = g.puerto;
+    let audio = ruta.starts_with("/v1/audio/");
+    // Lo de voz, a su servicio; lo demás, a Llama-Swap.
+    let (p, motor, voz) = if audio {
+        let Some((p, v)) = app.state::<App>().manifiestos().into_iter().find_map(|p| p.voz.clone().map(|v| (p, v))) else { return fallo(StatusCode::SERVICE_UNAVAILABLE, "K-Lab no tiene servicio de voz") };
+        (p, v.motor, Some(v.recurso))
+    } else {
+        (p, g.motor, None)
+    };
     // Preguntar qué hay cargado no arranca nada.
     let arranca = ruta.starts_with("/v1/") || ruta.starts_with("/upstream/");
     if !arranca {
-        if !puertos_en_escucha().contains(&g.motor) {
+        if !puertos_en_escucha().contains(&motor) {
             return match ruta.as_str() {
                 "/running" => axum::Json(json!({ "running": [] })).into_response(),
                 "/health" | "/unload" => "OK".into_response(),
@@ -130,11 +144,11 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
                 _ => (StatusCode::SERVICE_UNAVAILABLE, format!("{} está cerrado. Se abre solo cuando un programa pide un modelo.", p.nombre)).into_response(),
             };
         }
-        return crate::pasarela::pasar(req, "", g.motor).await;
+        return crate::pasarela::pasar(req, "", motor).await;
     }
     if req.method() != Method::POST {
-        return match asegurar(&app, &p, g.motor).await {
-            Ok(()) => crate::pasarela::pasar(req, "", g.motor).await,
+        return match asegurar(&app, &p, motor).await {
+            Ok(()) => crate::pasarela::pasar(req, "", motor).await,
             Err(e) => fallo(StatusCode::SERVICE_UNAVAILABLE, &e),
         };
     }
@@ -145,34 +159,50 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
     partes.headers.remove(header::TRANSFER_ENCODING);
     partes.headers.remove(header::EXPECT);
     partes.headers.insert(header::CONTENT_LENGTH, HeaderValue::from(cuerpo.len()));
-    let modelo = serde_json::from_slice::<Value>(&cuerpo).ok().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default();
+    let modelo = match ruta.as_str() {
+        "/v1/audio/speech" => "Hablar".into(),
+        "/v1/audio/transcriptions" => "Oír".into(),
+        "/v1/audio/load" => "Cargar".into(),
+        _ => serde_json::from_slice::<Value>(&cuerpo).ok().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default(),
+    };
+    // Parakeet va en la CPU: ni oír ni cargarlo necesitan la gráfica.
+    let recurso = match &voz {
+        Some(r) => (ruta == "/v1/audio/speech" || (ruta == "/v1/audio/load" && !cuerpo.windows(8).any(|w| w == b"parakeet"))).then(|| r.clone()),
+        None => g.recurso(&modelo).map(str::to_string),
+    };
     let req = Request::from_parts(partes, Body::from(cuerpo));
 
     let (programa, quien) = {
         let app = app.clone();
-        aparte(move || quien(&app, de, g.puerto)).await.unwrap_or((None, de.ip().to_string()))
+        aparte(move || quien(&app, de, puerto)).await.unwrap_or((None, de.ip().to_string()))
     };
     let llm = &app.state::<App>().llm;
     let id = llm.siguiente.fetch_add(1, Ordering::Relaxed);
     {
         let mut l = llm.peticiones.lock().unwrap();
-        l.push_front(Peticion { id, cuando: ahora(), programa, quien: quien.clone(), modelo: modelo.clone(), estado: "turno", codigo: None, turno_s: None, primera_s: None, total_s: None, tokens: None });
-        l.truncate(RECORDADAS);
+        l.push_front(Peticion { id, cuando: ahora(), programa, quien: quien.clone(), modelo, voz: audio, estado: "turno", codigo: None, turno_s: None, primera_s: None, total_s: None, tokens: None });
+        // Echo pide mucha voz: que no se lleve por delante las de los modelos.
+        let mut quedan = RECORDADAS;
+        l.retain(|p| {
+            let sobra = p.voz == audio && quedan == 0;
+            quedan = quedan.saturating_sub(usize::from(p.voz == audio));
+            !sobra
+        });
     }
     // Desde aquí, si quien pide se va, se suelta todo y la petición queda como cortada.
     let mut marca = Marca { app: app.clone(), id, inicio: Instant::now(), turno: None, acabada: false };
 
-    if let Err(e) = asegurar(&app, &p, g.motor).await {
+    if let Err(e) = asegurar(&app, &p, motor).await {
         marca.acabar(Some(503), None);
         return fallo(StatusCode::SERVICE_UNAVAILABLE, &e);
     }
-    if let Some(recurso) = g.recurso(&modelo) {
-        marca.turno = reparto::turno_para(&app, recurso, &quien, ESPERA_TURNO).await;
+    if let Some(recurso) = recurso {
+        marca.turno = reparto::turno_para(&app, &recurso, &quien, ESPERA_TURNO).await;
     }
     let s = marca.segundos();
     llm.cambiar(id, |p| (p.estado, p.turno_s) = ("motor", Some(s)));
 
-    let resp = crate::pasarela::pasar(req, "", g.motor).await;
+    let resp = crate::pasarela::pasar(req, "", motor).await;
     let codigo = resp.status().as_u16();
     llm.cambiar(id, |p| p.codigo = Some(codigo));
     resp.map(|b| Body::new(Seguida { cuerpo: b, marca, empezada: false, cola: Vec::new() }))
@@ -333,11 +363,29 @@ fn sin_variante(modelo: &str) -> &str {
     modelo.split(':').next().unwrap_or(modelo)
 }
 
+/// Lo mismo, del servicio de voz.
+pub fn estado_voz(app: &App) -> Option<Value> {
+    let (_, g) = motor(app)?;
+    let (puerto, _) = app.voz()?;
+    let encendido = puertos_en_escucha().contains(&puerto);
+    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| p.voz).cloned().collect();
+    let dicho = encendido.then(|| gpu::leer_de(&format!("http://127.0.0.1:{puerto}/estado"))).flatten().unwrap_or_default();
+    let cargados: Vec<Cargado> = [("libra", "Libra", "Hablar"), ("parakeet", "Parakeet v3", "Oír")]
+        .into_iter()
+        .filter(|m| dicho[m.0] == true)
+        .map(|(_, nombre, que)| {
+            let ultima = peticiones.iter().find(|p| p.modelo == que);
+            Cargado { modelo: nombre.into(), estado: "ready".into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando) }
+        })
+        .collect();
+    Some(json!({ "puerto": g.puerto, "motor": puerto, "escucha": app.llm.escucha.load(Ordering::Relaxed), "encendido": encendido, "cargados": cargados, "peticiones": peticiones }))
+}
+
 /// Lo cargado y las últimas peticiones.
 pub fn estado(app: &App) -> Option<Value> {
     let (_, g) = motor(app)?;
     let encendido = puertos_en_escucha().contains(&g.motor);
-    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().cloned().collect();
+    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| !p.voz).cloned().collect();
     let dicho = encendido.then(|| gpu::leer_de(&format!("http://127.0.0.1:{}/running", g.motor))).flatten();
     let cargados: Vec<Cargado> = dicho
         .as_ref()

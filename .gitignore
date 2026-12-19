@@ -14,3 +14,7 @@ dist/
 # El icono de la carpeta, que pone K-Lab
 /desktop.ini
 /klab*.ico
+
+# Python
+.venv/
+__pycache__/

@@ -181,7 +181,7 @@ fn pagina_hf(repo: &str, commit: Option<&str>, pedido: Option<&str>, todos: &Ori
     let cerrada = !matches!(v["gated"], Value::Bool(false) | Value::Null) && opciones.first().and_then(|o| o.archivos.first()).is_some_and(|p| !se_deja(p));
     let configuracion = a.iter().filter(|(k, r)| CONFIGURACION.contains(&extension(k).as_str()) && !es_texto(k) && !ultimo(k).starts_with('.') && r.bytes < 100_000_000).map(|(k, r)| pieza_hf(repo, commit, k, r)).collect();
     let codigo = a.keys().filter(|k| k.ends_with(".py")).cloned().collect();
-    let rutas: Vec<&str> = opciones.iter().filter(|o| o.elegida).chain(&opciones).map(|o| o.clave.as_str()).collect();
+    let principal = opciones.iter().find(|o| o.elegida).or(opciones.first()).map(|o| o.clave.clone()).unwrap_or_default();
     // Si sustituye a uno de aquí, a su lado.
     let hermano = todos.iter().find(|(_, o)| o.archivo.is_some() && o.repo.as_deref().is_some_and(|r| r == repo || sustituye(r, repo))).and_then(|(k, _)| {
         // Y en la misma variante que se usa.
@@ -199,7 +199,7 @@ fn pagina_hf(repo: &str, commit: Option<&str>, pedido: Option<&str>, todos: &Ori
     });
     let nombre = ultimo(repo);
     let limpio = nombre.get(..noticias::sin_envase(repo).len()).unwrap_or(nombre).replace(['-', '_'], " ");
-    let (base, carpeta) = hermano.unwrap_or_else(|| (sugerir_base(&rutas, v["pipeline_tag"].as_str().unwrap_or_default(), "", hay), limpio));
+    let (base, carpeta) = hermano.unwrap_or_else(|| (sugerir_base(&[&principal], v["pipeline_tag"].as_str().unwrap_or_default(), "", hay), limpio));
     Ok(Pagina { titulo: repo.into(), url: format!("https://huggingface.co/{repo}"), cerrada, configuracion, codigo, base, carpeta, opciones })
 }
 

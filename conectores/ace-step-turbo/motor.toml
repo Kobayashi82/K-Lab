@@ -1,0 +1,11 @@
+# ACE Step 1.5 Turbo, para las pruebas de música del Sandbox: entero en la gráfica, que es como más corre.
+nombre = "ACE Step 1.5 Turbo"
+hace = "componer"
+va_en = ["grafica"]
+# Usa casi 11 GB si los hay; pidiéndolos todos, no le tocaría nunca con algo abierto.
+mib = 9000
+modelos = ['{raiz}\Modelos\Audio\ACE Step\acestep-v15-turbo', '{raiz}\Modelos\Audio\ACE Step\acestep-5Hz-lm-1.7B', '{raiz}\Modelos\Audio\ACE Step\vae']
+
+[consola]
+ejecutar = '{raiz}\Audio\ACE Step\ACE Step\.venv\Scripts\python.exe'
+argumentos = ['..\ace_step.py', "{puerto}", '{raiz}\Audio\ACE Step\ACE Step', "acestep-v15-turbo", "vllm"]

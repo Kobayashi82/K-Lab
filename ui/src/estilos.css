@@ -904,8 +904,6 @@ svg.lucide-cpu { color: #a3e635; }
 .sb-titulo { flex: 1 1 200px; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 .sb-elprompt { margin: 0 0 16px; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); color: var(--texto-2); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
 .sb-pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.sb-pasos.enlace { cursor: pointer; border-radius: var(--radio-peq); outline-offset: 6px; }
-.sb-pasos.enlace:hover .sb-paso-nombre { color: var(--acento); }
 .sb-tarjeta strong { display: flex; align-items: flex-start; gap: 8px; padding-right: 64px; }
 .sb-tarjeta .chip { flex: none; }
 .sb-pasos li { display: flex; align-items: center; gap: 10px; }
@@ -1010,6 +1008,11 @@ svg.lucide-cpu { color: #a3e635; }
 .sb-siempre input { margin: 0; accent-color: var(--acento); }
 .sb-partida > .sb-siempre, .sb-audio > .sb-siempre { flex: 1 0 100%; }
 .sb-guardadas .sb-hace { display: flex; gap: 4px; }
+.sb-dura { max-width: 150px; }
+.sb-cantada { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.sb-letra summary { cursor: pointer; color: var(--texto-2); }
+.sb-letra p { margin: 6px 0 0; white-space: pre-wrap; color: var(--texto-2); }
+.segmentos button:disabled { opacity: 0.4; cursor: default; }
 .sb-transcribir { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 .sb-transcribir select { width: auto; max-width: 100%; }
 .sb-voz { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; }
@@ -1069,5 +1072,6 @@ svg.lucide-cpu { color: #a3e635; }
   .sb-textos li textarea:nth-of-type(2) { grid-column: 2; }
   .sb-textos li.con-imagenes, .sb-textos li.con-audio { grid-template-columns: auto 1fr auto; }
   .sb-textos li.con-audio textarea { grid-column: 2; }
+  .sb-textos li .sb-cantada { grid-column: 2; }
   .sb-textos li.con-imagenes textarea { grid-column: 2; grid-row: 2; }
 }

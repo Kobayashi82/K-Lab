@@ -1,16 +1,19 @@
 """Para conectar con el Sandbox un motor de voz que se está probando. Solo usa lo que trae Python: vale con cualquier entorno.
 
     from conector import servir
-    servir(puerto, cargar, hablar=...)       # o transcribir=...
+    servir(puerto, cargar, hablar=...)       # o transcribir=... o componer=...
 
     cargar(d)        deja el modelo listo. `d` puede traer `muestra` (el audio de la voz que hay que clonar) y
                      `muestra_texto` (lo que dice)
     hablar(d)        devuelve un WAV. `d`: input, voice, lang, seed y, si hay que clonar, `muestra` y `muestra_texto`
+    componer(d)      devuelve el WAV de una canción. `d`: input (el estilo), lyrics (vacía si es instrumental), duration,
+                     lang y seed
     transcribir(audio, idioma)   devuelve el texto de un WAV
 
 La API es la de los motores de K-Lab (`comun.py`). Se llama a todo en el mismo hilo, y de uno en uno.
 """
 import json
+import subprocess
 import traceback
 from email.parser import BytesParser
 from email.policy import HTTP
@@ -22,7 +25,15 @@ def formulario(tipo: str, cuerpo: bytes) -> dict[str, bytes]:
     return {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in m.iter_parts()}
 
 
-def servir(puerto: int, cargar, hablar=None, transcribir=None):
+def a_wav(audio: bytes) -> bytes:
+    """Cualquier audio, en WAV de 16 bits. Con ffmpeg."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-vn", "-c:a", "pcm_s16le", "-f", "wav", "-bitexact", "pipe:1"], input=audio, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode or not r.stdout:
+        raise RuntimeError("no se entiende el audio que ha hecho")
+    return r.stdout
+
+
+def servir(puerto: int, cargar, hablar=None, transcribir=None, componer=None):
     class Manejador(BaseHTTPRequestHandler):
         cargado = False
 
@@ -48,10 +59,10 @@ def servir(puerto: int, cargar, hablar=None, transcribir=None):
                 if self.path == "/v1/audio/load":
                     self.asegurar(json.loads(cuerpo or b"{}"))
                     self.responder(200, {"cargado": True})
-                elif self.path == "/v1/audio/speech" and hablar:
+                elif hace := {"/v1/audio/speech": hablar, "/v1/audio/music": componer}.get(self.path):
                     d = json.loads(cuerpo)
                     self.asegurar(d)
-                    self.responder(200, hablar(d), "audio/wav")
+                    self.responder(200, hace(d), "audio/wav")
                 elif self.path == "/v1/audio/transcriptions" and transcribir:
                     f = formulario(self.headers["Content-Type"], cuerpo)
                     self.asegurar({})

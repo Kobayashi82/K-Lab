@@ -10,6 +10,7 @@ export function queCambia(antes: Prueba, ahora: Prueba): string {
     otro((p) => p.prompt) && "otro prompt",
     otro((p) => p.textos.map((t) => t.imagenes ?? [])) && "otras imágenes",
     audios ? otro((p) => p.textos.map((t) => t.audio)) && "otros audios" : otro((p) => p.textos.map((t) => t.texto)) && "otros textos",
+    otro((p) => p.textos.map((t) => t.letra ?? "")) && "otra letra",
     otro((p) => p.documentos) && "otros documentos",
     otro((p) => p.idioma) && "otro idioma",
     otro((p) => p.imagen) && "otro tamaño",

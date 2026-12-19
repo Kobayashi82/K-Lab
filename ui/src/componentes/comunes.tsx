@@ -110,9 +110,9 @@ export function Barra({ valor, total, color, alto = 6, partes }: { valor: number
   );
 }
 
-export function Boton({ icono: Icono, children, onClick, tipo = "normal", disabled, title, pequeno }: { icono?: LucideIcon; children?: ReactNode; onClick?: () => void; tipo?: "normal" | "primario" | "peligro" | "fantasma"; disabled?: boolean; title?: string; pequeno?: boolean }) {
+export function Boton({ icono: Icono, children, onClick, tipo = "normal", disabled, title, etiqueta, pequeno }: { icono?: LucideIcon; /** Lo que es un botón de solo un icono, para los lectores de pantalla, si no lleva `title`. */ etiqueta?: string; children?: ReactNode; onClick?: () => void; tipo?: "normal" | "primario" | "peligro" | "fantasma"; disabled?: boolean; title?: string; pequeno?: boolean }) {
   return (
-    <button type="button" className={`btn btn-${tipo}${pequeno ? " btn-peq" : ""}${children ? "" : " btn-icono"}`} onClick={onClick} disabled={disabled} title={title}>
+    <button type="button" className={`btn btn-${tipo}${pequeno ? " btn-peq" : ""}${children ? "" : " btn-icono"}`} onClick={onClick} disabled={disabled} title={title} aria-label={etiqueta}>
       {Icono && <Icono size={pequeno ? 14 : 15} />}
       {children}
     </button>

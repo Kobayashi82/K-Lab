@@ -1,0 +1,10 @@
+# ACE Music v1 Flash, para las pruebas de música del Sandbox: un servicio aparte del que abre el usuario.
+nombre = "ACE Music v1 Flash"
+hace = "componer"
+va_en = ["grafica"]
+mib = 9000
+modelos = ['{raiz}\Modelos\Audio\ACE Music']
+
+[consola]
+ejecutar = '..\..\voz\parakeet\.venv\Scripts\python.exe'
+argumentos = ["conecta.py", "{puerto}", '{raiz}\Audio\ACE Music\ACE Music']

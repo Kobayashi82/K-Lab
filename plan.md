@@ -395,6 +395,13 @@ como la última. El resultado toma el tamaño de la primera.
 
 «Probar modelos» enseña todos los flujos: los que no valen para esa prueba, en gris y con el motivo.
 
+Crear y editar son la misma pestaña (usuario, 2026-12-19): al hacer la prueba se elige «Solo crear», «Una referencia» o «Varias
+referencias», como en vídeo. Por dentro siguen siendo dos tipos, `imagen` y `edicion`.
+
+**Música: hecho** (`sandbox/voz.rs`, `conectores/`), con ACE Music v1 Flash y ACE Step 1.5 Turbo y XL. Cada canción es un estilo y una
+letra, o instrumental, con la misma duración para todos. El Sandbox abre su propia copia de cada programa y guarda las canciones en
+sus resultados, en FLAC. Al pasar de una versión a otra, sigue por el mismo segundo.
+
 **Embeddings: hecho** (`sandbox/embeddings.rs`). Unos documentos y unas preguntas, con cuál responde a cada una; se puntúa
 solo: cuántas veces queda el primero o entre los tres primeros. Los GGUF de embeddings se reconocen por su cabecera
 (`pooling_type`) y los carga el `llama-server` del Sandbox, en la gráfica o en la CPU. El prefijo que quiere cada modelo lo pone
@@ -405,7 +412,7 @@ principio, o de la del principio y la del final; la misma duración y el mismo t
 las medidas van en las casillas con título `Width`, `Height` y `Duration`. En MiniMax todo va dentro del nodo Extender, y se le
 cambia el número para no pisar el proyecto del usuario. «Regenerate 1080p» no entra: parte de un vídeo ya hecho.
 
-El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Quedan visión, música, y quitar fondo y ampliar, que no llevan instrucción.
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Quedan visión, y quitar fondo y ampliar, que no llevan instrucción.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

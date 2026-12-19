@@ -40,6 +40,9 @@ const EJEMPLOS: &str = include_str!("sandbox/ejemplos.json");
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Texto {
     texto: String,
+    /// La letra, en las de música. Sin ella, es instrumental; el texto es el estilo.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    letra: String,
     /// Una respuesta buena, para tenerla al lado al comparar. No se le enseña al modelo.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     referencia: String,
@@ -92,6 +95,8 @@ pub enum Tipo {
     Hablar,
     /// Un audio y que escriba lo que dice.
     Oir,
+    /// Un estilo y, si se canta, una letra.
+    Musica,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -117,7 +122,7 @@ pub struct Prueba {
     /// El tamaño, en las de imagen y en las de vídeo que no parten de una.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     imagen: Option<Tamano>,
-    /// Lo que dura cada uno, en las de vídeo.
+    /// Lo que dura cada uno, en las de vídeo y de música.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     segundos: Option<u32>,
     /// El idioma que se le dice al motor, en las de voz. Sin él, lo reconoce solo.
@@ -155,6 +160,7 @@ impl Prueba {
                 None => serde_json::to_vec(&(self.ajustes.semilla, &self.idioma, t)),
                 Some(m) => serde_json::to_vec(&(self.ajustes.semilla, &self.idioma, t, m)),
             },
+            Tipo::Musica => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.segundos, &self.idioma, self.textos.iter().map(|t| (&t.texto, &t.letra)).collect::<Vec<_>>())),
             Tipo::Oir => serde_json::to_vec(&(&self.idioma, self.textos.iter().map(|t| &t.audio).collect::<Vec<_>>())),
             Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
         }
@@ -175,14 +181,20 @@ impl Prueba {
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
         ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
         ensure!(matches!(self.tipo, Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "solo las de edición y las de vídeo parten de una imagen");
-        let de_voz = matches!(self.tipo, Tipo::Hablar | Tipo::Oir);
+        let de_voz = matches!(self.tipo, Tipo::Hablar | Tipo::Oir | Tipo::Musica);
+        ensure!(self.tipo == Tipo::Musica || self.textos.iter().all(|t| t.letra.is_empty()), "solo las de música llevan letra");
         ensure!(de_voz || self.idioma.is_none(), "solo las de voz llevan idioma");
         ensure!(self.tipo == Tipo::Hablar || self.muestra.is_none(), "solo las de hablar clonan una voz");
         ensure!(self.idioma.as_deref().is_none_or(|i| i.len() == 2 && i.bytes().all(|b| b.is_ascii_lowercase())), "el idioma son dos letras: es, en...");
         ensure!(self.textos.iter().all(|t| t.audio.is_some() == (self.tipo == Tipo::Oir)), "{}", if self.tipo == Tipo::Oir { "hay un caso sin audio" } else { "solo las de oír parten de un audio" });
         if de_voz {
-            ensure!(self.imagen.is_none() && self.segundos.is_none() && self.documentos.is_empty(), "las de voz solo llevan textos");
-            ensure!(self.textos.iter().all(|t| t.texto.chars().count() <= 5000), "cada texto puede tener 5000 letras como mucho");
+            ensure!(self.imagen.is_none() && self.documentos.is_empty(), "las de voz y de música solo llevan textos");
+            if self.tipo == Tipo::Musica {
+                ensure!(self.segundos.is_some_and(|s| (10..=240).contains(&s)), "una canción puede durar de 10 a 240 segundos");
+            } else {
+                ensure!(self.segundos.is_none(), "las de voz no llevan duración");
+            }
+            ensure!(self.textos.iter().all(|t| t.texto.chars().count().max(t.letra.chars().count()) <= 5000), "cada texto puede tener 5000 letras como mucho");
             return Ok(());
         }
         ensure!(self.tipo == Tipo::Video || self.segundos.is_none(), "solo las de vídeo llevan duración");
@@ -559,7 +571,7 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar:
     if matches!(tipo, Tipo::Imagen | Tipo::Edicion | Tipo::Video) {
         return comfy::modelos(app, tipo, imagenes);
     }
-    if matches!(tipo, Tipo::Hablar | Tipo::Oir) {
+    if matches!(tipo, Tipo::Hablar | Tipo::Oir | Tipo::Musica) {
         return voz::modelos(app, tipo, idioma, clonar);
     }
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
@@ -631,7 +643,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                     let mut m: Vec<&str> = suyas.iter().map(|x| x.modelo.nombre.as_str()).collect();
                     m.sort_unstable();
                     m.dedup();
-                    json!({ "id": p.id, "tipo": p.tipo, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "modelos": m, "ultima": ultima, "sin_ver": sin_ver, "valorados": valorados })
+                    json!({ "id": p.id, "tipo": p.tipo, "nombre": p.nombre, "descripcion": p.descripcion, "prompt": p.prompt, "primero": p.textos.first().map(|t| &t.texto), "textos": p.textos.len(), "imagenes": p.imagenes(), "modelos": m, "ultima": ultima, "sin_ver": sin_ver, "valorados": valorados })
                 })
                 .collect();
             Ok(json!({ "pruebas": lista, "marcha": s.ver() }))
@@ -798,7 +810,7 @@ pub fn audio(app: &App, nombre: &str) -> Option<Vec<u8>> {
 
 /// Una imagen, un vídeo o un audio de un resultado, para la web.
 pub fn archivo(app: &App, prueba: &str, pasada: &str, nombre: &str) -> Option<Vec<u8>> {
-    let tallo = [".webp", ".mp4", ".wav"].iter().find_map(|e| nombre.strip_suffix(e))?;
+    let tallo = [".webp", ".mp4", ".wav", ".flac"].iter().find_map(|e| nombre.strip_suffix(e))?;
     if !valido(prueba) || !valido(pasada) || !valido(tallo) {
         return None;
     }
@@ -891,6 +903,17 @@ mod tests {
         assert_ne!(q.huella(), p("hablar", json!({ "texto": "hola" })).huella());
         (q.idioma, q.muestra) = (None, None);
         assert_ne!(q.huella(), p("hablar", json!({ "texto": "hola" })).huella());
+    }
+
+    #[test]
+    fn las_de_musica() {
+        let p = |s: Value, letra: &str| serde_json::from_value::<Prueba>(json!({ "tipo": "musica", "nombre": "a", "prompt": "{texto}", "segundos": s, "textos": [{ "texto": "rock", "letra": letra }] })).unwrap();
+        p(json!(30), "").comprobar().unwrap();
+        assert!(p(Value::Null, "").comprobar().is_err() && p(json!(600), "").comprobar().is_err());
+        assert_ne!(p(json!(30), "").huella(), p(json!(30), "la la").huella());
+        let mut q = p(json!(30), "la la");
+        (q.tipo, q.segundos) = (Tipo::Hablar, None);
+        assert!(q.comprobar().is_err());
     }
 
     #[test]

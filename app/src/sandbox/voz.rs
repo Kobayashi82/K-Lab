@@ -1,8 +1,10 @@
-//! Las pruebas de voz, en los dos sentidos: hablar (se juzga de oído) y oír (se puntúa sola, por las palabras falladas).
+//! Las pruebas de voz, en los dos sentidos: hablar (se juzga de oído) y oír (se puntúa sola, por las palabras falladas). Y las de
+//! música, que van igual que las de hablar: un estilo y una letra, y sale una canción.
 //!
 //! Se habla directamente con cada motor. Para cada prueba se lanza uno propio, en un puerto libre: el que usan los demás
-//! programas no se toca, y en frío es en frío. Sirven los motores de voz de K-Lab (`[voz]` en su manifiesto) y los que se
-//! estén probando, que solo necesitan un `Sandbox\Candidatos\<nombre>\motor.toml`. Todos hablan igual (`voz/comun.py`):
+//! programas no se toca, y en frío es en frío. Sirven los motores de voz de K-Lab (`[voz]` en su manifiesto) los que se
+//! estén probando, que solo necesitan un `Sandbox\Candidatos\<nombre>\motor.toml`, y los programas de música, conectados en
+//! `conectores\` del repo. Todos hablan igual (`voz/comun.py`):
 //! `/estado`, `/v1/audio/load` y `/v1/audio/speech` o `/v1/audio/transcriptions`.
 
 use std::path::{Path, PathBuf};
@@ -14,7 +16,7 @@ use klab_core::manifiesto::{HaceVoz, Orden, Voces};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Carpetas, Donde, Modelo, Prueba, Respuesta, Tipo, huella_de, limpio, pasar::agente, valido};
+use super::{Carpetas, Donde, HUECO, Modelo, Prueba, Respuesta, Tipo, huella_de, limpio, pasar::agente, valido};
 use crate::App;
 
 /// Donde va el puerto en los argumentos de un candidato, y dónde tiene que ir el modelo (`grafica` o `cpu`).
@@ -82,9 +84,15 @@ fn de_klab(app: &App) -> Vec<Motor> {
         .collect()
 }
 
-/// Los de `Candidatos`. El que está mal escrito se devuelve con el motivo, para que se vea.
-fn candidatos(app: &App) -> Vec<Result<Motor, (String, String)>> {
-    std::fs::read_dir(Carpetas::de(app).candidatos)
+/// Los de `conectores`, en el repo, y los de `Candidatos`. El que está mal escrito se devuelve con el motivo, para que se vea.
+fn conectados(app: &App) -> Vec<Result<Motor, (String, String)>> {
+    let mut v = en(app, &app.raiz.repo.join("conectores"));
+    v.extend(en(app, &Carpetas::de(app).candidatos));
+    v
+}
+
+fn en(app: &App, dir: &Path) -> Vec<Result<Motor, (String, String)>> {
+    std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -108,7 +116,7 @@ fn leer(t: &str, id: &str, carpeta: PathBuf, expandir: &dyn Fn(&str) -> String) 
 
 /// Los candidatos que usan un modelo de la lista de K-Lab.
 pub fn candidatos_con(app: &App) -> impl Fn(&klab_core::modelos::Modelo) -> Vec<String> + use<> {
-    let l: Vec<Motor> = candidatos(app).into_iter().flatten().collect();
+    let l: Vec<Motor> = en(app, &Carpetas::de(app).candidatos).into_iter().flatten().collect();
     move |m| {
         let repo = format!("{}/{}", m.carpeta, m.nombre);
         l.iter().filter(|c| c.repos.iter().any(|r| r.eq_ignore_ascii_case(&repo)) || c.modelos.iter().any(|d| Path::new(&m.ruta).starts_with(d))).map(|c| c.nombre.clone()).collect()
@@ -116,13 +124,13 @@ pub fn candidatos_con(app: &App) -> impl Fn(&klab_core::modelos::Modelo) -> Vec<
 }
 
 fn le_toca(tipo: Tipo, hace: HaceVoz) -> bool {
-    matches!((tipo, hace), (Tipo::Hablar, HaceVoz::Hablar) | (Tipo::Oir, HaceVoz::Oir))
+    matches!((tipo, hace), (Tipo::Hablar, HaceVoz::Hablar) | (Tipo::Oir, HaceVoz::Oir) | (Tipo::Musica, HaceVoz::Componer))
 }
 
 /// Los motores que hay para una prueba, cada uno con las voces que puede usar en ella. Los que no valen, con el motivo.
 pub fn modelos(app: &App, tipo: Tipo, idioma: Option<&str>, clonar: bool) -> Vec<Modelo> {
     let mut v = Vec::new();
-    for m in de_klab(app).into_iter().map(Ok).chain(candidatos(app)) {
+    for m in de_klab(app).into_iter().map(Ok).chain(conectados(app)) {
         match m {
             Ok(m) if le_toca(tipo, m.hace) => v.push(m.como_modelo(idioma, clonar)),
             Ok(_) => {}
@@ -137,7 +145,7 @@ impl Motor {
     pub fn de(app: &App, clave: &str) -> Result<(Self, Option<String>)> {
         let c = clave.strip_prefix("voz:").context("no es un motor de voz")?;
         let (id, voz) = c.split_once(':').map_or((c, None), |(i, v)| (i, Some(v.to_string())));
-        let m = de_klab(app).into_iter().chain(candidatos(app).into_iter().flatten()).find(|m| m.id == id).with_context(|| format!("ya no está el motor {id}"))?;
+        let m = de_klab(app).into_iter().chain(conectados(app).into_iter().flatten()).find(|m| m.id == id).with_context(|| format!("ya no está el motor {id}"))?;
         Ok((m, voz))
     }
 
@@ -253,7 +261,13 @@ pub fn pasar(app: &App, base: &str, voz: Option<&str>, p: &Prueba, inicio: Insta
     for n in 0..p.textos.len() {
         let mut r = uno(n);
         ensure!(sigue(), "parado");
-        if n == 0 {
+        if p.tipo == Tipo::Musica {
+            // Una canción tarda demasiado para repetir la primera: ya cargado, la media de todas.
+            if n == 0 {
+                frio_s = inicio.elapsed().as_secs_f64();
+            }
+            caliente_s += r.total_s / p.textos.len() as f64;
+        } else if n == 0 {
             frio_s = inicio.elapsed().as_secs_f64();
             // El mismo, ya cargado: el tiempo que vale es este.
             if r.error.is_none() {
@@ -277,6 +291,12 @@ fn hablar(app: &App, base: &str, voz: Option<&str>, p: &Prueba, n: usize, carpet
     cuerpo["input"] = json!(p.textos[n].texto);
     cuerpo["response_format"] = json!("wav");
     cuerpo["seed"] = json!(p.ajustes.semilla);
+    let musica = p.tipo == Tipo::Musica;
+    if musica {
+        cuerpo["input"] = json!(p.prompt.replace(HUECO, &p.textos[n].texto));
+        cuerpo["lyrics"] = json!(p.textos[n].letra);
+        cuerpo["duration"] = json!(p.segundos);
+    }
     if let Some(v) = voz {
         cuerpo["voice"] = json!(v);
     }
@@ -284,16 +304,28 @@ fn hablar(app: &App, base: &str, voz: Option<&str>, p: &Prueba, n: usize, carpet
         cuerpo["lang"] = json!(i);
     }
     let desde = Instant::now();
-    let b = leida(agente().post(format!("{base}/v1/audio/speech")).send_json(cuerpo).context("no responde")?)?;
+    let b = leida(agente().post(format!("{base}/v1/audio/{}", if musica { "music" } else { "speech" })).send_json(cuerpo).context("no responde")?)?;
     r.total_s = desde.elapsed().as_secs_f64();
     let w = Wav::leer(&b).context("lo que ha devuelto no es un WAV")?;
-    ensure!(w.segundos > 0.05, "no ha dicho nada");
+    ensure!(w.segundos > 0.05 && (!musica || w.nivel > -90.0), "no se oye nada");
     (r.audio_s, r.nivel) = (Some(w.segundos), Some(w.nivel));
-    let nombre = format!("{}-{}.wav", n + 1, huella_de(&b, 6));
+    let nombre = format!("{}-{}", n + 1, huella_de(&b, 6));
     std::fs::create_dir_all(carpeta)?;
-    std::fs::write(carpeta.join(&nombre), &b)?;
-    r.archivo = Some(nombre);
+    let wav = carpeta.join(format!("{nombre}.wav"));
+    std::fs::write(&wav, &b)?;
+    // Una canción en WAV son 35 MB: en FLAC suena igual y ocupa la mitad.
+    let flac = musica && a_flac(&wav);
+    r.archivo = Some(format!("{nombre}.{}", if flac { "flac" } else { "wav" }));
     Ok(())
+}
+
+/// Pasa un WAV a FLAC, al lado, y lo quita. Si no hay ffmpeg, se queda como está.
+fn a_flac(wav: &Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    let flac = wav.with_extension("flac");
+    let bien = Command::new("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(wav).arg(&flac).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success());
+    let _ = std::fs::remove_file(if bien { wav } else { &flac });
+    bien
 }
 
 fn oir(app: &App, base: &str, p: &Prueba, n: usize, r: &mut Respuesta) -> Result<()> {

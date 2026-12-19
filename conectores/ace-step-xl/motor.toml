@@ -1,0 +1,10 @@
+# ACE Step 1.5 XL, para las pruebas de música del Sandbox, como lo abre su lanzador para 12 GB de VRAM.
+nombre = "ACE Step 1.5 XL"
+hace = "componer"
+va_en = ["grafica"]
+mib = 7000
+modelos = ['{raiz}\Modelos\Audio\ACE Step\acestep-v15-xl-turbo', '{raiz}\Modelos\Audio\ACE Step\acestep-5Hz-lm-1.7B', '{raiz}\Modelos\Audio\ACE Step\vae']
+
+[consola]
+ejecutar = '{raiz}\Audio\ACE Step\ACE Step\.venv\Scripts\python.exe'
+argumentos = ['..\ace_step.py', "{puerto}", '{raiz}\Audio\ACE Step\ACE Step', "acestep-v15-xl-turbo", "pt"]

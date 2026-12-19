@@ -63,6 +63,7 @@ async fn del_sandbox(State(app): State<AppHandle>, Path((prueba, pasada, nombre)
     let tipo = match nombre.rsplit('.').next() {
         Some("mp4") => "video/mp4",
         Some("wav") => "audio/wav",
+        Some("flac") => "audio/flac",
         _ => "image/webp",
     };
     let Ok(Some(b)) = tokio::task::spawn_blocking(move || crate::sandbox::archivo(&app.state::<crate::App>(), &prueba, &pasada, &nombre)).await else { return StatusCode::NOT_FOUND.into_response() };

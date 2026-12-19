@@ -50,7 +50,7 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
     for (const p of ultimas) e[p.modelo.clave] ??= { donde: p.donde, repetir: false };
     return e;
   });
-  const [ciegas, setCiegas] = useState(antes || (tipo === "hablar" && !hechas.length));
+  const [ciegas, setCiegas] = useState(antes || ((tipo === "hablar" || tipo === "musica") && !hechas.length));
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
     api.sandboxModelos(tipo, imagenes, idioma, clonar).then(setLista, (e) => setError(String((e as Error).message ?? e)));
@@ -194,7 +194,7 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
           {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
-          {grupo("Modelos", "el Sandbox abre el suyo: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
+          {grupo("Modelos", tipo === "musica" ? "el Sandbox abre el suyo: las canciones no van a tus carpetas" : "el Sandbox abre el suyo: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
         {lista?.length === 0 && <p className="tenue act-nota">{tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}

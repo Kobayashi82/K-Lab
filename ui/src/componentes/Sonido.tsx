@@ -1,10 +1,13 @@
 import { Pause, Play } from "lucide-react";
 import { useRef, useState } from "react";
 
+/** El último que ha sonado de cada grupo. */
+const ultimos = new Map<string, HTMLAudioElement>();
+
 const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Un reproductor. Solo suena uno a la vez: al empezar este se callan los demás. */
-export default function Sonido({ src, volumen = 1 }: { src: string; volumen?: number }) {
+export default function Sonido({ src, volumen = 1, grupo }: { src: string; volumen?: number; /** Versiones de lo mismo: al pasar de una a otra, sigue por el mismo segundo. */ grupo?: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [suena, setSuena] = useState(false);
   const [va, setVa] = useState(0);
@@ -15,6 +18,11 @@ export default function Sonido({ src, volumen = 1 }: { src: string; volumen?: nu
     if (!a.paused) return a.pause();
     for (const o of document.querySelectorAll("audio")) if (o !== a) o.pause();
     a.volume = volumen;
+    if (grupo) {
+      const antes = ultimos.get(grupo);
+      if (antes && antes !== a && antes.isConnected && !antes.ended && antes.currentTime < a.duration) a.currentTime = antes.currentTime;
+      ultimos.set(grupo, a);
+    }
     a.play().catch(() => {});
   };
   return (

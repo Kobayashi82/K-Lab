@@ -180,6 +180,8 @@ pub enum HaceVoz {
     Hablar,
     /// Voz a texto.
     Oir,
+    /// Un estilo y una letra, a canción. Solo en el Sandbox.
+    Componer,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

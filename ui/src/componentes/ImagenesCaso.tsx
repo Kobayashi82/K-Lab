@@ -14,18 +14,20 @@ interface Props {
   onImagenes: (f: (l: string[]) => string[]) => void;
   /** Qué es cada una, si no son una lista sin más: entonces no caben más que estas. */
   nombres?: string[];
+  /** Cuántas caben, si no llevan nombre. */
+  maximo?: number;
   /** De cuánto en cuánto van sus lados. */
   multiplo?: number;
 }
 
 /** Las imágenes de las que parte un caso: se eligen, se arrastran o se pegan. Con varias, el número es el que se usa en la instrucción. */
-export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }: Props) {
+export default function ImagenesCaso({ imagenes, onImagenes, nombres, maximo = MAX_IMAGENES, multiplo }: Props) {
   const { hacer } = useKLab();
   const archivo = useRef<HTMLInputElement>(null);
   const [subiendo, setSubiendo] = useState(0);
   const [encima, setEncima] = useState(false);
   const [eligiendo, setEligiendo] = useState(false);
-  const libres = (nombres?.length ?? MAX_IMAGENES) - imagenes.length - subiendo;
+  const libres = (nombres?.length ?? maximo) - imagenes.length - subiendo;
 
   const meter = async (l: Iterable<File>) => {
     const fotos = [...l].filter((f) => f.type.startsWith("image/")).slice(0, libres);

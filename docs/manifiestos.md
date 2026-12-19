@@ -137,6 +137,12 @@ pide_idioma = true       # si hay que decirle el idioma, porque no lo reconoce
 Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manifiesto y, si usa la gráfica, su recurso en
 `core/src/turnos.rs`.
 
+### Los de música
+
+`conectores/<nombre>/motor.toml`, con el mismo formato que un candidato y `hace = "componer"`: conectan con el Sandbox los programas
+de música que ya están instalados. Reciben en `/v1/audio/music` el estilo (`input`), la letra (`lyrics`, vacía si es
+instrumental), `duration`, `lang` y `seed`, y devuelven un WAV.
+
 ### Un candidato, solo para el Sandbox
 
 Para comparar un motor antes de instalarlo basta con `Sandbox\Candidatos\<nombre>\motor.toml`: sale en «Probar modelos» y solo

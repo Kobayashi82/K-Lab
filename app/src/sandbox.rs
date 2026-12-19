@@ -7,6 +7,7 @@
 //! cambia, los de antes se siguen viendo, pero aparte.
 
 mod comfy;
+mod embeddings;
 mod pasar;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,10 @@ use crate::{App, act_modelos::escribir, novedades::ahora};
 
 /// Donde va cada texto en el prompt.
 const HUECO: &str = "{texto}";
+/// Las que admite el flujo que más (el de Flux 2 de varias).
+const MAX_IMAGENES: usize = 10;
+/// Lo que puede ocupar una imagen de partida. La interfaz las deja en un megapíxel, que en PNG no pasa de 4 MB.
+const MAX_BYTES_IMAGEN: usize = 12 << 20;
 /// Las que hay al estrenar el Sandbox.
 const EJEMPLOS: &str = include_str!("sandbox/ejemplos.json");
 
@@ -31,6 +36,13 @@ pub struct Texto {
     /// Una respuesta buena, para tenerla al lado al comparar. No se le enseña al modelo.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     referencia: String,
+    /// Las imágenes de las que parte, en las de edición: sus archivos en `Pruebas\Imagenes`. El nombre es su huella.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    imagenes: Vec<String>,
+    /// Qué documentos responden a la pregunta, en las de embeddings. Como la referencia: si se corrige, los resultados de
+    /// antes siguen valiendo y solo cambia su nota.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    buenos: Vec<usize>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -59,6 +71,10 @@ pub enum Tipo {
     #[default]
     Texto,
     Imagen,
+    /// Una o varias imágenes y una instrucción.
+    Edicion,
+    /// Unos documentos y unas preguntas: cuál es el que responde a cada una.
+    Embeddings,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -86,6 +102,9 @@ pub struct Prueba {
     #[serde(default)]
     ajustes: Ajustes,
     textos: Vec<Texto>,
+    /// Entre los que se busca, en las de embeddings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    documentos: Vec<String>,
 }
 
 impl Prueba {
@@ -93,12 +112,19 @@ impl Prueba {
     fn huella(&self) -> String {
         let t: Vec<&str> = self.textos.iter().map(|t| t.texto.as_str()).collect();
         // Las de texto, igual que antes de que hubiera tipos: sus resultados siguen valiendo.
-        let v = match self.imagen {
-            None => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)),
-            Some(i) => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, i, t)),
+        let v = match self.tipo {
+            Tipo::Texto => serde_json::to_vec(&(&self.prompt, &self.sistema, &self.ajustes, t)),
+            Tipo::Imagen => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, t)),
+            Tipo::Embeddings => serde_json::to_vec(&(&self.prompt, self.ajustes.contexto, t, &self.documentos)),
+            Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
         }
         .unwrap_or_default();
         ring::digest::digest(&ring::digest::SHA256, &v).as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Las que lleva el caso que más.
+    fn imagenes(&self) -> usize {
+        self.textos.iter().map(|t| t.imagenes.len()).max().unwrap_or(0)
     }
 
     fn comprobar(&self) -> Result<()> {
@@ -108,12 +134,27 @@ impl Prueba {
         ensure!(!self.textos.is_empty(), "hace falta algún texto");
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
         ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
+        ensure!(self.tipo == Tipo::Edicion || self.imagenes() == 0, "solo las de edición parten de una imagen");
+        ensure!(self.tipo == Tipo::Embeddings || self.documentos.is_empty(), "solo las de embeddings llevan documentos");
         if self.tipo == Tipo::Imagen {
             let t = self.imagen.context("falta el tamaño de la imagen")?;
             ensure!([t.ancho, t.alto].iter().all(|x| (256..=2048).contains(x) && x % 16 == 0), "el tamaño va de 256 a 2048 px, de 16 en 16");
             return Ok(());
         }
         ensure!(self.imagen.is_none(), "solo las de imagen llevan tamaño");
+        if self.tipo == Tipo::Edicion {
+            ensure!(self.textos.iter().all(|t| !t.imagenes.is_empty()), "hay un caso sin imagen");
+            ensure!(self.imagenes() <= MAX_IMAGENES, "como mucho, {MAX_IMAGENES} imágenes en cada caso");
+            return Ok(());
+        }
+        if self.tipo == Tipo::Embeddings {
+            let n = self.documentos.len();
+            ensure!((2..=200).contains(&n), "hacen falta entre 2 y 200 documentos");
+            ensure!(self.documentos.iter().all(|d| !d.trim().is_empty()), "hay un documento vacío");
+            ensure!(self.textos.iter().all(|t| !t.buenos.is_empty() && t.buenos.iter().all(|b| *b < n)), "hay una pregunta sin el documento que la responde");
+            ensure!((512..=8192).contains(&self.ajustes.contexto), "el contexto va de 512 a 8192 tokens");
+            return Ok(());
+        }
         let a = &self.ajustes;
         ensure!((0.0..=2.0).contains(&a.temperatura), "la temperatura va de 0 a 2");
         ensure!((1..=32768).contains(&a.max_tokens), "la respuesta puede tener entre 1 y 32768 tokens");
@@ -132,6 +173,9 @@ pub struct Modelo {
     nombre: String,
     variante: Option<String>,
     bytes: Option<u64>,
+    /// Por qué no se puede usar en esta prueba: se enseña en gris.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    motivo: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -158,6 +202,9 @@ pub struct Respuesta {
     /// La imagen, en la carpeta del resultado. Su nombre lleva su huella: si se repite y sale igual, se llama igual.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     archivo: Option<String>,
+    /// Todos los documentos, del más parecido a la pregunta al que menos, y cuánto se parece cada uno.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    orden: Vec<(u32, f64)>,
 }
 
 /// Un modelo que ha pasado una prueba entera.
@@ -174,7 +221,11 @@ pub struct Pasada {
     /// Desde que no estaba cargado hasta tener entera la primera respuesta, y esa misma respuesta ya cargado.
     frio_s: f64,
     caliente_s: f64,
+    /// En las de embeddings, documentos por segundo.
     tps: f64,
+    /// Lo que mide cada vector, en las de embeddings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dimensiones: Option<u32>,
     /// Lo más que ha ocupado.
     vram_mb: u64,
     ram_mb: u64,
@@ -257,17 +308,72 @@ fn limpio(s: &str) -> String {
     if out.is_empty() { "prueba".into() } else { out }
 }
 
+/// El principio del SHA-256, en hexadecimal.
+fn huella_de(b: &[u8], bytes: usize) -> String {
+    ring::digest::digest(&ring::digest::SHA256, b).as_ref()[..bytes].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Ancho y alto de un PNG, que van al principio.
+fn medidas_png(b: &[u8]) -> Option<(u32, u32)> {
+    let n = |i: usize| Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?));
+    (b.starts_with(b"\x89PNG\r\n\x1a\n") && b.get(12..16)? == b"IHDR").then(|| n(16).zip(n(20)))?
+}
+
 struct Carpetas {
     pruebas: PathBuf,
     resultados: PathBuf,
     /// Los flujos de ComfyUI ya convertidos.
     flujos: PathBuf,
+    /// Las imágenes de las que parten las pruebas de edición.
+    imagenes: PathBuf,
 }
 
 impl Carpetas {
     fn de(app: &App) -> Self {
         let s = app.raiz.raiz.join("Sandbox");
-        Carpetas { pruebas: s.join("Pruebas"), resultados: s.join("Resultados"), flujos: s.join("Flujos") }
+        Carpetas { pruebas: s.join("Pruebas"), resultados: s.join("Resultados"), flujos: s.join("Flujos"), imagenes: s.join(r"Pruebas\Imagenes") }
+    }
+
+    /// Guarda una imagen de partida y devuelve su nombre. La misma, dos veces, es un solo archivo.
+    fn guardar_imagen(&self, b: &[u8]) -> Result<String> {
+        ensure!(b.len() <= MAX_BYTES_IMAGEN, "la imagen es demasiado grande");
+        let (ancho, alto) = medidas_png(b).context("no es una imagen PNG")?;
+        ensure!([ancho, alto].iter().all(|x| (256..=4096).contains(x)), "la imagen tiene que medir al menos 256 px de lado");
+        let n = format!("{}.png", huella_de(b, 12));
+        std::fs::create_dir_all(&self.imagenes)?;
+        let f = self.imagenes.join(&n);
+        if !f.is_file() {
+            let a_medias = f.with_extension("tmp");
+            std::fs::write(&a_medias, b)?;
+            std::fs::rename(a_medias, f)?;
+        }
+        Ok(n)
+    }
+
+    fn imagen(&self, nombre: &str) -> Result<PathBuf> {
+        ensure!(nombre.strip_suffix(".png").is_some_and(valido), "no existe esa imagen");
+        let f = self.imagenes.join(nombre);
+        ensure!(f.is_file(), "falta una imagen de la prueba: {nombre}");
+        Ok(f)
+    }
+
+    /// Borra las imágenes que ya no usa ninguna prueba ni ningún resultado. Las de hoy se dejan: pueden ser de una prueba que
+    /// se está escribiendo y aún no se ha guardado. Si algún archivo no se entiende, no se borra nada.
+    fn limpiar_imagenes(&self) -> Result<()> {
+        let resultados = std::fs::read_dir(&self.resultados).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
+        let mut usadas = std::collections::HashSet::new();
+        for f in jsons(&self.pruebas).into_iter().chain(resultados.flat_map(|d| jsons(&d))).filter(|f| !APARTE.iter().any(|a| f.ends_with(format!("{a}.json")))) {
+            let v: Value = serde_json::from_slice(&std::fs::read(&f)?)?;
+            let textos = v["textos"].as_array().or(v["prueba"]["textos"].as_array()).context("sin textos")?;
+            usadas.extend(textos.iter().flat_map(|t| t["imagenes"].as_array().into_iter().flatten()).filter_map(|i| i.as_str().map(str::to_string)));
+        }
+        for e in std::fs::read_dir(&self.imagenes).into_iter().flatten().flatten() {
+            let vieja = e.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|t| t.as_secs() > 86_400);
+            if vieja && !usadas.contains(&*e.file_name().to_string_lossy()) {
+                std::fs::remove_file(e.path())?;
+            }
+        }
+        Ok(())
     }
 
     fn prueba(&self, id: &str) -> Result<PathBuf> {
@@ -356,9 +462,10 @@ fn sin_pensar(app: &App, modelo: &str) -> bool {
     de_llama_swap(app).iter().any(|(m, si)| m == modelo && *si)
 }
 
-fn modelos(app: &App, tipo: Tipo) -> Vec<Modelo> {
-    if tipo == Tipo::Imagen {
-        return comfy::modelos(app);
+/// `imagenes`: las que lleva cada caso, en las de edición.
+fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
+    if matches!(tipo, Tipo::Imagen | Tipo::Edicion) {
+        return comfy::modelos(app, tipo, imagenes);
     }
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
     let motores: Vec<&str> = manifiestos.iter().filter(|p| p.categoria == "Motores").map(|p| p.id.as_str()).collect();
@@ -370,10 +477,18 @@ fn modelos(app: &App, tipo: Tipo) -> Vec<Modelo> {
         .filter(|m| m.formato == "gguf" && m.grupo == "Texto" && !m.nombre.to_lowercase().contains("mmproj") && !m.usan.iter().any(|u| motores.contains(&u.as_str())))
         .filter_map(|m| {
             let r = Path::new(&m.ruta).strip_prefix(&raiz).ok()?.display().to_string();
-            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes) })
+            let motivo = match (tipo, embeddings::clase(Path::new(&m.ruta))) {
+                (Tipo::Embeddings, embeddings::Clase::Embeddings) | (Tipo::Texto, embeddings::Clase::Otra) => None,
+                (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
+                _ => return None,
+            };
+            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo })
         })
         .collect();
-    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None }));
+    if tipo == Tipo::Embeddings {
+        return v;
+    }
+    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None }));
     v
 }
 
@@ -410,7 +525,13 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             Ok(json!({ "pruebas": lista, "marcha": s.ver() }))
         }
         "sandbox_marcha" => Ok(json!(s.ver())),
-        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?))),
+        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(1) as usize))),
+        // Una imagen de partida, en base64. Devuelve el nombre con el que la nombra la prueba.
+        "sandbox_imagen" => {
+            c.estrenar()?;
+            let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("la imagen ha llegado mal")?;
+            Ok(json!(c.guardar_imagen(&b)?))
+        }
         "sandbox_prueba" => {
             let p = c.leer(texto(a, "id")?)?;
             Ok(json!({ "huella": p.huella(), "pasadas": c.pasadas(&p.id), "marcas": c.marcas(&p.id), "prueba": p }))
@@ -419,6 +540,9 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             let mut p: Prueba = args(a, "prueba")?;
             (p.nombre, p.descripcion) = (p.nombre.trim().into(), p.descripcion.trim().into());
             p.comprobar()?;
+            for i in p.textos.iter().flat_map(|t| &t.imagenes) {
+                c.imagen(i)?;
+            }
             std::fs::create_dir_all(&c.pruebas)?;
             if p.id.is_empty() {
                 let base = limpio(&p.nombre);
@@ -428,6 +552,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                 ensure!(c.leer(&p.id)?.tipo == p.tipo, "el tipo de una prueba no se cambia");
             }
             escribir(&c.prueba(&p.id)?, &p)?;
+            limpiar(&c);
             Ok(json!(p.id))
         }
         // Una prueba con todos sus resultados. La interfaz ya ha preguntado.
@@ -439,6 +564,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
                 std::fs::remove_dir_all(r)?;
             }
             std::fs::remove_file(c.prueba(&p.id)?)?;
+            limpiar(&c);
             Ok(Value::Null)
         }
         "sandbox_quitar" => {
@@ -455,6 +581,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             if l.len() != n {
                 c.guardar_marcas(&p.id, &l)?;
             }
+            limpiar(&c);
             Ok(Value::Null)
         }
         // Cuáles son buenas en un texto, y cuáles no.
@@ -477,10 +604,13 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             }
             let p = c.leer(texto(a, "id")?)?;
             p.comprobar()?;
-            let hay: BTreeMap<String, Modelo> = modelos(&app, p.tipo).into_iter().map(|m| (m.clave.clone(), m)).collect();
+            let hay: BTreeMap<String, Modelo> = modelos(&app, p.tipo, p.imagenes()).into_iter().map(|m| (m.clave.clone(), m)).collect();
             let mut l: Vec<(Modelo, Donde)> = Vec::new();
             for e in args::<Vec<Elegido>>(a, "modelos")? {
                 let m = hay.get(&e.clave).with_context(|| format!("no existe el modelo {}", e.clave))?;
+                if let Some(x) = &m.motivo {
+                    bail!("{} no se puede usar: {x}", m.nombre);
+                }
                 if !l.iter().any(|(x, d)| x == m && *d == e.donde) {
                     l.push((m.clone(), e.donde));
                 }
@@ -497,8 +627,20 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
     }
 }
 
+/// Que sobre una imagen no impide guardar ni borrar.
+fn limpiar(c: &Carpetas) {
+    if let Err(e) = c.limpiar_imagenes() {
+        eprintln!("Sandbox: no se han limpiado las imágenes: {e:#}");
+    }
+}
+
 fn id_de_pasada(m: &Modelo) -> String {
     format!("{}-{}", (ahora() * 1000.0) as u64, limpio(&m.nombre))
+}
+
+/// Una imagen de la que parte una prueba, para la web.
+pub fn imagen(app: &App, nombre: &str) -> Option<Vec<u8>> {
+    std::fs::read(Carpetas::de(app).imagen(nombre).ok()?).ok()
 }
 
 /// Una imagen de un resultado, para la web.
@@ -534,6 +676,58 @@ mod tests {
         q = p.clone();
         q.textos[0].texto = "dos".into();
         assert_ne!(p.huella(), q.huella());
+    }
+
+    /// Lo justo de un PNG para guardarlo: la cabecera con las medidas.
+    fn png(ancho: u32, alto: u32) -> Vec<u8> {
+        [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(), &ancho.to_be_bytes(), &alto.to_be_bytes(), &[8, 2, 0, 0, 0]].concat()
+    }
+
+    #[test]
+    fn las_de_edicion() {
+        let caso = |i: &[&str]| json!({ "tipo": "edicion", "nombre": "a", "prompt": "{texto}", "textos": [{ "texto": "uno", "imagenes": i }] });
+        let p = |v| serde_json::from_value::<Prueba>(v).unwrap();
+        p(caso(&["a.png"])).comprobar().unwrap();
+        assert!(p(caso(&[])).comprobar().is_err());
+        // Otra imagen, u otro orden, es otra prueba.
+        assert_ne!(p(caso(&["a.png", "b.png"])).huella(), p(caso(&["b.png", "a.png"])).huella());
+        let mut texto = caso(&["a.png"]);
+        texto["tipo"] = "texto".into();
+        assert!(p(texto).comprobar().is_err());
+    }
+
+    #[test]
+    fn las_de_embeddings() {
+        let p = |buenos: &[usize]| serde_json::from_value::<Prueba>(json!({ "tipo": "embeddings", "nombre": "a", "prompt": "{texto}", "documentos": ["uno", "dos"], "textos": [{ "texto": "x", "buenos": buenos }] })).unwrap();
+        p(&[1]).comprobar().unwrap();
+        assert!(p(&[]).comprobar().is_err() && p(&[2]).comprobar().is_err());
+        // Corregir cuál es el bueno no cambia lo que hace el modelo; un documento distinto, sí.
+        assert_eq!(p(&[0]).huella(), p(&[1]).huella());
+        let mut q = p(&[1]);
+        q.documentos[0] = "tres".into();
+        assert_ne!(q.huella(), p(&[1]).huella());
+    }
+
+    #[test]
+    fn guarda_y_limpia_imagenes() {
+        let t = tempfile::tempdir().unwrap();
+        let d = |n: &str| t.path().join(n);
+        let c = Carpetas { pruebas: d("Pruebas"), resultados: d("Resultados"), flujos: d("Flujos"), imagenes: d(r"Pruebas\Imagenes") };
+        assert_eq!(medidas_png(&png(640, 480)), Some((640, 480)));
+        assert!(c.guardar_imagen(b"GIF89a").is_err() && c.guardar_imagen(&png(100, 480)).is_err());
+        let l: Vec<String> = [300, 400, 500, 600].iter().map(|x| c.guardar_imagen(&png(*x, 512)).unwrap()).collect();
+        assert_eq!(c.guardar_imagen(&png(300, 512)).unwrap(), l[0]);
+        assert!(c.imagen(&l[0]).is_ok() && c.imagen(r"..\x.png").is_err());
+        let caso = |i: &String| json!({ "nombre": "a", "prompt": "{texto}", "textos": [{ "texto": "x", "imagenes": [i] }] });
+        escribir(&c.pruebas.join("a.json"), &caso(&l[0])).unwrap();
+        // La de un resultado de cuando la prueba era otra también hace falta.
+        std::fs::create_dir_all(c.resultados.join("a")).unwrap();
+        escribir(&c.resultados.join(r"a\1.json"), &json!({ "prueba": caso(&l[1]) })).unwrap();
+        escribir(&c.resultados.join(r"a\marcas.json"), &json!([])).unwrap();
+        let ayer = std::time::SystemTime::now() - std::time::Duration::from_secs(90_000);
+        l[..3].iter().for_each(|i| std::fs::File::options().write(true).open(c.imagenes.join(i)).unwrap().set_modified(ayer).unwrap());
+        c.limpiar_imagenes().unwrap();
+        assert_eq!(l.iter().map(|i| c.imagen(i).is_ok()).collect::<Vec<_>>(), [true, true, false, true]);
     }
 
     #[test]

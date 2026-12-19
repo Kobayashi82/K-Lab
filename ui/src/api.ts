@@ -240,19 +240,23 @@ export const cuentas = () => orden<Cuenta[]>("cuentas");
 export const cuentaPoner = (id: string, clave: string) => orden("cuenta_poner", { id, clave });
 export const cuentaQuitar = (id: string) => orden("cuenta_quitar", { id });
 /** Una prueba del Sandbox: los mismos textos para todos los modelos. */
-export interface TextoPrueba { texto: string; referencia?: string }
-export type TipoPrueba = "texto" | "imagen";
-export interface Prueba { id: string; tipo: TipoPrueba; imagen?: { ancho: number; alto: number }; nombre: string; descripcion: string; prompt: string; sistema: string; ajustes: { temperatura: number; semilla: number; max_tokens: number; contexto: number; pensar: boolean }; textos: TextoPrueba[] }
+/** `imagenes`: de las que parte, en las de edición. `buenos`: los documentos que responden, en las de embeddings. */
+export interface TextoPrueba { texto: string; referencia?: string; imagenes?: string[]; buenos?: number[] }
+export type TipoPrueba = "texto" | "imagen" | "edicion" | "embeddings";
+export interface Prueba { id: string; tipo: TipoPrueba; imagen?: { ancho: number; alto: number }; nombre: string; descripcion: string; prompt: string; sistema: string; ajustes: { temperatura: number; semilla: number; max_tokens: number; contexto: number; pensar: boolean }; textos: TextoPrueba[]; documentos?: string[] }
 export interface ResumenPrueba { id: string; tipo: TipoPrueba; nombre: string; descripcion: string; prompt: string; primero: string | null; textos: number; modelos: string[] }
-export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null }
-export interface Pasada { id: string; cuando: number; huella: string; prueba: Prueba; modelo: ModeloSandbox; donde: "grafica" | "cpu"; carga_s: number; frio_s: number; caliente_s: number; tps: number; vram_mb: number; ram_mb: number; en_grafica: number | null; acompanado: boolean; respuestas: { texto: string; primera_s: number; total_s: number; tokens: number; tps: number; cortada: boolean; error?: string; archivo?: string }[] }
+export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null; /** Por qué no se puede usar en esa prueba. */ motivo?: string }
+export interface Pasada { id: string; cuando: number; huella: string; prueba: Prueba; modelo: ModeloSandbox; donde: "grafica" | "cpu"; carga_s: number; frio_s: number; caliente_s: number; tps: number; dimensiones?: number; vram_mb: number; ram_mb: number; en_grafica: number | null; acompanado: boolean; respuestas: { texto: string; primera_s: number; total_s: number; tokens: number; tps: number; cortada: boolean; error?: string; archivo?: string; /** Los documentos, del más parecido al menos, y cuánto. */ orden?: [number, number][] }[] }
 /** Lo que el usuario dice de una respuesta. */
 export interface MarcaSandbox { pasada: string; texto: number; bien: boolean }
 export interface PruebaSandbox { prueba: Prueba; huella: string; pasadas: Pasada[]; marcas: MarcaSandbox[] }
 export interface MarchaSandbox { prueba: string; nombre: string; textos: number; inicio: number; fin: number | null; pasos: { modelo: ModeloSandbox; donde: "grafica" | "cpu"; estado: "espera" | "prepara" | "turno" | "carga" | "responde" | "bien" | "mal" | "parado"; hechos: number; mensaje: string }[] }
 export const sandbox = () => orden<{ pruebas: ResumenPrueba[]; marcha: MarchaSandbox | null }>("sandbox");
 export const sandboxMarcha = () => orden<MarchaSandbox | null>("sandbox_marcha");
-export const sandboxModelos = (tipo: TipoPrueba) => orden<ModeloSandbox[]>("sandbox_modelos", { tipo });
+/** `imagenes`: las que lleva cada caso, en las de edición. */
+export const sandboxModelos = (tipo: TipoPrueba, imagenes: number) => orden<ModeloSandbox[]>("sandbox_modelos", { tipo, imagenes });
+/** Guarda una imagen de partida (un PNG en base64) y devuelve su nombre. */
+export const sandboxImagen = (datos: string) => orden<string>("sandbox_imagen", { datos });
 export const sandboxPrueba = (id: string) => orden<PruebaSandbox>("sandbox_prueba", { id });
 /** Sin `id`, la crea. Devuelve su id. */
 export const sandboxGuardar = (prueba: Prueba) => orden<string>("sandbox_guardar", { prueba });

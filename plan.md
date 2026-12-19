@@ -376,8 +376,21 @@ semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a l
 propia web de ComfyUI en una ventana oculta: el nodo `workflow-to-api-converter-endpoint` se equivoca con los subgrafos. En
 frío, `POST /free` y sin la caché de Windows; ya cargado, la media de las demás imágenes.
 
-El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Lo siguiente: edición (I2I: una imagen y una instrucción) y que los flujos que no valen salgan en gris con el motivo. Quedan: vídeo (ComfyUI), embeddings (se puntúa solo:
-cuántas veces encuentra el documento bueno), hablar, oír (palabras falladas), visión y música.
+**Edición: hecho.** Cada caso es una imagen, o varias, y una instrucción, y los resultados se ven junto a la original. La interfaz
+deja las imágenes en un megapíxel con los lados múltiplos de 32, y se guardan en `Sandbox\Pruebas\Imagenes` con su huella por
+nombre. K-Lab se las da a ComfyUI en `input\k-lab-sandbox`, que borra al acabar. En los flujos de varias, el orden lo dicen las
+entradas numeradas del nodo que las junta (`image1`, `images.image_2`): las que sobran se quitan y las que faltan se añaden
+como la última. El resultado toma el tamaño de la primera.
+
+«Probar modelos» enseña todos los flujos: los que no valen para esa prueba, en gris y con el motivo.
+
+**Embeddings: hecho** (`sandbox/embeddings.rs`). Unos documentos y unas preguntas, con cuál responde a cada una; se puntúa
+solo: cuántas veces queda el primero o entre los tres primeros. Los GGUF de embeddings se reconocen por su cabecera
+(`pooling_type`) y los carga el `llama-server` del Sandbox, en la gráfica o en la CPU. El prefijo que quiere cada modelo lo pone
+K-Lab (tabla `PREFIJOS`); uno que no esté en la tabla va sin él.
+
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Lo siguiente, la voz: hablar y oír (palabras
+falladas). Quedan también vídeo (ComfyUI), visión, música, y quitar fondo y ampliar, que no llevan instrucción.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

@@ -112,7 +112,7 @@ fn sugerir_base(rutas: &[&str], tarea: &str, tipo: &str, hay: &[String]) -> Stri
     let comfy = |c: &str| Some(format!("Imagen\\ComfyUI\\{c}")).filter(|b| hay.contains(b));
     let t = format!("{} {}", tipo.to_lowercase(), rutas.first().map(|r| r.to_lowercase()).unwrap_or_default());
     let de_lenguaje = ["text-generation", "translation", "image-text-to-text", "any-to-any", "feature-extraction", "sentence-similarity"].contains(&tarea);
-    if !de_lenguaje && let Some(b) = CARPETAS.iter().find(|(x, _)| t.contains(x)).and_then(|(_, c)| comfy(c)) {
+    if !de_lenguaje && let Some(b) = CARPETAS.iter().find(|(x, _)| t.contains(x) && !(*x == "embedding" && t.ends_with(".gguf"))).and_then(|(_, c)| comfy(c)) {
         return b;
     }
     match tarea {

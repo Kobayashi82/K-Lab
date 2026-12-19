@@ -10,7 +10,7 @@ use std::net::Ipv4Addr;
 use axum::{
     Json, Router,
     body::Body,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -22,6 +22,9 @@ use tauri::{AppHandle, Manager};
 pub const PUERTO: u16 = 7120;
 /// `frame-src`: las pestañas con la web de cada programa (en este PC, en la red o por KobaNet).
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:";
+
+/// Lo más que puede traer una orden: una imagen del Sandbox, que viaja en base64.
+const MAX_ORDEN: usize = 20 << 20;
 
 /// Quién puede enseñar K-Lab dentro de su página. Por un nombre (`home.<dominio>`, desde casa), también el dominio y
 /// sus subdominios: KobaNet lo enseña dentro (por el VPS, Caddy ya cambia esto mismo). Por una IP, solo K-Lab.
@@ -63,6 +66,14 @@ async fn del_sandbox(State(app): State<AppHandle>, Path((prueba, pasada, nombre)
     }
 }
 
+/// Una imagen de la que parte una prueba de edición.
+async fn de_partida(State(app): State<AppHandle>, Path(nombre): Path<String>) -> Response {
+    match tokio::task::spawn_blocking(move || crate::sandbox::imagen(&app.state::<crate::App>(), &nombre)).await {
+        Ok(Some(b)) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn archivo(State(app): State<AppHandle>, partes: axum::http::request::Parts) -> Response {
     let csp = format!("{CSP}; {}", marcos(&crate::pasarela::host_de(&partes)));
     let uri = partes.uri;
@@ -93,7 +104,8 @@ pub fn router(app: AppHandle) -> Router {
     // Delante: lo que va a `<programa>.<esta dirección>` es la web de ese programa (pasarela.rs).
     Router::new()
         .route("/api/foto", get(foto).post(foto))
-        .route("/api/{orden}", post(orden))
+        .route("/api/{orden}", post(orden).layer(DefaultBodyLimit::max(MAX_ORDEN)))
+        .route("/sandbox/imagenes/{nombre}", get(de_partida))
         .route("/sandbox/{prueba}/{pasada}/{nombre}", get(del_sandbox))
         .fallback(archivo)
         .layer(axum::middleware::from_fn_with_state(app.clone(), crate::pasarela::por_host))

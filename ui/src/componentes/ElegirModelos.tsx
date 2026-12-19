@@ -17,6 +17,8 @@ interface Elegido {
 interface Props {
   id: string;
   tipo: TipoPrueba;
+  /** Las imágenes que lleva cada caso, en las de edición. */
+  imagenes: number;
   /** Todos los resultados de la prueba, del más nuevo al más viejo, y la huella de como está ahora. */
   hechas: Pasada[];
   huella: string;
@@ -30,7 +32,7 @@ interface Props {
 const claveEn = (clave: string, donde: Donde) => `${clave}|${donde === "cpu" && !clave.startsWith("swap:") ? "CPU" : "gráfica"}`;
 
 /** Qué modelos se comparan: los que ya tienen resultado se mantienen o se repiten; los demás se generan. */
-export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
+export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
   const { hacer } = useKLab();
   const [lista, setLista] = useState<ModeloSandbox[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +48,8 @@ export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes,
   const [ciegas, setCiegas] = useState(antes);
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
-    api.sandboxModelos(tipo).then(setLista, (e) => setError(String((e as Error).message ?? e)));
-  }, [tipo]);
+    api.sandboxModelos(tipo, imagenes).then(setLista, (e) => setError(String((e as Error).message ?? e)));
+  }, [tipo, imagenes]);
   useEffect(() => {
     const t = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
     document.addEventListener("keydown", t);
@@ -57,7 +59,7 @@ export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes,
   const conResultado = new Set(hechas.filter((p) => p.huella === huella).map((p) => claveEn(p.modelo.clave, p.donde)));
   const tiene = (clave: string, donde: Donde) => conResultado.has(claveEn(clave, donde));
   // Un modelo que ya no está en el disco puede seguir en la comparación, pero no repetirse.
-  const hay = new Set(lista?.map((m) => m.clave));
+  const hay = new Set(lista?.filter((m) => !m.motivo).map((m) => m.clave));
   const todos = Object.entries(elegidos).filter(([c, e]) => hay.has(c) || tiene(c, e.donde));
   const generar = todos.filter(([c, e]) => hay.has(c) && (e.repetir || !tiene(c, e.donde)));
   const cambiar = (c: string, e: Partial<Elegido>) => setElegidos((x) => ({ ...x, [c]: { ...x[c], ...e } }));
@@ -91,6 +93,19 @@ export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes,
         <ul className="desc-lista">
           {l.map((m) => {
             const e = elegidos[m.clave];
+            // El que ya tiene resultado se puede comparar aunque ahora no se pueda repetir.
+            if (m.motivo && !tiene(m.clave, "grafica"))
+              return (
+                <li key={m.clave} className="sb-elegir sb-no-vale" aria-disabled>
+                  <label title={m.clave.replace(/^\w+:/, "")}>
+                    <input type="checkbox" disabled />
+                    <span className="desc-nombre">
+                      {m.nombre}
+                      <small>{m.motivo}</small>
+                    </span>
+                  </label>
+                </li>
+              );
             return (
               <li key={m.clave} className="sb-elegir">
                 <label title={m.clave.replace(/^\w+:/, "")}>
@@ -100,7 +115,7 @@ export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes,
                   {m.bytes != null && <span className="num">{bytes(m.bytes)}</span>}
                 </label>
                 {e && m.clave.startsWith("gguf:") && opciones(e.donde, [["grafica", "Gráfica"], ["cpu", "CPU"]] as const, (donde) => cambiar(m.clave, { donde }))}
-                {e && tiene(m.clave, e.donde) && opciones(e.repetir ? "si" : "no", [["no", "Mantener"], ["si", "Repetir"]] as const, (v) => cambiar(m.clave, { repetir: v === "si" }))}
+                {e && !m.motivo && tiene(m.clave, e.donde) && opciones(e.repetir ? "si" : "no", [["no", "Mantener"], ["si", "Repetir"]] as const, (v) => cambiar(m.clave, { repetir: v === "si" }))}
               </li>
             );
           })}
@@ -121,17 +136,20 @@ export default function ElegirModelos({ id, tipo, hechas, huella, ciegas: antes,
         {cambiada && <p className="tenue act-nota">La prueba ha cambiado desde la última vez: hay que volver a generarlos todos.</p>}
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
-          {grupo("Flujos de ComfyUI", "los de un prompt a una imagen", vistos.filter((m) => m.clave.startsWith("flujo:")))}
+          {grupo("Flujos de ComfyUI", tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
-        <div className="sb-opciones">
-          <Interruptor encendido={ciegas} onClick={() => setCiegas(!ciegas)} />
-          <span>
-            Comparar a ciegas
-            <small>Las respuestas salen al acabar todos, sin decir de quién son.</small>
-          </span>
-        </div>
-        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{tipo === "imagen" && " Si ComfyUI está cerrado, se abre."}</p>}
+        {lista?.length === 0 && <p className="tenue act-nota">{tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}
+        {tipo !== "embeddings" && (
+          <div className="sb-opciones">
+            <Interruptor encendido={ciegas} onClick={() => setCiegas(!ciegas)} />
+            <span>
+              Comparar a ciegas
+              <small>Las respuestas salen al acabar todos, sin decir de quién son.</small>
+            </span>
+          </div>
+        )}
+        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{(tipo === "imagen" || tipo === "edicion") && " Si ComfyUI está cerrado, se abre."}</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

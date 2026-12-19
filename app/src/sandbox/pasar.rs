@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use super::{Carpetas, comfy, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, id_de_pasada};
+use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, Tipo, comfy, embeddings, id_de_pasada};
 use crate::{
     App, gpu, llm,
     novedades::ahora,
@@ -274,6 +274,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         app.sandbox.paso(i, |p| (p.estado, p.mensaje) = ("prepara", "Preparando el flujo en ComfyUI.".into()));
         let c = comfy::Comfy::abrir(h)?;
         let g = comfy::preparar(h, &c, modelo, &|| !parar.load(Relaxed))?;
+        comfy::montar(app, &g, prueba)?;
         app.sandbox.paso(i, |p| p.mensaje.clear());
         Some((c, g))
     } else {
@@ -333,7 +334,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
             c.esperar_libre(&|| !parar.load(Relaxed) && turno.as_ref().is_none_or(TurnoPropio::activo), &avisar)?;
             app.sandbox.paso(i, |p| p.mensaje.clear());
             if let Some(g) = &flujo {
-                c.enfriar(app, g);
+                c.enfriar(app, &g.g);
             }
             (Arc::new(Motor::Comfy(c)), String::new(), String::new(), Instant::now())
         }
@@ -372,6 +373,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
             frio_s,
             caliente_s,
             tps: 0.0,
+            dimensiones: None,
             vram_mb: 0,
             ram_mb: 0,
             en_grafica: None,
@@ -380,12 +382,20 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         };
         if let (Motor::Comfy(c), Some(g)) = (&*motor.0, &flujo) {
             app.sandbox.paso(i, |p| p.estado = "responde");
-            let x = comfy::pasar(c, g, prueba, &carpeta, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
+            let x = comfy::pasar(app, c, g, prueba, &carpeta, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
             return Ok(pasada(0.0, x.frio_s, x.caliente_s, x.respuestas));
         }
         esperar_carga(&motor.0, &base, swap, &vigia)?;
         let carga_s = inicio.elapsed().as_secs_f64();
         app.sandbox.paso(i, |p| p.estado = "responde");
+        let en_grafica = || match &*motor.0 {
+            Motor::Propio { registro, .. } if donde == Donde::Grafica => en_grafica(&leer_registro(registro)),
+            _ => None,
+        };
+        if prueba.tipo == Tipo::Embeddings {
+            let x = embeddings::pasar(&base, &nombre, prueba, inicio, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
+            return Ok(Pasada { tps: x.tps, dimensiones: Some(x.dimensiones), en_grafica: en_grafica(), ..pasada(carga_s, x.frio_s, x.caliente_s, x.respuestas) });
+        }
         let mut respuestas = Vec::new();
         let (mut frio_s, mut caliente_s) = (0.0, 0.0);
         for (n, t) in prueba.textos.iter().enumerate() {
@@ -408,10 +418,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         let (tokens, s) = respuestas.iter().filter(|r| r.tps > 0.0).fold((0.0, 0.0), |(t, s), r| (t + f64::from(r.tokens), s + f64::from(r.tokens) / r.tps));
         Ok(Pasada {
             tps: if s > 0.0 { tokens / s } else { 0.0 },
-            en_grafica: match &*motor.0 {
-                Motor::Propio { registro, .. } if donde == Donde::Grafica => en_grafica(&leer_registro(registro)),
-                _ => None,
-            },
+            en_grafica: en_grafica(),
             ..pasada(carga_s, frio_s, caliente_s, respuestas)
         })
     })();
@@ -484,6 +491,11 @@ fn lanzar(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde) -> Result<L
     let mut c = Command::new(&exe);
     c.arg("-m").arg(&gguf);
     c.args(["--jinja", "--load-mode", "none", "--parallel", "1", "--no-ui", "-lv", "4", "--host", "127.0.0.1", "--port", &puerto.to_string(), "-c", &prueba.ajustes.contexto.to_string()]);
+    if prueba.tipo == Tipo::Embeddings {
+        // Un texto tiene que caber entero en una tanda: no se puede leer a trozos.
+        let n = prueba.ajustes.contexto.to_string();
+        c.args(["--embedding", "-b", &n, "-ub", &n]);
+    }
     match donde {
         // Cuántas capas caben lo decide llama.cpp: todas, si puede.
         Donde::Grafica => c.args(["-fa", "on", "-ngl", "auto"]),

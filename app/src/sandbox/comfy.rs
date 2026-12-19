@@ -1,4 +1,5 @@
-//! Las pruebas de imagen: los flujos que ya hay en ComfyUI, cambiando solo el prompt, la semilla y el tamaño.
+//! Las pruebas de imagen y de edición: los flujos que ya hay en ComfyUI, cambiando solo el prompt, la semilla, el tamaño y
+//! las imágenes de las que parten.
 //!
 //! ComfyUI guarda los flujos como se ven en pantalla, pero para lanzarlos pide otro formato. Los convierte su propia web,
 //! en una ventana que no se ve: el nodo `workflow-to-api-converter-endpoint` se equivoca con los subgrafos (en Flux 3 pone
@@ -15,10 +16,12 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde_json::{Map, Value, json};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
-use super::{Carpetas, Modelo, Prueba, Respuesta};
+use super::{Carpetas, Modelo, Prueba, Respuesta, Tipo};
 use crate::{App, act_modelos::escribir, gpu};
 
 const FLUJOS: &str = r"ComfyUI\user\default\workflows";
+/// Donde se le dejan las imágenes de las que parte una prueba, dentro de su carpeta de entrada. Al acabar se borra.
+const ENTRADA: &str = "k-lab-sandbox";
 /// Lo que puede tardar una imagen.
 const ESPERA_IMAGEN: Duration = Duration::from_secs(1800);
 
@@ -27,8 +30,12 @@ type Grafo = Map<String, Value>;
 
 // ---------- Qué flujos hay ----------
 
+fn comfyui(app: &App) -> Option<PathBuf> {
+    app.manifiestos().into_iter().find(|p| p.id == "comfyui").map(|p| p.carpeta(&app.raiz))
+}
+
 fn carpeta(app: &App) -> Option<PathBuf> {
-    app.manifiestos().into_iter().find(|p| p.id == "comfyui").map(|p| p.carpeta(&app.raiz).join(FLUJOS))
+    comfyui(app).map(|c| c.join(FLUJOS))
 }
 
 /// Las clases de los nodos de un flujo, también las de sus subgrafos. Los apagados no cuentan.
@@ -41,30 +48,96 @@ fn clases(v: &Value) -> Vec<String> {
     c
 }
 
-/// Un flujo que hace una imagen solo con un prompt.
-fn de_texto_a_imagen(v: &Value) -> bool {
-    let c = clases(v);
-    let carga = |x: &String| x.contains("Load") && ["Image", "Video", "Audio", "Mask"].iter().any(|y| x.contains(y));
-    c.iter().any(|x| x == "PreviewImage" || x.contains("SaveImage") || x.starts_with("Image Saver")) && c.iter().any(|x| x.contains("Empty") && x.contains("Latent")) && !c.iter().any(|x| carga(x) || x.contains("Video"))
+/// Los que por dentro son como los de editar pero piden algo más que una instrucción, por lo que dice su nombre.
+const ESPECIALES: [(&str, &str); 8] = [
+    ("mask", "necesita una máscara"),
+    ("bounding box", "necesita recuadros marcados sobre la imagen"),
+    ("local", "necesita zonas señaladas sobre la imagen"),
+    ("upscale", "amplía la imagen, no la edita"),
+    ("remove background", "quita el fondo, no sigue una instrucción"),
+    ("outpainting", "amplía el encuadre, no sigue una instrucción"),
+    ("subject extraction", "recorta un objeto, no edita la imagen"),
+    ("layer decomposition", "separa la imagen en capas"),
+];
+
+/// Los que cargan un modelo de la carpeta de modelos.
+const CARGADORES: [&str; 5] = ["UNETLoader", "CLIPLoader", "VAELoader", "LoraLoaderModelOnly", "CheckpointLoaderSimple"];
+
+/// Los modelos que piden los nodos de fuera de los subgrafos. Los de dentro pueden venir cambiados desde fuera: de esos se
+/// encarga `falta`, con el flujo ya convertido.
+fn modelos_de(v: &Value) -> Vec<String> {
+    let de_fuera = v["nodes"].as_array().into_iter().flatten().filter(|n| !matches!(n["mode"].as_u64(), Some(2 | 4)) && n["type"].as_str().is_some_and(|t| CARGADORES.contains(&t)));
+    de_fuera.filter_map(|n| n["widgets_values"][0].as_str()).filter(|m| m.ends_with(".safetensors")).map(str::to_string).collect()
 }
 
-pub fn modelos(app: &App) -> Vec<Modelo> {
+/// Por qué no se puede usar un flujo en las pruebas de un tipo; nada, si se puede. `imagenes`: las que lleva cada caso.
+fn motivo(nombre: &str, v: &Value, tipo: Tipo, imagenes: usize, hay: &dyn Fn(&str) -> bool) -> Option<String> {
+    let c = clases(v);
+    let tiene = |x: &str| c.iter().any(|y| y.contains(x));
+    let cargas: Vec<&String> = c.iter().filter(|x| x.contains("Load") && ["Image", "Video", "Audio", "Mask"].iter().any(|y| x.contains(y))).collect();
+    let nombre = nombre.to_lowercase();
+    let especial = ESPECIALES.iter().find(|(n, _)| nombre.contains(n)).map(|(_, m)| *m);
+    let m = if c.is_empty() {
+        "no es un flujo de los que guarda la pantalla de ComfyUI"
+    } else if ["SaveVideo", "CreateVideo", "VideoCombine", "MiniMaxH3"].iter().any(|x| tiene(x)) {
+        "hace vídeo"
+    } else if !c.iter().any(|x| da_imagen(x)) {
+        "no enseña ni guarda ninguna imagen"
+    } else if tipo == Tipo::Edicion && cargas.is_empty() {
+        "no parte de ninguna imagen"
+    } else if tipo == Tipo::Imagen && !cargas.is_empty() {
+        "parte de una imagen, no solo de un prompt"
+    } else if let Some(m) = especial.filter(|_| tipo == Tipo::Edicion) {
+        m
+    } else if !tiene("TextEncode") && !tiene("PrimitiveStringMultiline") {
+        "no lleva prompt"
+    } else if tipo == Tipo::Imagen && !c.iter().any(|x| es_lienzo(x)) {
+        "no se sabe dónde va el tamaño"
+    } else if cargas.iter().any(|x| *x != "LoadImage") {
+        "carga algo más que imágenes"
+    } else if tipo == Tipo::Edicion && cargas.len() == 1 && imagenes > 1 {
+        "solo admite una imagen"
+    } else {
+        return modelos_de(v).into_iter().find(|m| !hay(m)).map(|m| format!("falta el modelo {}", m.rsplit('\\').next().unwrap_or(&m)));
+    };
+    Some(m.into())
+}
+
+fn da_imagen(clase: &str) -> bool {
+    clase == "PreviewImage" || clase.contains("SaveImage") || clase.starts_with("Image Saver")
+}
+
+fn es_lienzo(clase: &str) -> bool {
+    clase.contains("Empty") && clase.contains("Latent")
+}
+
+/// Las carpetas de los modelos, una por tipo.
+fn de_modelos(app: &App) -> Vec<PathBuf> {
+    std::fs::read_dir(app.raiz.raiz.join(r"Modelos\Imagen\ComfyUI")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
+}
+
+/// Todos los flujos: primero los que se pueden usar; los demás, con su motivo.
+pub fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
     let Some(raiz) = carpeta(app) else { return vec![] };
+    let tipos = de_modelos(app);
+    let hay = |m: &str| tipos.iter().any(|t| t.join(m).is_file());
     let mut v = Vec::new();
     let mut pila = vec![raiz.clone()];
     while let Some(d) = pila.pop() {
         for f in std::fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.path()) {
             if f.is_dir() {
                 pila.push(f);
-            } else if f.extension().is_some_and(|e| e == "json") {
-                let Some(flujo) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
-                if let Some(r) = f.strip_prefix(&raiz).ok().filter(|_| de_texto_a_imagen(&flujo)) {
-                    v.push(Modelo { clave: format!("flujo:{}", r.display()), nombre: r.with_extension("").display().to_string().replace('\\', " · "), variante: None, bytes: None });
-                }
+            } else if let Some(r) = f.strip_prefix(&raiz).ok().filter(|_| f.extension().is_some_and(|e| e == "json")) {
+                let nombre = r.with_extension("").display().to_string().replace('\\', " · ");
+                let motivo = match std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+                    Some(flujo) => motivo(&nombre, &flujo, tipo, imagenes, &hay),
+                    None => Some("el archivo no se entiende".into()),
+                };
+                v.push(Modelo { clave: format!("flujo:{}", r.display()), nombre, variante: None, bytes: None, motivo });
             }
         }
     }
-    v.sort_by_key(|m| m.nombre.to_lowercase());
+    v.sort_by_key(|m| (m.motivo.is_some(), m.nombre.to_lowercase()));
     v
 }
 
@@ -140,8 +213,7 @@ impl Comfy {
         while Instant::now() < fin && self.leer("/system_stats").is_some_and(|v| v["devices"][0]["torch_vram_total"].as_f64().unwrap_or(0.0) > 64.0 * 1_048_576.0) {
             std::thread::sleep(Duration::from_millis(100));
         }
-        let raiz = app.raiz.raiz.join(r"Modelos\Imagen\ComfyUI");
-        let tipos: Vec<PathBuf> = std::fs::read_dir(&raiz).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        let tipos = de_modelos(app);
         let nombrados: HashSet<&str> = g.values().filter_map(|n| n["inputs"].as_object()).flat_map(|i| i.values()).filter_map(Value::as_str).filter(|s| [".safetensors", ".gguf", ".sft", ".pth", ".ckpt"].iter().any(|e| s.ends_with(e))).collect();
         for f in nombrados.iter().flat_map(|n| tipos.iter().map(move |t| t.join(n))).filter(|f| f.is_file()) {
             super::pasar::enfriar(&f);
@@ -196,8 +268,15 @@ fn por_que_no(v: &Value) -> String {
 
 // ---------- Convertir ----------
 
+/// Un flujo listo para lanzar.
+pub struct Flujo {
+    pub g: Grafo,
+    /// Cómo se llaman las entradas de imagen que su nodo admite y el flujo no usa, en orden.
+    libres: Vec<String>,
+}
+
 /// El flujo listo para lanzar, de los ya convertidos o recién convertido.
-pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, sigue: &dyn Fn() -> bool) -> Result<Grafo> {
+pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, sigue: &dyn Fn() -> bool) -> Result<Flujo> {
     let app = h.state::<App>();
     let ruta = carpeta(&app).context("falta ComfyUI")?.join(modelo.clave.strip_prefix("flujo:").context("no es un flujo")?);
     let crudo = std::fs::read(&ruta).context("no existe ese flujo")?;
@@ -219,7 +298,8 @@ pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, sigue: &dyn Fn() -> b
     if let Some((m, clase)) = falta(&g, &info) {
         bail!("falta un modelo: {m} ({clase})");
     }
-    Ok(g)
+    let libres = libres(&g, &info);
+    Ok(Flujo { g, libres })
 }
 
 fn convertir(h: &AppHandle, c: &Comfy, flujo: &Value, sigue: &dyn Fn() -> bool) -> Result<Grafo> {
@@ -343,7 +423,7 @@ fn arriba<'a>(g: &'a Grafo, desde: &'a str, sin: &[&str], v: &mut Vec<&'a str>) 
 fn imagen_final(g: &Grafo) -> Option<Value> {
     let mut l: Vec<(&String, &Value)> = g
         .iter()
-        .filter(|(_, n)| n["class_type"].as_str().is_some_and(|c| c == "PreviewImage" || c.contains("SaveImage") || c.starts_with("Image Saver")))
+        .filter(|(_, n)| n["class_type"].as_str().is_some_and(da_imagen))
         .map(|(id, n)| (id, &n["inputs"]["images"]))
         .filter(|(_, v)| enlace(v).is_some())
         .collect();
@@ -369,32 +449,146 @@ fn casilla_del_prompt(g: &Grafo, salida: &str) -> Option<(String, String)> {
     None
 }
 
-/// El flujo con el prompt, la semilla y el tamaño puestos, y solo la imagen final como salida.
-fn poner(g: &Grafo, prompt: &str, semilla: u64, ancho: u32, alto: u32) -> Result<Grafo> {
-    let salida = imagen_final(g).context("no se sabe cuál es la imagen que da el flujo")?;
+/// El principio y el número de una entrada de imagen numerada: `images.image_2`, `image10`.
+fn numerada(casilla: &str) -> Option<(&str, u32)> {
+    let base = casilla.trim_end_matches(|c: char| c.is_ascii_digit());
+    let acaba = base.trim_end_matches('_').ends_with("image");
+    casilla[base.len()..].parse().ok().filter(|_| acaba).map(|n| (base, n))
+}
+
+/// Por dónde entran las imágenes cuando el flujo lleva varias: el nodo y sus entradas, de la primera a la última. Es lo que dice
+/// cuál es la «imagen 1»; el orden de los nodos que las cargan no quiere decir nada.
+fn entradas(g: &Grafo, salida: &str) -> Option<(String, Vec<String>)> {
+    let mut v = Vec::new();
+    arriba(g, salida, &[], &mut v);
+    let de = |id: &str| {
+        let mut l: Vec<(u32, String)> = g[id]["inputs"].as_object().into_iter().flatten().filter(|(_, x)| enlace(x).is_some_and(|e| !cargas(g, e).is_empty())).filter_map(|(k, _)| Some((numerada(k)?.1, k.clone()))).collect();
+        l.sort();
+        l.into_iter().map(|x| x.1).collect::<Vec<_>>()
+    };
+    v.into_iter().map(|id| (id.to_string(), de(id))).filter(|(_, l)| !l.is_empty()).max_by_key(|(_, l)| l.len())
+}
+
+/// Los nodos que cargan una imagen por encima de otro, él incluido.
+fn cargas(g: &Grafo, desde: &str) -> Vec<String> {
+    let mut v = Vec::new();
+    arriba(g, desde, &[], &mut v);
+    v.into_iter().filter(|i| g[*i]["class_type"] == "LoadImage").map(str::to_string).collect()
+}
+
+/// Las entradas de imagen que quedan libres en ese nodo, según lo que ComfyUI dice de su clase.
+fn libres(g: &Grafo, info: &Value) -> Vec<String> {
+    let Some((nodo, usadas)) = imagen_final(g).and_then(|s| entradas(g, enlace(&s)?)) else { return vec![] };
+    let Some((base, ultima)) = usadas.last().and_then(|u| numerada(u)) else { return vec![] };
+    let i = &info[g[&nodo]["class_type"].as_str().unwrap_or_default()]["input"];
+    // Sueltas (`image3`), o de las que crecen solas (`images.image_3`), con su lista de nombres.
+    let (grupo, suelta) = base.split_once('.').unwrap_or(("", base));
+    let nombres = ["required", "optional"].iter().find_map(|k| i[k][grupo][1]["template"]["names"].as_array());
+    (ultima + 1..ultima + 100)
+        .take_while(|n| {
+            let n = format!("{suelta}{n}");
+            nombres.map_or_else(|| ["required", "optional"].iter().any(|k| !i[k][&n].is_null()), |l| l.iter().any(|x| *x == n.as_str()))
+        })
+        .map(|n| format!("{base}{n}"))
+        .collect()
+}
+
+/// Cambia las imágenes del flujo por las del caso. Si el caso trae menos, las entradas que sobran se quitan; si trae más, se
+/// añaden haciendo con ellas lo mismo que el flujo hace con la última.
+fn poner_imagenes(g: &mut Grafo, libres: &[String], salida: &str, imagenes: &[String]) -> Result<()> {
+    let todas = cargas(g, salida);
+    ensure!(!todas.is_empty(), "el flujo no usa ninguna imagen");
+    if let [una] = &todas[..] {
+        ensure!(imagenes.len() == 1, "ese flujo solo admite una imagen");
+        g[una]["inputs"]["image"] = imagenes[0].as_str().into();
+        return Ok(());
+    }
+    let (nodo, usadas) = entradas(g, salida).filter(|(_, l)| l.len() > 1).context("no se sabe en qué orden van las imágenes de ese flujo")?;
+    let ultima = g[&nodo]["inputs"][usadas.last().context("sin entradas")?].clone();
+    for (i, x) in imagenes.iter().enumerate() {
+        if let Some(casilla) = usadas.get(i) {
+            let desde = enlace(&g[&nodo]["inputs"][casilla]).unwrap_or_default().to_string();
+            let [carga] = &cargas(g, &desde)[..] else { bail!("no se sabe en qué orden van las imágenes de ese flujo") };
+            g[carga]["inputs"]["image"] = x.as_str().into();
+            continue;
+        }
+        let casilla = libres.get(i - usadas.len()).with_context(|| format!("ese flujo no admite más de {} imágenes", usadas.len() + libres.len()))?;
+        let desde = enlace(&ultima).unwrap_or_default();
+        let mut cadena = Vec::new();
+        arriba(g, desde, &[], &mut cadena);
+        // Los nodos por los que pasa la imagen; lo demás (modelos, medidas) se comparte.
+        let cadena: Vec<String> = cadena.into_iter().filter(|n| !cargas(g, n).is_empty()).map(str::to_string).collect();
+        let otro = |n: &str| format!("{SALIDA}-{i}-{n}");
+        for n in &cadena {
+            let mut copia = g[n].clone();
+            for v in copia["inputs"].as_object_mut().into_iter().flat_map(|o| o.values_mut()) {
+                if let Some(e) = enlace(v).filter(|e| cadena.iter().any(|c| c == e)).map(&otro) {
+                    v[0] = e.into();
+                }
+            }
+            if copia["class_type"] == "LoadImage" {
+                copia["inputs"]["image"] = x.as_str().into();
+            }
+            g.insert(otro(n), copia);
+        }
+        g[&nodo]["inputs"][casilla] = json!([otro(desde), ultima[1]]);
+    }
+    for casilla in usadas.iter().skip(imagenes.len()) {
+        g[&nodo]["inputs"].as_object_mut().context("sin entradas")?.remove(casilla);
+    }
+    Ok(())
+}
+
+/// Lo que se pone en un flujo para cada caso.
+struct Caso<'a> {
+    prompt: &'a str,
+    semilla: u64,
+    ancho: u32,
+    alto: u32,
+    /// Como las nombra `LoadImage`. Vacío en las de texto a imagen.
+    imagenes: &'a [String],
+}
+
+/// El flujo con el prompt, la semilla, el tamaño y las imágenes puestos, y solo la imagen final como salida.
+fn poner(f: &Flujo, caso: &Caso) -> Result<Grafo> {
+    let mut g = f.g.clone();
+    let salida = imagen_final(&g).context("no se sabe cuál es la imagen que da el flujo")?;
     let ultimo = enlace(&salida).unwrap_or_default().to_string();
-    let (nodo, casilla) = casilla_del_prompt(g, &ultimo).context("no se sabe dónde va el prompt en ese flujo")?;
+    let (nodo, casilla) = casilla_del_prompt(&g, &ultimo).context("no se sabe dónde va el prompt en ese flujo")?;
+    if !caso.imagenes.is_empty() {
+        poner_imagenes(&mut g, &f.libres, &ultimo, caso.imagenes)?;
+    }
     let mut suyos = Vec::new();
-    arriba(g, &ultimo, &[], &mut suyos);
+    arriba(&g, &ultimo, &[], &mut suyos);
     // Solo lo que hace falta para la imagen: fuera lo que guardaba o enseñaba otras cosas.
     let mut n: Grafo = g.iter().filter(|(k, _)| suyos.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
-    n[&nodo]["inputs"][&casilla] = prompt.into();
+    n[&nodo]["inputs"][&casilla] = caso.prompt.into();
+    // Que no se cuele una de las que el flujo tenía guardadas.
+    let ajena = n.values().any(|x| x["class_type"] == "LoadImage" && !caso.imagenes.iter().any(|i| x["inputs"]["image"] == i.as_str()));
+    ensure!(!ajena, "el flujo usa una imagen que K-Lab no sabe cambiar");
 
-    let lienzo = n.iter().find(|(_, x)| x["class_type"].as_str().is_some_and(|c| c.contains("Empty") && c.contains("Latent")) && !x["inputs"]["width"].is_null()).map(|(_, x)| x["inputs"].clone()).context("no se sabe dónde va el tamaño en ese flujo")?;
+    let lienzo = n.values().find(|x| x["class_type"].as_str().is_some_and(es_lienzo) && !x["inputs"]["width"].is_null()).map(|x| x["inputs"].clone());
+    // Al editar, muchos sacan el tamaño de la propia imagen: entonces no hay nada que poner.
+    let lienzo = match lienzo {
+        None if caso.imagenes.is_empty() => bail!("no se sabe dónde va el tamaño en ese flujo"),
+        Some(l) if enlace(&l["width"]).is_some_and(|e| !cargas(&n, e).is_empty()) => None,
+        l => l,
+    };
+    let (ancho, alto) = (caso.ancho, caso.alto);
     for x in n.values_mut() {
         let Some(i) = x["inputs"].as_object_mut() else { continue };
         for (k, v) in i.iter_mut() {
             for (medida, valor) in [("width", ancho), ("height", alto)] {
                 // Si el tamaño viene de otro nodo, en todos los sitios a los que lo lleva; si está escrito, en las casillas que se
                 // llaman igual y tienen lo mismo.
-                let de_alli = *v == lienzo[medida] && (enlace(v).is_some() || k == medida);
+                let de_alli = lienzo.as_ref().is_some_and(|l| *v == l[medida]) && (enlace(v).is_some() || k == medida);
                 if de_alli {
                     *v = valor.into();
                     break;
                 }
             }
             if matches!(k.as_str(), "seed" | "noise_seed") && v.is_number() {
-                *v = semilla.into();
+                *v = caso.semilla.into();
             }
         }
     }
@@ -410,15 +604,59 @@ pub struct Hecho {
     pub respuestas: Vec<Respuesta>,
 }
 
-/// Todos los prompts con un flujo. Las imágenes van a `destino`.
-pub fn pasar(c: &Comfy, g: &Grafo, p: &Prueba, destino: &Path, sigue: &dyn Fn() -> bool, hechos: &dyn Fn(usize)) -> Result<Hecho> {
-    let t = p.imagen.context("la prueba no es de imagen")?;
-    let semilla = u64::from(p.ajustes.semilla);
-    let con = |texto: &str, semilla| poner(g, &p.prompt.replace(super::HUECO, texto), semilla, t.ancho, t.alto);
+/// Las imágenes de una prueba, en la carpeta de entrada de ComfyUI mientras dura.
+struct Entrada(Option<PathBuf>);
+
+impl Entrada {
+    fn poner(app: &App, p: &Prueba) -> Result<Entrada> {
+        if p.imagenes() == 0 {
+            return Ok(Entrada(None));
+        }
+        let d = comfyui(app).context("falta ComfyUI")?.join(r"ComfyUI\input").join(ENTRADA);
+        std::fs::create_dir_all(&d)?;
+        let e = Entrada(Some(d.clone()));
+        let c = Carpetas::de(app);
+        for i in p.textos.iter().flat_map(|t| &t.imagenes) {
+            std::fs::copy(c.imagen(i)?, d.join(i)).context("no se ha podido dar la imagen a ComfyUI")?;
+        }
+        Ok(e)
+    }
+}
+
+impl Drop for Entrada {
+    fn drop(&mut self) {
+        if let Some(d) = &self.0 {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
+/// El flujo con cada caso puesto. Falla si alguno no se puede poner: se sabe antes de pedir la gráfica.
+pub fn montar(app: &App, f: &Flujo, p: &Prueba) -> Result<Vec<Grafo>> {
+    p.textos.iter().map(|t| montado(app, f, p, t, u64::from(p.ajustes.semilla))).collect()
+}
+
+fn montado(app: &App, f: &Flujo, p: &Prueba, t: &super::Texto, semilla: u64) -> Result<Grafo> {
+    let (ancho, alto) = match (p.imagen, t.imagenes.first()) {
+        (Some(t), _) => (t.ancho, t.alto),
+        // El flujo que no saca el tamaño de la imagen lleva el de la primera, de 32 en 32.
+        (None, Some(i)) => {
+            let (a, b) = super::medidas_png(&std::fs::read(Carpetas::de(app).imagen(i)?)?).context("una imagen de la prueba no se entiende")?;
+            (a / 32 * 32, b / 32 * 32)
+        }
+        (None, None) => bail!("la prueba no es de imagen"),
+    };
+    let imagenes: Vec<String> = t.imagenes.iter().map(|i| format!("{ENTRADA}/{i}")).collect();
+    poner(f, &Caso { prompt: &p.prompt.replace(super::HUECO, &t.texto), semilla, ancho, alto, imagenes: &imagenes })
+}
+
+/// Todos los casos con un flujo. Las imágenes van a `destino`.
+pub fn pasar(app: &App, c: &Comfy, f: &Flujo, p: &Prueba, destino: &Path, sigue: &dyn Fn() -> bool, hechos: &dyn Fn(usize)) -> Result<Hecho> {
+    let _entrada = Entrada::poner(app, p)?;
     std::fs::create_dir_all(destino)?;
     let mut respuestas = Vec::new();
-    for (n, x) in p.textos.iter().enumerate() {
-        let r = con(&x.texto, semilla).and_then(|g| c.generar(&g, sigue));
+    for (n, g) in montar(app, f, p)?.iter().enumerate() {
+        let r = c.generar(g, sigue);
         ensure!(sigue(), "parado");
         respuestas.push(match r {
             Ok((s, b)) => {
@@ -438,7 +676,7 @@ pub fn pasar(c: &Comfy, g: &Grafo, p: &Prueba, destino: &Path, sigue: &dyn Fn() 
     let frio_s = respuestas[0].total_s;
     // Ya cargado: la media de las demás. Con un solo prompt, otra vez con otra semilla, o ComfyUI devuelve la que ya tiene.
     let otras: Vec<f64> = respuestas[1..].iter().filter(|r| r.error.is_none()).map(|r| r.total_s).collect();
-    let caliente_s = if otras.is_empty() { c.generar(&con(&p.textos[0].texto, semilla + 1)?, sigue)?.0 } else { otras.iter().sum::<f64>() / otras.len() as f64 };
+    let caliente_s = if otras.is_empty() { c.generar(&montado(app, f, p, &p.textos[0], u64::from(p.ajustes.semilla) + 1)?, sigue)?.0 } else { otras.iter().sum::<f64>() / otras.len() as f64 };
     Ok(Hecho { frio_s, caliente_s, respuestas })
 }
 
@@ -469,7 +707,7 @@ mod tests {
 
     #[test]
     fn pone_prompt_semilla_y_tamano() {
-        let n = poner(&ejemplo(), "un gato", 7, 768, 512).unwrap();
+        let n = poner(&Flujo { g: ejemplo(), libres: vec![] }, &Caso { prompt: "un gato", semilla: 7, ancho: 768, alto: 512, imagenes: &[] }).unwrap();
         assert_eq!(n["1:19"]["inputs"]["value"], "un gato");
         assert_eq!(n["1:7"]["inputs"]["text"], "feo");
         assert_eq!(n["1:3"]["inputs"]["seed"], 7);
@@ -496,11 +734,87 @@ mod tests {
         assert_eq!(g["38"]["inputs"]["clip_name"], "Q\\mio.safetensors");
     }
 
+    /// Como los de varias imágenes: dos cargas (la primera no es la del número más bajo), cada una con su escala.
+    fn de_varias() -> Flujo {
+        let g = grafo(json!({
+            "9": { "class_type": "SaveImage", "inputs": { "images": ["8", 0] } },
+            "8": { "class_type": "VAEDecode", "inputs": { "samples": ["3", 0] } },
+            "3": { "class_type": "KSampler", "inputs": { "seed": 5, "positive": ["6", 0], "latent_image": ["5", 0] } },
+            "5": { "class_type": "EmptyLatentImage", "inputs": { "width": ["60", 0], "height": ["60", 1] } },
+            "60": { "class_type": "ResolutionSelector", "inputs": { "megapixels": 2 } },
+            "6": { "class_type": "TextEncodeVarias", "inputs": { "prompt": "", "images.image_1": ["20", 0], "images.image_2": ["21", 0] } },
+            "20": { "class_type": "Escala", "inputs": { "image": ["31", 0] } },
+            "21": { "class_type": "Escala", "inputs": { "image": ["30", 0] } },
+            "30": { "class_type": "LoadImage", "inputs": { "image": "del usuario.png" } },
+            "31": { "class_type": "LoadImage", "inputs": { "image": "otra suya.png" } },
+        }));
+        let info = json!({ "TextEncodeVarias": { "input": { "required": { "images": ["COMFY_AUTOGROW_V3", { "template": { "names": ["image_1", "image_2", "image_3"] } }] } } } });
+        let libres = libres(&g, &info);
+        Flujo { g, libres }
+    }
+
+    fn con(f: &Flujo, imagenes: &[&str]) -> Result<Grafo> {
+        let imagenes: Vec<String> = imagenes.iter().map(|i| i.to_string()).collect();
+        poner(f, &Caso { prompt: "un gato", semilla: 7, ancho: 768, alto: 512, imagenes: &imagenes })
+    }
+
+    /// La imagen que llega a una entrada del nodo 6.
+    fn llega<'a>(n: &'a Grafo, casilla: &str) -> &'a Value {
+        let c = cargas(n, enlace(&n["6"]["inputs"][casilla]).unwrap());
+        assert_eq!(c.len(), 1);
+        &n[&c[0]]["inputs"]["image"]
+    }
+
     #[test]
-    fn solo_los_de_texto_a_imagen() {
+    fn pone_las_imagenes_en_su_orden() {
+        let f = de_varias();
+        assert_eq!(f.libres, ["images.image_3"]);
+        let n = con(&f, &["a", "b"]).unwrap();
+        assert_eq!((llega(&n, "images.image_1"), llega(&n, "images.image_2")), (&json!("a"), &json!("b")));
+        // El tamaño no salía de la imagen: se le pone.
+        assert_eq!((&n["5"]["inputs"]["width"], &n["5"]["inputs"]["height"]), (&json!(768), &json!(512)));
+        // Una de menos: su entrada desaparece, y lo que colgaba de ella.
+        let n = con(&f, &["a"]).unwrap();
+        assert!(n["6"]["inputs"].get("images.image_2").is_none() && !n.contains_key("30") && !n.contains_key("21"));
+        // Una de más: pasa por lo mismo que la última, sin tocar a las otras.
+        let n = con(&f, &["a", "b", "c"]).unwrap();
+        assert_eq!((llega(&n, "images.image_2"), llega(&n, "images.image_3")), (&json!("b"), &json!("c")));
+        assert_eq!(n[enlace(&n["6"]["inputs"]["images.image_3"]).unwrap()]["class_type"], "Escala");
+        assert!(con(&f, &["a", "b", "c", "d"]).is_err());
+    }
+
+    #[test]
+    fn edita_una_imagen() {
+        let mut f = de_varias();
+        f.g["6"]["inputs"].as_object_mut().unwrap().remove("images.image_2");
+        f.g["5"]["inputs"] = json!({ "width": ["91", 0], "height": ["91", 1] });
+        f.g.insert("91".into(), json!({ "class_type": "GetImageSize", "inputs": { "image": ["20", 0] } }));
+        let n = con(&f, &["a"]).unwrap();
+        assert_eq!(llega(&n, "images.image_1"), "a");
+        // Saca el tamaño de la imagen: se deja.
+        assert_eq!(n["5"]["inputs"]["width"], json!(["91", 0]));
+        assert!(con(&f, &["a", "b"]).is_err());
+    }
+
+    #[test]
+    fn por_que_no_vale_un_flujo() {
         let f = |l: &[&str]| json!({ "nodes": [{ "type": "x" }], "definitions": { "subgraphs": [{ "nodes": l.iter().map(|t| json!({ "type": t })).collect::<Vec<_>>() }] } });
-        assert!(de_texto_a_imagen(&f(&["EmptyLatentImage", "SaveImage"])));
-        assert!(!de_texto_a_imagen(&f(&["EmptyLatentImage", "SaveImage", "LoadImage"])));
-        assert!(!de_texto_a_imagen(&f(&["EmptyLTXVLatentVideo", "SaveVideo"])));
+        let m = |nombre: &str, l: &[&str], tipo, imagenes| motivo(nombre, &f(l), tipo, imagenes, &|_| true);
+        let (t2i, i2i) = (["EmptyLatentImage", "SaveImage", "CLIPTextEncode"], ["LoadImage", "SaveImage", "TextEncodeQwen"]);
+        assert_eq!(m("T2I", &t2i, Tipo::Imagen, 1), None);
+        assert_eq!(m("I2I", &i2i, Tipo::Edicion, 1), None);
+        assert!(m("T2I", &t2i, Tipo::Edicion, 1).is_some() && m("I2I", &i2i, Tipo::Imagen, 1).is_some());
+        assert_eq!(m("I2I", &i2i, Tipo::Edicion, 2).unwrap(), "solo admite una imagen");
+        assert_eq!(m("I2I (Multi)", &["LoadImage", "LoadImage", "SaveImage", "TextEncodeQwen"], Tipo::Edicion, 5), None);
+        assert_eq!(m("I2I (Mask)", &i2i, Tipo::Edicion, 1).unwrap(), "necesita una máscara");
+        assert_eq!(m("T2V", &["EmptyLTXVLatentVideo", "SaveVideo"], Tipo::Imagen, 1).unwrap(), "hace vídeo");
+        // Con el prompt en una caja y un codificador de otro nombre; y un nodo que se llama «Video» pero amplía imágenes.
+        assert_eq!(m("I2I (Multi)", &["LoadImage", "LoadImage", "SaveImage", "PainterFluxImageEdit", "PrimitiveStringMultiline"], Tipo::Edicion, 2), None);
+        assert_eq!(m("Upscale", &["LoadImage", "SaveImage", "SeedVR2VideoUpscaler"], Tipo::Edicion, 1).unwrap(), "amplía la imagen, no la edita");
+        // Los apagados no cuentan, y el modelo que no está se dice.
+        let v = json!({ "nodes": [{ "type": "EmptyLatentImage" }, { "type": "SaveImage" }, { "type": "CLIPTextEncode" }, { "type": "LoadImage", "mode": 4 }, { "type": "VAELoader", "widgets_values": ["Flux\\v.safetensors"] }] });
+        assert_eq!(motivo("T2I", &v, Tipo::Imagen, 1, &|_| true), None);
+        assert_eq!(motivo("T2I", &v, Tipo::Imagen, 1, &|_| false).unwrap(), "falta el modelo v.safetensors");
+        assert!(motivo("x", &json!({ "3": { "class_type": "KSampler" } }), Tipo::Imagen, 1, &|_| true).is_some());
     }
 }

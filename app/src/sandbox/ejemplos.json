@@ -56,5 +56,54 @@
       {"texto": "Macro photograph of a bee on a lavender flower, water droplets, shallow depth of field"},
       {"texto": "A medieval castle on a cliff above a stormy sea, oil painting, dramatic clouds, a tiny sailing ship in the distance"}
     ]
+  },
+  {
+    "nombre": "Buscar en notas de casa",
+    "descripcion": "Notas cortas parecidas entre sí y preguntas hechas con otras palabras, dos de ellas en inglés.",
+    "tipo": "embeddings",
+    "prompt": "{texto}",
+    "ajustes": {"contexto": 2048},
+    "documentos": [
+      "La caldera se apaga sola si la presión baja de 1 bar. Para subirla, abre la llave de llenado hasta que la aguja marque 1,5 y ciérrala.",
+      "Para purgar los radiadores, empieza por el más cercano a la caldera y abre la válvula hasta que salga agua sin burbujas.",
+      "La garantía de la lavadora cubre tres años las piezas y la mano de obra. El motor tiene diez años, pero solo la pieza.",
+      "El filtro de la lavadora está abajo a la derecha, detrás de una tapa. Límpialo cada dos meses para que no se atasque el desagüe.",
+      "El contrato del alquiler termina el 30 de junio. Hay que avisar con dos meses de antelación si no se quiere renovar.",
+      "El seguro del piso cubre los daños por agua, pero no los que cause una ventana que se quedó abierta.",
+      "Receta de lentejas: sofríe cebolla, ajo y zanahoria, añade las lentejas y el laurel, cubre de agua y cuece 45 minutos a fuego lento.",
+      "Masa de pizza: 500 g de harina, 325 ml de agua, 10 g de sal y 3 g de levadura. Que repose en la nevera 24 horas.",
+      "El gato toma la pastilla del tiroides cada doce horas, a las nueve de la mañana y a las nueve de la noche, con un poco de comida.",
+      "La veterinaria atiende urgencias por la noche en la calle Olmo, 14. Llama antes para que te abran.",
+      "El router se reinicia con el botón de atrás: mantenlo pulsado diez segundos y espera a que la luz vuelva a ser verde.",
+      "La contraseña de la red de invitados cambia el primer día de cada mes y se escribe en la pizarra de la cocina.",
+      "El tren de cercanías a la playa sale cada media hora. El último de vuelta es a las 22:40, y los domingos a las 21:10.",
+      "Para llegar al aeropuerto en autobús hay que coger la línea 35 en la plaza. Tarda unos cincuenta minutos.",
+      "El coche pasa la revisión cada 15.000 km o una vez al año. La próxima toca en marzo, con cambio de aceite.",
+      "Las ruedas de invierno están en el trastero, a la izquierda. La presión correcta es 2,4 delante y 2,2 detrás.",
+      "El dentista recomendó una férula para dormir, porque aprieto los dientes. Hay que llevarla a revisar cada seis meses.",
+      "Para los dolores de espalda, el fisioterapeuta mandó tres ejercicios: el puente, el gato y estirar las piernas contra la pared.",
+      "El huerto se riega al anochecer en verano, y solo dos veces por semana en primavera. Los tomates, siempre por abajo, sin mojar las hojas.",
+      "La biblioteca presta los libros tres semanas, y se puede alargar otras dos por internet si nadie los ha pedido."
+    ],
+    "textos": [
+      {"texto": "¿Qué hago si la calefacción deja de funcionar de repente?", "buenos": [0]},
+      {"texto": "Los radiadores hacen ruido y no calientan por arriba", "buenos": [1]},
+      {"texto": "¿Me cobran si se rompe una pieza de la lavadora a los dos años?", "buenos": [2]},
+      {"texto": "El electrodoméstico de lavar la ropa no vacía el agua", "buenos": [3]},
+      {"texto": "¿Cuándo tengo que decirle al casero que me voy?", "buenos": [4]},
+      {"texto": "Ha entrado lluvia porque no cerré, ¿me lo pagan?", "buenos": [5]},
+      {"texto": "una cena de cuchara barata y sana", "buenos": [6]},
+      {"texto": "How long should the dough rest before baking?", "buenos": [7]},
+      {"texto": "¿A qué hora le toca la medicina al felino?", "buenos": [8]},
+      {"texto": "Mi mascota está muy mala y son las tres de la madrugada", "buenos": [9]},
+      {"texto": "No hay internet en casa", "buenos": [10]},
+      {"texto": "Viene una amiga y quiere conectarse al wifi", "buenos": [11]},
+      {"texto": "¿Hasta qué hora puedo quedarme en la costa un festivo?", "buenos": [12]},
+      {"texto": "When is the next car service due?", "buenos": [14]},
+      {"texto": "¿Cuánto aire llevan los neumáticos?", "buenos": [15]},
+      {"texto": "me despierto con la mandíbula cargada", "buenos": [16]},
+      {"texto": "Ejercicios para la zona lumbar", "buenos": [17]},
+      {"texto": "¿Puedo quedarme más tiempo con una novela prestada?", "buenos": [19]}
+    ]
   }
 ]

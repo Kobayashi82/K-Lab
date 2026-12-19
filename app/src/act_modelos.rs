@@ -770,8 +770,8 @@ impl Obra<'_> {
                     velocidad = (ya.saturating_sub(medido.1)) as f64 / medido.0.elapsed().as_secs_f64();
                     medido = (Instant::now(), ya);
                 }
-                let texto = format!("Descargando {nombre} · {} de {} · {}/s", tamano(hechos + ya), tamano(total), tamano(velocidad as u64));
-                if let Err(e) = self.st.trabajos.paso(&self.id, &texto) {
+                let va = actualizar::Progreso { hecho: hechos + ya, total, velocidad: velocidad as u64 };
+                if let Err(e) = self.st.trabajos.bajando(&self.id, &format!("Descargando {nombre}"), Some(va)) {
                     let _ = h.kill();
                     let _ = h.wait();
                     bail!("{e:#}: lo que ya se ha bajado se guarda para seguir");
@@ -788,7 +788,7 @@ impl Obra<'_> {
             ensure!(fallos < INTENTOS, "no se puede bajar: {ultima}");
             self.decir("Se ha cortado: se sigue donde estaba");
             for _ in 0..(5 * fallos.max(1)) {
-                self.st.trabajos.paso(&self.id, &format!("Se ha cortado la conexión: se sigue en un momento · {} de {}", tamano(hechos + tiene()), tamano(total)))?;
+                self.st.trabajos.bajando(&self.id, "Se ha cortado la conexión: se sigue en un momento", Some(actualizar::Progreso { hecho: hechos + tiene(), total, velocidad: 0 }))?;
                 std::thread::sleep(Duration::from_secs(1));
             }
         }

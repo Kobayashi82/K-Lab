@@ -1,6 +1,7 @@
-import { Boxes, FlaskConical, Gauge, Globe, LayoutDashboard, Monitor, Newspaper, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
+import { Boxes, Download, FlaskConical, Gauge, Globe, LayoutDashboard, Monitor, Newspaper, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
 import { categoria } from "../categorias";
+import { cuantoVa } from "../descargas";
 import { modelosPendientes } from "./ActModelos";
 import { conNovedades } from "./Actualizaciones";
 import { useKLab } from "../estado";
@@ -9,7 +10,7 @@ import { ir, type Ruta } from "../ruta";
 import { Barra } from "./comunes";
 import UsaGrafica from "./UsaGrafica";
 
-function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean }) {
+function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta, progreso }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean; /** De 0 a 100, en una barra al pie. */ progreso?: number | null }) {
   return (
     <button type="button" className={activo ? "nav activo" : "nav"} onClick={onClick} style={color ? ({ "--c": color } as React.CSSProperties) : undefined}>
       <span className="nav-icono">
@@ -17,6 +18,11 @@ function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta
       </span>
       <span className="nav-texto">{children}</span>
       {cuenta && <span className={alerta ? "nav-cuenta alerta" : "nav-cuenta"}>{cuenta}</span>}
+      {progreso != null && (
+        <span className="nav-progreso">
+          <Barra valor={progreso} total={100} alto={3} color="var(--c)" />
+        </span>
+      )}
     </button>
   );
 }
@@ -59,6 +65,10 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
   const cats = foto?.categorias ?? [];
   const nuevas = conNovedades(foto?.programas ?? []) + (foto ? modelosPendientes(foto.modelos) : 0);
 
+  const bajando = [...Object.values(foto?.modelos.trabajos ?? {}), ...(foto?.programas ?? []).flatMap((p) => p.trabajo ?? [])].filter((t) => t.fin === null).length;
+  const va = foto && cuantoVa(foto.modelos);
+  const malas = (foto?.modelos.descargas.length ?? 0) + Object.values(foto?.modelos.trabajos ?? {}).filter((t) => t.fin !== null && !t.bien).length;
+
   const enlaceCategoria = (c: string) => {
     const de = foto!.programas.filter((p) => p.categoria === c);
     const marcha = de.filter((p) => p.ahora.encendido).length;
@@ -89,6 +99,9 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
         </Enlace>
         <Enlace activo={ruta.pagina === "sandbox"} onClick={() => ve({ pagina: "sandbox" })} icono={FlaskConical} color="#c084fc">
           Sandbox
+        </Enlace>
+        <Enlace activo={ruta.pagina === "descargas"} onClick={() => ve({ pagina: "descargas" })} icono={Download} color="#60a5fa" cuenta={va != null ? `${Math.floor(va)} %` : bajando || malas ? String(bajando || malas) : undefined} alerta={!bajando && malas > 0} progreso={va}>
+          Descargas
         </Enlace>
 
         <div className="nav-grupo">Programas</div>

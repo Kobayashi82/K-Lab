@@ -38,7 +38,7 @@ export interface FalloComprobar { nodo: string; motivo: string; desde: number; a
 export interface PaqueteViejo { entorno: string; nombre: string; instalada: string; ultima: string; retenido: string[] }
 export interface NovedadesDe { cuando: number; programa: Novedad | null; nodos: Novedad[]; paquetes: PaqueteViejo[]; faltan: string[]; paquetes_error: string | null; nodos_con_copia: string[] }
 export type Pedido = { que: "programa" } | { que: "nodos"; nombres: string[] } | { que: "paquetes"; entorno: string; nombres: string[] } | { que: "volver" } | { que: "volver_nodo"; nombre: string };
-export interface Trabajo { que: string; paso: string; inicio: number; fin: number | null; bien: boolean; mensaje: string }
+export interface Trabajo { que: string; paso: string; /** Lo que lleva bajado, en bytes, si se sabe. */ progreso?: { hecho: number; total: number; velocidad: number }; inicio: number; fin: number | null; bien: boolean; mensaje: string }
 export interface Registro { nombre: string; ruta: string; existe: boolean; consola: boolean }
 /** Un trozo de un registro: con `nuevo`, sustituye a lo que se tenía; si no, va a continuación. */
 export interface Trozo { texto: string; fin: number; tamano: number; nuevo: boolean; omitido: number; modificado: number | null }

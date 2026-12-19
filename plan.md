@@ -337,6 +337,8 @@ base `http://127.0.0.1:8082/v1`).
   antes se guarda hasta que el usuario dice que el nuevo funciona. Uno que sustituye a otro, solo como aviso.
 - 7.8 Apuntar solos los modelos nuevos (`act_modelos/apuntar.rs`) y «Descargar modelo» a partir de un enlace
   (`act_modelos/descargar.rs`). **Hecho (2026-12-19).** Lo que no se encuentra, se pregunta, y la respuesta se comprueba.
+- 7.9 Página «Descargas», debajo de Sandbox (usuario, 2026-12-19): lo que se está bajando, con su barra, lo que se quedó a
+  medias y lo último que acabó. **Hecho.**
 - 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen (con un botón por fila), el menú y la ficha.
 
 **Hecho cuando:** se actualiza ACE Step o ComfyUI desde aquí y se puede deshacer.

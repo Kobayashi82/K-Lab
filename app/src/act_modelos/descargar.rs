@@ -393,8 +393,13 @@ impl Obra<'_> {
             }
         }
         let (yo, datos) = (&self.st.act_modelos, self.st.datos.dir());
+        let bajados: Vec<String> = origenes.values().filter_map(|o| o.repo.clone()).collect();
         yo.cambiar_origenes(datos, |o| o.extend(origenes))?;
-        yo.cambiar(datos, |g| g.descargas.remove(id))?;
+        yo.cambiar(datos, |g| {
+            // Ya está aquí: deja de ser un modelo nuevo del que avisar.
+            g.sustitutos.retain(|s| !bajados.contains(&s.nuevo));
+            g.descargas.remove(id)
+        })?;
         let _ = std::fs::remove_dir_all(&aqui);
         quitar_vacia(&modelos.join("Descargas"));
         self.st.detalles.olvidar();

@@ -1,11 +1,13 @@
-import { AlertTriangle, Boxes, Check, CheckCircle2, CircleHelp, Download, Info, Link2, Loader2, PauseCircle, Play, Sparkles, Square, Trash2, Undo2, X, XCircle } from "lucide-react";
+import { AlertTriangle, Boxes, Check, CheckCircle2, CircleHelp, Download, Info, Link2, Loader2, Sparkles, Square, Undo2, X, XCircle } from "lucide-react";
 import { useState } from "react";
 import * as api from "../api";
 import type { EstadoModelos, Foto, ModeloAnterior, ModeloNuevo } from "../api";
 import { useKLab } from "../estado";
 import { bytes, hace, plural } from "../formato";
+import { ir } from "../ruta";
 import CajaTexto from "./CajaTexto";
-import { Boton, Confirmar, Panel } from "./comunes";
+import { comoVa, esDescarga } from "../descargas";
+import { Barra, Boton, Confirmar, Panel } from "./comunes";
 import DescargarModelo from "./DescargarModelo";
 
 const pagina = (repo: string) => `https://huggingface.co/${repo}`;
@@ -16,7 +18,7 @@ const dia = (f: string) => (f ? new Date(f).toLocaleDateString("es-ES", { day: "
 export const modelosPendientes = (m: EstadoModelos) => m.nuevas.length;
 
 /** Si hay algo de los modelos que enseñar en las actualizaciones. Los que han salido nuevos van aparte. */
-export const hayModelos = (m: EstadoModelos) => !!(m.nuevas.length || m.anteriores.length || m.fallos.length || m.perdidos.length || m.descargas.length || Object.keys(m.trabajos).length);
+export const hayModelos = (m: EstadoModelos) => !!(m.nuevas.length || m.anteriores.length || m.fallos.length || m.perdidos.length || Object.values(m.trabajos).some((t) => !esDescarga(t)));
 
 interface Pendiente { titulo: string; texto: React.ReactNode; aceptar: string; peligro?: boolean; hacer: () => Promise<unknown> }
 
@@ -76,12 +78,12 @@ function DeQuePagina({ p, onCerrar }: { p: EstadoModelos["perdidos"][number]; on
 }
 
 /**
- * Una fila por modelo: los que han cambiado en su página, el que se está bajando, los de antes que se guardan hasta ver que
+ * Una fila por modelo: los que han cambiado en su página, el que se está actualizando, los de antes que se guardan hasta ver que
  * el nuevo funciona y los que no se pueden comprobar. Con `nuevos`, solo los que han salido y sustituyen a uno de los que hay: no
  * son actualizaciones, sino otro modelo.
  */
 export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nuevos?: boolean }) {
-  const m: EstadoModelos = nuevos ? { ...todo, trabajos: {}, descargas: [], nuevas: [], anteriores: [], fallos: [], perdidos: [] } : { ...todo, sustitutos: [] };
+  const m: EstadoModelos = nuevos ? { ...todo, trabajos: {}, nuevas: [], anteriores: [], fallos: [], perdidos: [] } : { ...todo, sustitutos: [] };
   const { foto, hacer, refrescar } = useKLab();
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [bajar, setBajar] = useState<string | null>(null);
@@ -149,6 +151,22 @@ export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nu
   return (
     <>
       {Object.entries(m.trabajos).map(([repo, t]) => {
+        // Las de modelos nuevos se ven en Descargas.
+        if (esDescarga(t)) return null;
+        if (t.fin === null && t.progreso)
+          return (
+            <li key={`t|${repo}`} className="nov-fila nov-baja">
+              <button type="button" className="nov-abrir" onClick={() => ir({ pagina: "descargas" })}>
+                <Loader2 size={15} className="girar" />
+                <span>
+                  <strong>{t.nombre}</strong>
+                  <Barra valor={t.progreso.hecho} total={t.progreso.total} alto={5} color="var(--acento)" />
+                  <small>{comoVa(t)}</small>
+                </span>
+              </button>
+              <Icono titulo="Parar (lo bajado se guarda para seguir)" icono={Square} onClick={() => orden("No se pudo parar", () => api.actualizarParar(`modelo:${repo}`))} />
+            </li>
+          );
         if (t.fin === null)
           return fila(`t|${repo}`, <Loader2 size={15} className="girar" />, t.nombre, t.paso, t.url, <Icono titulo="Parar (lo bajado se guarda para seguir)" icono={Square} onClick={() => orden("No se pudo parar", () => api.actualizarParar(`modelo:${repo}`))} />);
         return fila(
@@ -160,25 +178,6 @@ export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nu
           <Icono titulo="Quitar de la lista" icono={X} onClick={() => orden("No se pudo quitar", () => api.actualizarVisto(`modelo:${repo}`))} />,
         );
       })}
-      {m.descargas.map((d) =>
-        fila(
-          `d|${d.id}`,
-          <PauseCircle size={15} className="ambar" />,
-          d.nombre,
-          `a medias · ${bytes(d.hecho)} de ${bytes(d.bytes)}`,
-          d.url,
-          <>
-            <Icono
-              titulo="Quitarla y borrar lo bajado"
-              icono={Trash2}
-              onClick={() =>
-                setPendiente({ titulo: `Quitar la descarga de ${d.nombre}`, texto: `Se borran los ${bytes(d.hecho)} que ya se han bajado.`, aceptar: "Quitar", peligro: true, hacer: () => api.modeloQuitar(d.id) })
-              }
-            />
-            <Icono titulo="Seguir descargando" icono={Play} clase="nov-actualizar" onClick={() => orden("No se pudo seguir", () => api.modeloSeguir(d.id))} />
-          </>,
-        ),
-      )}
       {m.nuevas
         .filter((n) => !enMarcha(n.repo))
         .map((n) =>

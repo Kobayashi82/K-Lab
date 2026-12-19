@@ -39,7 +39,7 @@ export default function Resumen() {
             </div>
           )}
           {usando.length === 0 && turnos.length === 0 ? (
-            <Vacio icono={Gauge} titulo="Libre" texto="Ningún programa de K-Lab está usando la gráfica ni pide turno." />
+            <Vacio icono={Gauge} titulo="Libre" texto="Ningún programa usando la gráfica" />
           ) : (
             <div className="gpu-ahora">
               {usando.map((p) => (

@@ -44,10 +44,21 @@ pub enum Pedido {
 pub struct Trabajo {
     pub que: String,
     pub paso: String,
+    /// Lo que lleva, si está bajando algo y se sabe lo que ocupa.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progreso: Option<Progreso>,
     pub inicio: f64,
     pub fin: Option<f64>,
     pub bien: bool,
     pub mensaje: String,
+}
+
+/// En bytes, y en bytes por segundo.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Progreso {
+    pub hecho: u64,
+    pub total: u64,
+    pub velocidad: u64,
 }
 
 #[derive(Default)]
@@ -539,7 +550,7 @@ impl Trabajos {
     pub fn nuevo(&self, id: &str, que: &str) -> Result<()> {
         let mut m = self.mapa.lock().unwrap();
         ensure!(m.get(id).is_none_or(|t| t.fin.is_some()), "ya se está actualizando");
-        m.insert(id.into(), Trabajo { que: que.into(), paso: "Esperando su turno".into(), inicio: ahora(), fin: None, bien: false, mensaje: String::new() });
+        m.insert(id.into(), Trabajo { que: que.into(), paso: "Esperando su turno".into(), progreso: None, inicio: ahora(), fin: None, bien: false, mensaje: String::new() });
         self.parar.lock().unwrap().retain(|x| x != id);
         Ok(())
     }
@@ -561,9 +572,14 @@ impl Trabajos {
 
     /// Por dónde va.
     pub fn paso(&self, id: &str, t: &str) -> Result<()> {
+        self.bajando(id, t, None)
+    }
+
+    /// Por dónde va y cuánto lleva bajado.
+    pub fn bajando(&self, id: &str, t: &str, progreso: Option<Progreso>) -> Result<()> {
         self.seguir(id)?;
         if let Some(x) = self.mapa.lock().unwrap().get_mut(id) {
-            x.paso = t.into();
+            (x.paso, x.progreso) = (t.into(), progreso);
         }
         Ok(())
     }
@@ -698,7 +714,7 @@ mod tests {
 
     #[test]
     fn lo_que_acaba_bien_se_olvida() {
-        let t = |bien, fin| Trabajo { que: String::new(), paso: String::new(), inicio: 0.0, fin, bien, mensaje: String::new() };
+        let t = |bien, fin| Trabajo { que: String::new(), paso: String::new(), progreso: None, inicio: 0.0, fin, bien, mensaje: String::new() };
         assert!(!caducado(&t(true, None), 9999.0));
         assert!(!caducado(&t(true, Some(9000.0)), 9500.0));
         assert!(caducado(&t(true, Some(9000.0)), 9999.0));

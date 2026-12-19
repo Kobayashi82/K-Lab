@@ -118,7 +118,7 @@ export function Proveedor({ children }: { children: ReactNode }) {
   }, []);
 
   // Más a menudo mientras algo arranca o se cierra.
-  const prisa = Object.keys(enCurso).length > 0 || !!foto?.programas.some((p) => p.trabajo?.fin === null) || !!foto?.gpu?.avisando.length;
+  const prisa = Object.keys(enCurso).length > 0 || !!foto?.programas.some((p) => p.trabajo?.fin === null) || Object.values(foto?.modelos.trabajos ?? {}).some((t) => t.fin === null) || !!foto?.gpu?.avisando.length;
 
   // Cuando acaba una actualización, se avisa (también si se está en otra página).
   const actualizando = useRef<Set<string>>(new Set());
@@ -126,6 +126,11 @@ export function Proveedor({ children }: { children: ReactNode }) {
     for (const p of foto?.programas ?? []) {
       if (p.trabajo?.fin === null) actualizando.current.add(p.id);
       else if (actualizando.current.delete(p.id) && p.trabajo) avisar(p.trabajo.bien ? "bien" : "mal", p.trabajo.bien ? p.nombre : `${p.trabajo.que}: no ha podido ser`, p.trabajo.mensaje);
+    }
+    for (const [repo, t] of Object.entries(foto?.modelos.trabajos ?? {})) {
+      const id = `modelo:${repo}`;
+      if (t.fin === null) actualizando.current.add(id);
+      else if (actualizando.current.delete(id)) avisar(t.bien ? "bien" : "mal", t.bien ? t.nombre : `${t.que}: no ha podido ser`, t.mensaje);
     }
   }, [foto, avisar]);
   // Lo que K-Lab cierra o descarga para hacer sitio en la gráfica también se avisa.

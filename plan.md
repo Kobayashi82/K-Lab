@@ -376,7 +376,7 @@ semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a l
 propia web de ComfyUI en una ventana oculta: el nodo `workflow-to-api-converter-endpoint` se equivoca con los subgrafos. En
 frío, `POST /free` y sin la caché de Windows; ya cargado, la media de las demás imágenes.
 
-El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Quedan: vídeo (ComfyUI), embeddings (se puntúa solo:
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Lo siguiente: edición (I2I: una imagen y una instrucción) y que los flujos que no valen salgan en gris con el motivo. Quedan: vídeo (ComfyUI), embeddings (se puntúa solo:
 cuántas veces encuentra el documento bueno), hablar, oír (palabras falladas), visión y música.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se

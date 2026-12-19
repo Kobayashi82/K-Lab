@@ -264,7 +264,6 @@ export function ModelosNuevos({ m, className }: { m: EstadoModelos; className?: 
   if (!m.sustitutos.length) return null;
   return (
     <Panel titulo="Modelos nuevos" className={className}>
-      <p className="tenue act-nota">No los tienes: han salido después que los tuyos, que siguen funcionando igual.</p>
       <ul className="nov-lista">
         <FilasModelos m={m} nuevos />
       </ul>

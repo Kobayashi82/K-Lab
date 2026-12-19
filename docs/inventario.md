@@ -36,12 +36,11 @@
 | GPU Swap | (absorbido el 2026-12-19) | git + uv | < 0,1 GB | `GPU Swap.vbs` (arranca con Windows), `Close`, `Pausa` | 8095 | — | git | 3.12.11 |
 | Pruebas | no se traslada | carpeta | 19,7 GB | — | — | — | — | varios |
 
-**Caché de Hugging Face** (1,5 GB): `all-MiniLM-L6-v2` (Open WebUI), `Paradee-8M` (Echo), `MioCodec-25Hz-24kHz`,
-`granite-embedding-small-english-r2`, y dos restos vacíos (`parakeet-tdt-0.6b-v3-onnx`, `Ternary-Bonsai-2.5-27B-GGUF`).
+**Caché de Hugging Face** (1,5 GB): `all-MiniLM-L6-v2` (Open WebUI), `Paradee-8M` (Echo y Paradee), y dos restos vacíos (`parakeet-tdt-0.6b-v3-onnx`, `Ternary-Bonsai-2.5-27B-GGUF`).
 El entorno y la copia de Libra que tenía Radio Slop (`data\tts`) se borraron el 2026-12-19: usa la voz de K-Lab.
 
 **STT y TTS** no son programas aparte: son los modelos de Echo (`Echo\models`: TTS **Libra**, STT **Parakeet v3**,
-**embeddinggemma**), con rutas relativas a Echo. Las pruebas de otros TTS (VelvetVoice, ZONOS3) están en `Pruebas`.
+**embeddinggemma**), con rutas relativas a Echo. ZONOS3 pasó a `Voz\ZONOS3` y VelvetVoice se borró el 2026-12-19.
 
 **Total: unos 527 GB.** Lo más grande: ComfyUI (257 GB), modelos LLM (101,5 GB), ACE Step (38,4 GB). Los modelos de
 Ollama son enlaces duros a los .gguf de `Models` (se cuentan una vez; mover dentro de E: los conserva).

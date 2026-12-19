@@ -1,0 +1,43 @@
+nombre = "ZONOS3"
+categoria = "Voz"
+descripcion = "Texto a voz que clona voces, en español y en inglés"
+notas = ["Clona la voz de una muestra. No cabe en la gráfica a la vez que Qwen4.", "Se le habla por K-Lab, con la API de audio de OpenAI y model = \"zonos3\": http://127.0.0.1:8082/v1/audio/speech. Se abre solo con la primera petición.", "Para guardar una voz clonada, su audio (WAV) va en voices\\Tuyas, en la carpeta del modelo: se pide por el nombre del archivo."]
+carpeta = '{raiz}\K-Lab\voz\zonos3'
+gpu = ["zonos3"]
+suelta = "zonos3"
+version = { tipo = "git", ruta = '..\..\..\Voz\ZONOS3' }
+novedades = { tipo = "commits", calma = 7 }
+python = [".venv"]
+modelos = ['{raiz}\Modelos\Voz\ZONOS3 Mini']
+disco = [{ nombre = "Motor", ruta = '..\..\..\Voz\ZONOS3' }]
+
+[[carpetas]]
+nombre = "Voces clonadas"
+ruta = '{raiz}\Modelos\Voz\ZONOS3 Mini\voices\Tuyas'
+
+[voz]
+hace = "hablar"
+motor = 8092
+recurso = "zonos3"
+idiomas = ["es", "en"]
+clona = true
+mib = 7000
+
+[voz.voces]
+es = ["ximena", "rodrigo"]
+en = ["imogen", "willow", "sakura", "jett", "rupert", "cillian"]
+
+[[arrancar]]
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_zonos3.py", "--puerto", "8092", "--modelo", '..\..\..\Modelos\Voz\ZONOS3 Mini'] }
+
+[actualizar]
+lanzador = "Actualizar.ps1"
+aviso = "No publica ejecutables: se baja el código y se compila aquí, con la CPU al máximo durante unos minutos."
+
+[comprobar]
+ejecutar = '.venv\Scripts\python.exe'
+argumentos = ["servicio_zonos3.py", "--modelo", '..\..\..\Modelos\Voz\ZONOS3 Mini', "--comprobar"]
+
+[estado]
+puertos = [8092]
+procesos = [{ exe = "python.exe", contiene = "servicio_zonos3.py --puerto 8092" }]

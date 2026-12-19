@@ -842,6 +842,11 @@ pub fn archivo(app: &App, prueba: &str, pasada: &str, nombre: &str) -> Option<Ve
     std::fs::read(Carpetas::de(app).resultados.join(prueba).join(pasada).join(nombre)).ok()
 }
 
+/// Si un GGUF escribe texto: los de embeddings y los que reordenan, no.
+pub fn escribe_texto(f: &Path) -> bool {
+    embeddings::clase(f) == embeddings::Clase::Otra
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

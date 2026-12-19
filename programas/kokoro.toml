@@ -1,0 +1,35 @@
+nombre = "Kokoro"
+categoria = "Voz"
+propio = true
+descripcion = "Texto a voz en la CPU, con 41 voces en 6 idiomas"
+notas = ["Para hablar sin ocupar la gráfica: va en la CPU y no pide turno.", "Se le habla por K-Lab, con la API de audio de OpenAI y model = \"kokoro\": http://127.0.0.1:8082/v1/audio/speech. Se abre solo con la primera petición."]
+carpeta = '{raiz}\K-Lab\voz\kokoro'
+version = { tipo = "paquete", nombre = "misaki" }
+python = [".venv"]
+modelos = ['{raiz}\Modelos\Voz\Kokoro 82M v1.0']
+
+[voz]
+hace = "hablar"
+motor = 8090
+idiomas = ["es", "en", "fr", "it", "pt", "hi"]
+
+[voz.voces]
+es = ["dora", "alex", "santa"]
+en = ["alloy", "aoede", "bella", "heart", "jessica", "kore", "nicole", "nova", "river", "sarah", "sky", "adam", "echo", "eric", "fenrir", "liam", "michael", "onyx", "puck", "santa (en)", "alice", "emma", "isabella", "lily", "daniel", "fable", "george", "lewis"]
+fr = ["siwis"]
+it = ["sara", "nicola"]
+pt = ["dora (pt)", "alex (pt)", "santa (pt)"]
+hi = ["alpha", "beta", "omega", "psi"]
+
+[[arrancar]]
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_kokoro.py", "--puerto", "8090", "--modelo", '..\..\..\Modelos\Voz\Kokoro 82M v1.0'], entorno = { HF_HUB_OFFLINE = "1" } }
+
+# Al cambiar el modelo por uno nuevo.
+[comprobar]
+ejecutar = '.venv\Scripts\python.exe'
+argumentos = ["servicio_kokoro.py", "--modelo", '..\..\..\Modelos\Voz\Kokoro 82M v1.0', "--comprobar"]
+entorno = { HF_HUB_OFFLINE = "1" }
+
+[estado]
+puertos = [8090]
+procesos = [{ exe = "python.exe", contiene = "servicio_kokoro.py --puerto 8090" }]

@@ -749,6 +749,19 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .ajustes-pie { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--borde); background: var(--superficie); }
 .ajustes-pie span { margin-right: auto; color: var(--tenue); font-size: 12.5px; }
 
+/* Los modelos que sirve Llama-Swap. */
+.swap-lista { margin: 0 0 10px; padding: 0; list-style: none; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+.swap-lista li + li { border-top: 1px solid var(--borde); }
+.swap-cabeza { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.swap-cabeza:hover { background: var(--superficie); }
+.swap-cabeza > span { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.swap-cabeza strong { font-size: 13px; font-weight: 600; }
+.swap-cabeza small { color: var(--tenue); font-size: 12px; }
+.swap-cabeza svg { flex: none; color: var(--tenue); transition: transform .15s; }
+.swap-lista .abierto .swap-cabeza svg { transform: rotate(180deg); }
+.swap-cuerpo { border-top: 1px solid var(--borde); }
+.swap-cuerpo .act-nota { margin: 0; padding: 9px 14px; }
+
 /* ---------- Actualizaciones ---------- */
 .chip-nuevo { background: var(--acento-suave); color: var(--acento); }
 .nombre-linea { display: flex; align-items: center; gap: 8px; min-width: 0; }

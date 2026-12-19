@@ -32,13 +32,16 @@ pub const RECURSOS: &[(&str, u32, bool)] = &[
     ("letras", 6600, false),
     // La Libra de K-Lab, la de todos («libra» es el de un programa que lleva el suyo).
     ("voz", 2200, true),
+    ("zonos3", 5500, true),
+    // Un traductor de Llama-Swap, cuando va en la gráfica.
+    ("traductor", 10300, true),
     // Una prueba del Sandbox. Lo que ocupa lo dice él cada vez, según el modelo (`a_medida`).
     ("sandbox", 9000, true),
 ];
 
 /// Los de todos que atienden a un programa cada vez: dos programas con uno de estos no van a la vez, aunque quepan. Así
 /// lo urgente corta a lo de fondo en vez de esperar detrás.
-const DE_UNO: &[&str] = &["voz"];
+const DE_UNO: &[&str] = &["voz", "zonos3"];
 
 /// Los que van sin nadie más, aunque quepan: lo que mide una prueba no puede depender de lo que haya al lado.
 const A_SOLAS: &[&str] = &["sandbox"];

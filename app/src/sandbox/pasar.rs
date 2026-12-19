@@ -327,9 +327,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     if flujo.is_some() {
         recursos.push("comfyui".into());
     }
-    if let (Some(m), Some((_, g))) = (swap, &pasarela) {
-        recursos.push(g.recurso(m).unwrap_or(if m.to_lowercase().contains("qwen4") { "qwen4" } else { "bonsai" }).to_string());
-    }
+    recursos.extend(swap.and_then(|m| app.recurso_llm(m)));
     let _medida = Medida(app);
     let turno: Option<TurnoPropio> = if donde == Donde::Grafica || swap.is_some() || flujo.is_some() {
         app.sandbox.paso(i, |p| p.estado = "turno");

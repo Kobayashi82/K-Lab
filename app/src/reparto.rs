@@ -397,9 +397,10 @@ impl Reparto {
         };
         let ahora = self.ahora();
         let mut d = self.dentro.lock().unwrap();
-        // Los que sirve Strata con Qwen4 son «qwen4»; los demás, «bonsai».
-        for recurso in ["qwen4", "bonsai"] {
-            let m: BTreeMap<String, u16> = modelos.iter().filter(|(m, _)| m.to_lowercase().contains("qwen4") == (recurso == "qwen4")).cloned().collect();
+        // Los que van en la CPU no están en la gráfica: no cuentan.
+        let modelos: Vec<_> = modelos.into_iter().filter_map(|(m, p)| Some((app.recurso_llm(&m)?, m, p))).collect();
+        for recurso in ["qwen4", "bonsai", "traductor"] {
+            let m: BTreeMap<String, u16> = modelos.iter().filter(|x| x.0 == recurso).map(|x| (x.1.clone(), x.2)).collect();
             let hay = !m.is_empty();
             d.poner(clave("", recurso), Fuente::Modelos(m), hay, ahora);
         }

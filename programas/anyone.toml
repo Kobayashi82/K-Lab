@@ -2,11 +2,10 @@ nombre = "Anyone"
 categoria = "Texto"
 propio = true
 descripcion = "Juego narrativo por mensajes (aparcado)"
-notas = ["Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12."]
+notas = ["Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12.", "Los modelos se los pide a K-Lab: Qwen4 para escribir y «traductor» para el español."]
 carpeta = '{raiz}\Texto\Anyone'
 version = { tipo = "git" }
 python = [".venv"]
-modelos = ['{raiz}\Modelos\Texto\Traductores\Hy-MT2-30B-A3B-Q4_K_M.gguf']
 disco = [{ nombre = "Datos", ruta = "data" }]
 
 [[registros]]
@@ -21,5 +20,4 @@ lanzador = "Anyone Worker.ps1"
 lanzador = "Anyone Worker - Close.ps1"
 
 [estado]
-puertos = [8098]
 procesos = [{ exe = "python.exe", contiene = "-m pc.worker" }]

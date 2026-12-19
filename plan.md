@@ -381,7 +381,7 @@ programa: el Sandbox abre uno propio en un puerto libre, y el que usan los progr
 - **Transcribir**: audios (elegidos o grabados con el micrófono) y lo que dicen. Se puntúa solo, por las palabras falladas, con cada fallo
   señalado. La interfaz deja los audios en WAV de 16 kHz, en `Sandbox\Pruebas\Audios`.
 - **Candidatos**: un motor que se está probando solo necesita `Sandbox\Candidatos\<nombre>\motor.toml` (ver
-  `docs/manifiestos.md`). Hay cinco: ZONOS3 Mini, VelvetVoice, Paradee, Kokoro y Canary.
+  `docs/manifiestos.md`). Queda uno: Canary.
 - Las voces que se clonan y las imágenes de partida se pueden volver a usar en otra prueba (`sandbox/partidas.rs`): guardan el nombre de
   su archivo, y las que el usuario guarda no se borran aunque no las use ninguna.
 - El texto de la muestra que se clona lo puede escribir uno de los modelos de transcribir, el que se elija.
@@ -419,7 +419,11 @@ principio, o de la del principio y la del final; la misma duración y el mismo t
 las medidas van en las casillas con título `Width`, `Height` y `Duration`. En MiniMax todo va dentro del nodo Extender, y se le
 cambia el número para no pisar el proyecto del usuario. «Regenerate 1080p» no entra: parte de un vídeo ya hecho.
 
-El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Todas hechas menos quitar fondo y ampliar, que no llevan instrucción. Lo siguiente: adoptar o borrar candidatos (9.6).
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Todas hechas menos quitar fondo y ampliar, que no llevan instrucción.
+
+**Candidatos de voz (usuario, 2026-12-19).** Adoptados, cada uno como su programa en Voz: **ZONOS3** (gráfica; clona voces en español
+y en inglés), **Kokoro** y **Paradee** (CPU). **VelvetVoice, borrado**: solo habla inglés, y ZONOS3 ya clona en inglés; medía 6-7x en
+la CPU con 1,6 GB de RAM, 17-27x en la gráfica con 0,6 GB de VRAM, y ocupaba 6 GB. **Canary**, sin decidir.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

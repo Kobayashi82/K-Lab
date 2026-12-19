@@ -296,7 +296,12 @@ export const actualizarVisto = (id: string) => orden("actualizar_visto", { id })
 export const llm = () => orden<EstadoLlm | null>("llm");
 export const voz = (id: string) => orden<EstadoLlm | null>("voz", { id });
 export const vozDescargar = (id: string) => orden("voz_descargar", { id });
-export const llmDescargar = (modelo: string) => orden("llm_descargar", { modelo });
+/** Un modelo del archivo de Llama-Swap. `null`: su orden no lo dice (los de Strata van en su perfil). */
+export interface ModeloSwap { id: string; alias: string[]; archivo: string | null; contexto: number | null; ttl: number | null; grafica: boolean | null; /** Se añadió desde K-Lab: se puede quitar. */ nuestro: boolean }
+export interface ModelosSwap { modelos: ModeloSwap[]; sueltos: { nombre: string; variante: string | null; ruta: string; ve: boolean }[] }
+/** Los modelos de Llama-Swap; con un cambio, antes lo guarda (con copia, y solo si Llama-Swap lo da por bueno). */
+export const llmModelos = (cambio: { cambiar?: { id: string; contexto?: number; ttl?: number }; poner?: { id: string; ruta: string; ver: boolean; contexto: number; ttl: number }; quitar?: string } = {}) => orden<ModelosSwap>("llm_modelos", cambio);
+export const llmDescargar =(modelo: string) => orden("llm_descargar", { modelo });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });
 export const ponerImagen = (id: string, datos: string | null) => orden("imagen_poner", datos ? { id, datos } : { id });

@@ -1,0 +1,13 @@
+[project]
+name = "klab-zonos3"
+version = "0.1.0"
+description = "ZONOS3 Mini (texto a voz en la gráfica, clona voces) para K-Lab, con la API de audio de OpenAI"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.10",
+    "numpy>=2",
+    "soundfile>=0.14.0",
+]
+
+[tool.uv]
+package = false

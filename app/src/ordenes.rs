@@ -454,6 +454,8 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             }
             Ok(Value::Null)
         }
+        // Los modelos del archivo de Llama-Swap; con `cambiar`, `poner` o `quitar`, antes lo cambia.
+        "llm_modelos" => crate::llm::modelos(&app, a).map_err(|e| format!("{e:#}")),
         "llm_descargar" => {
             crate::llm::descargar(&app, a.get("modelo").and_then(Value::as_str).ok_or("falta el modelo")?)?;
             Ok(Value::Null)

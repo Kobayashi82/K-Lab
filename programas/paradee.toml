@@ -1,0 +1,32 @@
+nombre = "Paradee"
+categoria = "Voz"
+propio = true
+descripcion = "Texto a voz en la CPU, el más rápido y pequeño"
+notas = ["Para hablar sin ocupar la gráfica: va en la CPU y no pide turno. En español tiene una voz.", "Se le habla por K-Lab, con la API de audio de OpenAI y model = \"paradee\": http://127.0.0.1:8082/v1/audio/speech. Se abre solo con la primera petición.", "El modelo es el de la caché de Hugging Face, que también usa Echo."]
+carpeta = '{raiz}\K-Lab\voz\paradee'
+version = { tipo = "paquete", nombre = "paradee" }
+python = [".venv"]
+modelos = ["sahilmahendrakar/Paradee-8M-v1.3"]
+
+[voz]
+hace = "hablar"
+motor = 8091
+idiomas = ["es", "en", "fr", "hi"]
+
+[voz.voces]
+es = ["alex"]
+en = ["heart", "puck", "isabella", "fable"]
+fr = ["siwis"]
+hi = ["alpha", "omega"]
+
+[[arrancar]]
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_paradee.py", "--puerto", "8091", "--modelo", '..\..\..\Modelos\HuggingFace\hub\models--sahilmahendrakar--Paradee-8M-v1.3'], entorno = { HF_HUB_OFFLINE = "1" } }
+
+[comprobar]
+ejecutar = '.venv\Scripts\python.exe'
+argumentos = ["servicio_paradee.py", "--modelo", '..\..\..\Modelos\HuggingFace\hub\models--sahilmahendrakar--Paradee-8M-v1.3', "--comprobar"]
+entorno = { HF_HUB_OFFLINE = "1" }
+
+[estado]
+puertos = [8091]
+procesos = [{ exe = "python.exe", contiene = "servicio_paradee.py --puerto 8091" }]

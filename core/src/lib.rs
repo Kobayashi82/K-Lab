@@ -2,6 +2,7 @@
 //! ajustes que K-Lab necesita fuera de los programas). Lo usa el programa (`app`) y se prueba sin él.
 
 pub mod ajustes;
+pub mod llamaswap;
 pub mod atributos;
 pub mod configuracion;
 pub mod dependencias;

@@ -146,6 +146,9 @@ pub struct Voz {
     /// Si hay que decirle el idioma, porque no lo reconoce.
     #[serde(default)]
     pub pide_idioma: bool,
+    /// La VRAM que ocupa, para pedirla en una prueba del Sandbox.
+    #[serde(default)]
+    pub mib: Option<u32>,
 }
 
 /// Las voces de un motor: una lista, si valen para todos sus idiomas, o las de cada idioma.
@@ -193,15 +196,26 @@ pub struct TurnoDe {
     /// Sin él, ese modelo va sin turno.
     #[serde(default)]
     pub recurso: Option<String>,
+    /// Va en la CPU: ni pide turno ni cuenta como algo cargado en la gráfica.
+    #[serde(default)]
+    pub cpu: bool,
 }
 
 impl Pasarela {
-    pub fn recurso(&self, modelo: &str) -> Option<&str> {
+    fn turno(&self, modelo: &str) -> Option<&TurnoDe> {
         let m = modelo.to_lowercase();
         if m.is_empty() {
             return None;
         }
-        self.turnos.iter().find(|t| m.contains(&t.modelo.to_lowercase()))?.recurso.as_deref()
+        self.turnos.iter().find(|t| m.contains(&t.modelo.to_lowercase()))
+    }
+
+    pub fn recurso(&self, modelo: &str) -> Option<&str> {
+        self.turno(modelo)?.recurso.as_deref()
+    }
+
+    pub fn en_cpu(&self, modelo: &str) -> bool {
+        self.turno(modelo).is_some_and(|t| t.cpu)
     }
 }
 

@@ -112,12 +112,20 @@ está cerrado, lo arranca al llegar una petición a `/v1/...`.
 puerto = 8082
 motor = 8083
 # El recurso de la gráfica de cada modelo: el primero cuyo nombre lleve `modelo`. Sin `recurso`, sin turno.
-turnos = [{ modelo = "code64k" }, { modelo = "qwen4", recurso = "qwen4" }, { recurso = "bonsai" }]
+# Con `cpu = true` va en la CPU: ni pide turno ni cuenta como algo cargado en la gráfica.
+turnos = [{ modelo = "code64k" }, { modelo = "qwen4", recurso = "qwen4" }, { modelo = "traductor", cpu = true }, { recurso = "bonsai" }]
 ```
+
+Un modelo que puede ir en la CPU o en la gráfica está dos veces en el `config.yaml`, con dos nombres (`traductor` y
+`traductor-gpu`): quien lo pide elige. El nombre es un alias, así que se cambia de modelo sin tocar los programas. Los de la
+CPU van en el grupo `cpu` de `routing`, para no echar al que esté en la gráfica.
+
+En la ficha de Llama-Swap se ven los modelos del `config.yaml`, se cambia su contexto y cuándo se descargan, y se añade uno del
+disco (`core/src/llamaswap.rs`). Solo se toca el trozo de ese modelo, y no se guarda si Llama-Swap no lo da por bueno (`-validate`).
 
 ## Motores de voz
 
-Cada motor es un programa (`libra.toml`, `parakeet.toml`), con su carpeta, su entorno y su proceso. Lo que llega a
+Cada motor es un programa (`libra.toml`, `parakeet.toml`, `kokoro.toml`, `paradee.toml`, `zonos3.toml`), con su carpeta, su entorno y su proceso. Lo que llega a
 `/v1/audio/` por el puerto de la pasarela va al que diga `model` (el id del programa) y, si no dice ninguno, al `normal`
 de los que hablan o de los que oyen. Se arranca solo con la primera petición. Con `recurso`, pide turno de la gráfica;
 sin él (en la CPU), no.
@@ -132,9 +140,10 @@ voces = ["nina", "jon"]   # las que se comparan en el Sandbox; si cada una es de
 idiomas = ["es", "en"]   # los que sabe; sin ellos, se prueba con cualquiera
 clona = true             # si puede hablar con la voz de una muestra
 pide_idioma = true       # si hay que decirle el idioma, porque no lo reconoce
+mib = 7000               # la VRAM que pide en una prueba del Sandbox
 ```
 
-Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manifiesto y, si usa la gráfica, su recurso en
+Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py` y, si habla, en `voz/habla.py`), su manifiesto y, si usa la gráfica, su recurso en
 `core/src/turnos.rs`.
 
 ### Los de música

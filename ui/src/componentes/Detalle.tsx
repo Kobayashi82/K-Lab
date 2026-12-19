@@ -8,6 +8,7 @@ import { ChipVariante, nombreModelo } from "./comunes";
 import CajaTexto from "./CajaTexto";
 import FormularioAjustes from "./FormularioAjustes";
 import EditorConfiguracion from "./EditorConfiguracion";
+import ModelosSwap from "./ModelosSwap";
 
 const COLORES = ["#8b7cf6", "#38bdf8", "#34d399", "#f5b14c", "#ec6fa8", "#2dd4bf", "#a3e635", "#94a3b8"];
 
@@ -131,6 +132,8 @@ export default function DetallePrograma({ p }: { p: Ficha }) {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [editando, setEditando] = useState<number | null>(null);
+  /** Sube cuando la lista de modelos cambia el archivo: el formulario de abajo lo lee otra vez. */
+  const [cambiado, setCambiado] = useState(0);
 
   const cargar = useCallback(
     async (deNuevo: boolean) => {
@@ -210,10 +213,17 @@ export default function DetallePrograma({ p }: { p: Ficha }) {
         </section>
       )}
 
+      {p.pasarela && (
+        <section>
+          <h4>Modelos que sirve</h4>
+          <ModelosSwap key={editando === null ? "ver" : "editando"} p={p} alCambiar={() => setCambiado((n) => n + 1)} />
+        </section>
+      )}
+
       {p.configuracion.length > 0 && (
         <section>
           <h4>Configuración</h4>
-          {p.ajustes.length > 0 && <FormularioAjustes key={editando === null ? "ver" : "editando"} p={p} />}
+          {p.ajustes.length > 0 && <FormularioAjustes key={`${editando === null ? "ver" : "editando"}-${cambiado}`} p={p} />}
           <div className="carpetas">
             {p.configuracion.map((c, i) => (
               <button key={c.ruta} type="button" className="carpeta" onClick={() => setEditando(i)} title={`Ver y editar ${c.ruta}`}>

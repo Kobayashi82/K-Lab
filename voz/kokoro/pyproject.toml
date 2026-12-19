@@ -1,0 +1,20 @@
+[project]
+name = "klab-kokoro"
+version = "0.1.0"
+description = "Kokoro (texto a voz en la CPU) para K-Lab, con la API de audio de OpenAI"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.10",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "espeakng-loader",
+    "misaki==0.9.4",
+    "num2words",
+    "numpy>=2",
+    "onnxruntime==1.32.0",
+    "phonemizer-fork",
+    "soundfile>=0.14.0",
+    "spacy",
+]
+
+[tool.uv]
+package = false

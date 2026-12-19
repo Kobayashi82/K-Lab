@@ -308,6 +308,18 @@ impl App {
         self.programas.read().unwrap().iter().find_map(|p| p.pasarela.as_ref().map(|g| g.motor))
     }
 
+    /// Qué recurso de la gráfica ocupa un modelo de lenguaje cargado. `None`: va en la CPU. El que va sin turno ocupa lo
+    /// mismo que los suyos.
+    pub fn recurso_llm(&self, modelo: &str) -> Option<String> {
+        let l = self.programas.read().unwrap();
+        let g = l.iter().find_map(|p| p.pasarela.as_ref());
+        if g.is_some_and(|g| g.en_cpu(modelo)) {
+            return None;
+        }
+        let otro = if modelo.to_lowercase().contains("qwen4") { "qwen4" } else { "bonsai" };
+        Some(g.and_then(|g| g.recurso(modelo)).unwrap_or(otro).to_string())
+    }
+
     /// Los motores de voz que usan la gráfica: dónde escucha cada uno y su recurso.
     pub fn voces(&self) -> Vec<(u16, String)> {
         self.programas.read().unwrap().iter().filter_map(|p| p.voz.as_ref()).filter_map(|v| Some((v.motor, v.recurso.clone()?))).collect()

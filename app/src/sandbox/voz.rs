@@ -79,7 +79,7 @@ fn de_klab(app: &App) -> Vec<Motor> {
             let suyo = v.motor.to_string();
             consola.argumentos.iter_mut().filter(|a| **a == suyo).for_each(|a| *a = PUERTO.into());
             let carpeta = p.carpeta(&app.raiz);
-            Some(Motor { va_en: vec![if v.recurso.is_some() { Donde::Grafica } else { Donde::Cpu }], mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), repos: Vec::new(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, pide_idioma: v.pide_idioma, carpeta, consola })
+            Some(Motor { va_en: vec![if v.recurso.is_some() { Donde::Grafica } else { Donde::Cpu }], mib: v.mib.unwrap_or(MIB), modelos: p.modelos.iter().filter(|m| !m.contains('/')).map(|m| carpeta.join(app.raiz.expandir(m))).collect(), repos: Vec::new(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, pide_idioma: v.pide_idioma, carpeta, consola })
         })
         .collect()
 }

@@ -449,6 +449,71 @@ pub fn descargar(app: &App, modelo: &str) -> Result<(), String> {
     gpu::enviar_a(&format!("http://127.0.0.1:{}/api/models/unload/{modelo}", g.motor), None).map_err(|e| format!("no se ha podido descargar: {e:#}"))
 }
 
+// ---------- Los modelos que sirve ----------
+
+/// Los modelos del archivo de Llama-Swap y los GGUF que se le pueden añadir. `cambiar` (`id`, `contexto`, `ttl`), `poner` (`id`,
+/// `ruta`, `ver`, `contexto`, `ttl`) y `quitar` (el nombre) lo cambian antes: con copia, y solo si Llama-Swap lo da por bueno.
+pub fn modelos(app: &App, a: &Value) -> anyhow::Result<Value> {
+    use anyhow::Context;
+    use klab_core::{configuracion, llamaswap, modelos::mmproj_de};
+    let (p, _) = motor(app).context("no hay ningún motor de modelos")?;
+    let c = p.configuracion.iter().find(|c| c.ruta.ends_with(".yaml")).context("el motor no tiene su archivo de modelos")?;
+    let (ruta, copias) = (p.carpeta_extra(&app.raiz, c), crate::detalle::copias(app.datos.dir(), &p.id, &c.ruta));
+    let archivo = configuracion::leer(&ruta, &copias)?;
+    let mut texto = archivo.texto.clone();
+    let del_disco = app.detalles.modelos(&app.manifiestos(), &app.raiz, false);
+    let dicho = |k: &str| a.get(k).filter(|v| !v.is_null());
+    let nombre = |v: &Value| v["id"].as_str().map(str::to_string).context("falta el modelo");
+    if let Some(v) = dicho("cambiar") {
+        texto = llamaswap::cambiar(&texto, &nombre(v)?, &llamaswap::Cambios { contexto: numero(v, "contexto")?, ttl: numero(v, "ttl")? })?;
+    }
+    if let Some(v) = dicho("poner") {
+        // Solo uno de la lista: la ruta viene de la web.
+        let m = del_disco.iter().find(|m| v["ruta"] == m.ruta.as_str()).context("no existe ese archivo")?;
+        let mmproj = if v["ver"] == true { Some(mmproj_de(std::path::Path::new(&m.ruta)).context("le falta su mmproj, con lo que ve las imágenes")?.display().to_string()) } else { None };
+        texto = llamaswap::poner(&texto, &llamaswap::Nuevo { id: nombre(v)?, archivo: m.ruta.clone(), mmproj, contexto: numero(v, "contexto")?.context("falta el contexto")?, ttl: numero(v, "ttl")?.context("falta el tiempo sin uso")? })?;
+    }
+    if let Some(v) = dicho("quitar") {
+        texto = llamaswap::quitar(&texto, v.as_str().context("falta el modelo")?)?;
+    }
+    if texto != archivo.texto {
+        validar(&p.carpeta(&app.raiz), &texto, app.datos.dir())?;
+        configuracion::guardar(&ruta, &copias, &texto, &archivo.marca, &crate::detalle::fecha())?;
+        app.detalles.olvidar();
+    }
+    let l = llamaswap::leer(&texto)?;
+    // Los que no están ya en el archivo. Fuera los que solo sirven para ver imágenes, los de embeddings (piden otra orden) y los
+    // de Strata, que los carga él con su perfil.
+    let sueltos: Vec<Value> = del_disco
+        .iter()
+        .filter(|m| m.grupo == "Texto" && m.ruta.to_lowercase().ends_with(".gguf") && !m.ruta.to_lowercase().contains("mmproj") && !m.usan.iter().any(|u| u == "strata"))
+        .filter(|m| !l.iter().any(|x| x.archivo.as_deref().is_some_and(|f| m.ruta.ends_with(&format!("\\{f}")))))
+        .filter(|m| crate::sandbox::escribe_texto(std::path::Path::new(&m.ruta)))
+        .map(|m| json!({ "nombre": m.nombre, "variante": m.variante, "ruta": m.ruta, "ve": mmproj_de(std::path::Path::new(&m.ruta)).is_some() }))
+        .collect();
+    Ok(json!({ "modelos": l, "sueltos": sueltos }))
+}
+
+fn numero(v: &Value, k: &str) -> anyhow::Result<Option<u32>> {
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| anyhow::anyhow!("{k}: tiene que ser un número entero")),
+    }
+}
+
+/// Que Llama-Swap entiende esa configuración, sin abrirlo ni tocar la suya.
+fn validar(carpeta: &std::path::Path, texto: &str, datos: &std::path::Path) -> anyhow::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let f = datos.join("llama-swap-comprobar.yaml");
+    std::fs::write(&f, texto)?;
+    let r = std::process::Command::new(carpeta.join("llama-swap.exe")).arg("-config").arg(&f).arg("-validate").current_dir(carpeta).creation_flags(0x0800_0000).output();
+    let _ = std::fs::remove_file(&f);
+    let r = r?;
+    let dice = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    anyhow::ensure!(r.status.success(), "Llama-Swap no da por buena esa configuración, y no se ha guardado: {}", dice.trim());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

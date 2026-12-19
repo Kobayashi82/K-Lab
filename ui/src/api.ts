@@ -131,7 +131,7 @@ export interface Gpu {
   cargados: Cargado[];
   tamanos: Record<string, Tamano>;
   medidor: {
-    gpu: { usada: number; total: number; uso: number; temp: number; w: number; w_max: number; ventilador: number; reloj: number; nombre: string; compartida: number };
+    gpu: { usada: number; total: number; uso: number; uso_suave: number; temp: number; w: number; w_max: number; ventilador: number; reloj: number; nombre: string; compartida: number };
     grupos: Grupo[];
   } | null;
 }

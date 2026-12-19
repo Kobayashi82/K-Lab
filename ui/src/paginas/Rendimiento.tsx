@@ -131,7 +131,7 @@ export default function Rendimiento() {
               <GraficaApilada puntos={historia} total={(p) => p.vram} capacidad={g.total} indice={0} series={series} resto="Windows y otras apps" colorResto={RESTO} />
               <div className="sensores">
                 <div>
-                  <Gauge size={15} /> <span>Uso</span> <strong>{g.uso} %</strong>
+                  <Gauge size={15} /> <span>Uso</span> <strong>{g.uso_suave} %</strong>
                   <MiniLinea puntos={historia} valor={(p) => p.uso} max={100} />
                 </div>
                 <div>

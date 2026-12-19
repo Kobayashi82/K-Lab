@@ -125,7 +125,10 @@ pub struct Sensores {
     /// VRAM en MB.
     pub usada: u64,
     pub total: u64,
+    /// El del último instante: salta mucho con lo que va a ráfagas.
     pub uso: u32,
+    /// La media de los últimos segundos: lo que se enseña como cifra.
+    pub uso_suave: u32,
     pub temp: u32,
     pub w: f64,
     pub w_max: f64,
@@ -135,7 +138,7 @@ pub struct Sensores {
 
 /// `None` sin una gráfica de NVIDIA. La biblioteca se abre una vez; si falla, se prueba de nuevo a la siguiente.
 pub fn sensores() -> Option<Sensores> {
-    use nvml_wrapper::{Nvml, enum_wrappers::device::{Clock, TemperatureSensor}};
+    use nvml_wrapper::{Nvml, enum_wrappers::device::{Clock, Sampling, TemperatureSensor}, enums::device::SampleValue};
     static NVML: std::sync::Mutex<Option<Nvml>> = std::sync::Mutex::new(None);
     let mut n = NVML.lock().unwrap();
     if n.is_none() {
@@ -144,11 +147,28 @@ pub fn sensores() -> Option<Sensores> {
     let leer = |n: &Nvml| -> Result<Sensores, nvml_wrapper::error::NvmlError> {
         let d = n.device_by_index(0)?;
         let m = d.memory_info()?;
+        let uso = d.utilization_rates().map_or(0, |u| u.gpu);
+        // La tarjeta guarda varias medidas por segundo: su media dice más que mirar una cada poco.
+        let muestras: Vec<(u64, f64)> = d
+            .samples(Sampling::GpuUtilization, None)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| {
+                let v = match s.value {
+                    SampleValue::F64(v) => v,
+                    SampleValue::U32(v) => f64::from(v),
+                    SampleValue::U64(v) => v as f64,
+                    SampleValue::I64(v) => v as f64,
+                };
+                (s.timestamp, v)
+            })
+            .collect();
         Ok(Sensores {
             nombre: d.name()?,
             usada: m.used / 1_048_576,
             total: m.total / 1_048_576,
-            uso: d.utilization_rates().map_or(0, |u| u.gpu),
+            uso,
+            uso_suave: media_reciente(&muestras).unwrap_or(uso),
             temp: d.temperature(TemperatureSensor::Gpu).unwrap_or(0),
             w: f64::from(d.power_usage().unwrap_or(0)) / 1000.0,
             w_max: f64::from(d.enforced_power_limit().unwrap_or(0)) / 1000.0,
@@ -161,6 +181,13 @@ pub fn sensores() -> Option<Sensores> {
         *n = None; // el controlador se ha actualizado o reiniciado
     }
     r.ok()
+}
+
+/// La media de las medidas de los últimos 6 segundos (la hora de cada una va en microsegundos).
+fn media_reciente(muestras: &[(u64, f64)]) -> Option<u32> {
+    let desde = muestras.iter().map(|m| m.0).max()?.saturating_sub(6_000_000);
+    let l: Vec<f64> = muestras.iter().filter(|m| m.0 > desde).map(|m| m.1).collect();
+    Some((l.iter().sum::<f64>() / l.len() as f64).round().clamp(0.0, 100.0) as u32)
 }
 
 /// Los valores de un contador con comodín: nombre de cada instancia y su valor.
@@ -225,6 +252,12 @@ mod tests {
         assert_eq!(pid_de("pid_12840_luid_0x00000000_0x0000D1B6_phys_0_eng_0_engtype_3D"), Some(12840));
         assert_eq!(pid_de("pid_4_luid_0x0_phys_0"), Some(4));
         assert_eq!(pid_de("_Total"), None);
+    }
+
+    #[test]
+    fn la_media_de_lo_reciente() {
+        assert_eq!(media_reciente(&[(1_000_000, 100.0), (9_000_000, 90.0), (10_000_000, 10.0), (11_000_000, 50.0)]), Some(50));
+        assert_eq!(media_reciente(&[]), None);
     }
 
     #[test]

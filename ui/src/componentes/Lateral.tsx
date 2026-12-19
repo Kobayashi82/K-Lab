@@ -121,8 +121,8 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
           </Medidor>
         )}
         {g ? (
-          <Medidor titulo="GPU" cifra={porcentaje(g.uso)} subtitulo={g.nombre} onClick={() => ve({ pagina: "rendimiento" })}>
-            <Barra valor={g.uso} total={100} alto={4} />
+          <Medidor titulo="GPU" cifra={porcentaje(g.uso_suave)} subtitulo={g.nombre} onClick={() => ve({ pagina: "rendimiento" })}>
+            <Barra valor={g.uso_suave} total={100} alto={4} />
             <Linea texto="VRAM" valor={g.usada} total={g.total} detalle={`${memoria(g.usada)} / ${memoria(g.total)}`} />
             <div className="medidor-fila tenue">
               <span>{g.temp} °C</span>

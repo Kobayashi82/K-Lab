@@ -37,6 +37,10 @@ class Motor:
     def soltar(self):
         self.modelo = None
 
+    def comprobar(self):
+        """Tras actualizar su librería: que sigue valiendo. Falla con una excepción."""
+        self.cargar()
+
     def descargar(self) -> bool:
         if self.modelo is None:
             return False
@@ -86,12 +90,19 @@ def crear_app(motor: Motor) -> web.Application:
 def servir(doc: str, clase: type[Motor], rutas):
     """`--puerto` y `--modelo`, y a escuchar solo en este PC. `rutas(app, motor)` añade lo propio."""
     p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--puerto", type=int, required=True)
+    p.add_argument("--puerto", type=int)
     p.add_argument("--modelo", required=True, help="la carpeta del modelo")
+    p.add_argument("--comprobar", action="store_true", help="solo prueba que la librería y el modelo funcionan, y acaba")
     a = p.parse_args()
+    if not a.comprobar and a.puerto is None:
+        p.error("falta --puerto")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     motor = clase(a.modelo)
+    if a.comprobar:
+        motor.comprobar()
+        log.info("funciona")
+        return
     app = crear_app(motor)
     rutas(app, motor)
     log.info("escuchando en 127.0.0.1:%d", a.puerto)

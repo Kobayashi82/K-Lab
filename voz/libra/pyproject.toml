@@ -18,7 +18,7 @@ package = false
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu130" }
-libra-tts = { url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" }
+libra-tts = { url = "https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip" }
 
 [[tool.uv.index]]
 name = "pytorch-cu130"

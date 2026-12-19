@@ -7,6 +7,8 @@ carpeta = '{raiz}\K-Lab\voz\libra'
 gpu = ["voz"]
 suelta = "voz"
 version = { tipo = "paquete", nombre = "libra-tts" }
+# No publica versiones en GitHub ni en PyPI: la de su código.
+novedades = { tipo = "texto", url = "https://raw.githubusercontent.com/ekambrar100/Libra-TTS/main/pyproject.toml", patron = '(?m)^version = "([^"]+)"', repo = "ekambrar100/Libra-TTS" }
 python = [".venv"]
 modelos = ['{raiz}\Modelos\Voz\Libra']
 
@@ -18,6 +20,12 @@ normal = true
 
 [[arrancar]]
 consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_libra.py", "--puerto", "8084", "--modelo", '..\..\..\Modelos\Voz\Libra'], entorno = { HF_HUB_OFFLINE = "1" } }
+
+[actualizar]
+lanzador = '..\Actualizar.ps1'
+argumentos = ["-Motor", "libra"]
+copia = ["pyproject.toml", "uv.lock"]
+aviso = "Cambia su código, no el modelo: es poca descarga. PyTorch no se toca."
 
 [estado]
 puertos = [8084]

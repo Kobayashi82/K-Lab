@@ -1,7 +1,7 @@
 import { Activity, AlertTriangle, ArrowRight, CircleCheck, Gauge, PauseCircle, Power, RefreshCw } from "lucide-react";
 import Actividad from "../componentes/Actividad";
 import { Avatar, Barra, Boton, Panel, Vacio } from "../componentes/comunes";
-import { conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
+import { conFallos, conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
 import * as api from "../api";
@@ -87,7 +87,7 @@ export default function Resumen() {
             </button>
           }
         >
-          {conNovedades(foto.programas) || foto.programas.some((p) => p.trabajo) ? (
+          {conNovedades(foto.programas) || conFallos(foto.programas) || foto.programas.some((p) => p.trabajo) ? (
             <PanelNovedades programas={foto.programas} abrirFicha={(id) => ir({ pagina: "resumen" }, id)} />
           ) : (
             <Vacio icono={CircleCheck} titulo="Todo al día" texto={ultima ? `Comprobado hace ${hace(ultima)}` : "Aún no se ha comprobado."} />

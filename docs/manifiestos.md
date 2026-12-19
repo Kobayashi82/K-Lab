@@ -33,6 +33,7 @@ configuracion = [{ nombre = ".env", ruta = 'ACE Step\.env' }]           # se ven
 novedades = { tipo = "commits" }                                         # lo que le falta a su repo de GitHub
 # novedades = { tipo = "github", repo = "autor/repo", archivos = ['win.*\.zip$'] }   # la última release con esos archivos
 # novedades = { tipo = "pypi", paquete = "open-webui", repo = "open-webui/open-webui" }
+# novedades = { tipo = "texto", url = "https://...", patron = 'version = "(.+)"', repo = "autor/repo" }   # una versión escrita en un archivo
 # Con calma = 7 (github y commits) solo avisa si la más antigua que falta tiene ya 7 días: para los que publican a diario.
 nodos = 'ComfyUI\custom_nodes'           # sus nodos, que se actualizan aparte (solo ComfyUI)
 paquetes_sueltos = false                 # true: sus paquetes de Python se pueden subir de uno en uno
@@ -187,4 +188,8 @@ vez permiso de «red local» a la página de KobaNet.
 
 K-Lab ejecuta el actualizador (`.ps1`) sin ventana y sin nadie que conteste: un `Read-Host` sigue solo. La salida va a
 `datos\consolas\<id>.actualizar.log`. Se da por fallida si acaba con un código distinto de 0 o escribe una línea que
-empieza por `ERROR:`. Las copias (una por programa y una por nodo) están en `datos\copias\<id>`.
+empieza por `ERROR:`. Si en `copia` está `uv.lock`, volver atrás es recuperarlo y hacer `uv sync`. Las copias (una por programa y una por nodo) están en `datos\copias\<id>`.
+
+Lo que no se puede comprobar sale en el Resumen en cuanto la dirección no vale (404, repositorio borrado, la versión no
+aparece) o, si es cosa de la conexión, cuando lleva más de un día. Mientras, vale lo último que se supo. La dirección se
+cambia en `novedades` del manifiesto y, si la lleva, en su `.ps1`.

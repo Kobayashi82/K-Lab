@@ -280,7 +280,11 @@ export default function Actualizaciones({ p }: { p: Ficha }) {
       </h4>
       <Trabajo p={p} />
 
-      {n?.error && <p className="rojo">No se ha podido comprobar: {n.error}</p>}
+      {n?.error && (
+        <p className="rojo">
+          No se ha podido comprobar{n.error_desde ? ` desde hace ${hace(n.error_desde)}` : ""}: {n.error}
+        </p>
+      )}
       {n?.hay ? (
         <div className="act-nueva">
           <div className="act-nueva-cabeza">
@@ -460,6 +464,25 @@ export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; 
           if (p.nuevo?.avisar)
             filas.push(fila(p, "programa", [p.nuevo.ultima, p.nuevo.bytes ? bytes(p.nuevo.bytes) : null].filter(Boolean).join(" · "), p.actualizar && botonDe(p, "programa", `Actualizar ${p.nombre}`)));
           if (p.nuevo?.nodos) filas.push(fila(p, "nodos", plural(p.nuevo.nodos, "con versión nueva", "con versión nueva"), botonDe(p, "nodos", `Actualizar ${plural(p.nuevo.nodos, "nodo", "nodos")} de ${p.nombre}`), "nodos"));
+          const mal = (p.nuevo?.fallos ?? []).filter((x) => x.avisar);
+          if (mal.length)
+            filas.push(
+              <li key={`${p.id}|fallo`} className="nov-fila nov-fallo">
+                <button type="button" className="nov-abrir" onClick={() => abrirFicha(p.id)} title={mal.map((x) => [x.nodo, x.motivo].filter(Boolean).join(": ")).join("\n")}>
+                  <AlertTriangle size={15} className="ambar" />
+                  <span>
+                    <strong>{p.nombre}</strong>
+                    <small>
+                      {mal.length === 1 ? `${mal[0].nodo ? `${mal[0].nodo}: ` : ""}no se puede comprobar desde hace ${hace(mal[0].desde)}` : `${mal.length} cosas no se pueden comprobar, la primera desde hace ${hace(Math.min(...mal.map((x) => x.desde)))}`}
+                    </small>
+                    <small>{mal[0].motivo}</small>
+                  </span>
+                </button>
+                <button type="button" className="btn btn-fantasma btn-icono btn-peq" disabled={p.mirando} onClick={() => hacer("No se pudo comprobar", () => api.novedadesMirar(p.id)).then(refrescar)} title="Volver a probar" aria-label={`Volver a comprobar ${p.nombre}`}>
+                  <RefreshCw size={15} className={p.mirando ? "girar" : undefined} />
+                </button>
+              </li>,
+            );
           return filas;
         })}
       </ul>
@@ -481,3 +504,6 @@ export function PanelNovedades({ programas, abrirFicha }: { programas: Ficha[]; 
 
 /** Cuántos programas tienen algo que avisar (la versión o sus nodos). */
 export const conNovedades = (l: Ficha[]) => l.filter((p) => p.nuevo?.avisar || p.nuevo?.nodos).length;
+
+/** Si hay algo que no se puede comprobar y merece salir en el Resumen. */
+export const conFallos = (l: Ficha[]) => l.some((p) => p.nuevo?.fallos.some((x) => x.avisar));

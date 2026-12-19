@@ -5,6 +5,7 @@ descripcion = "Voz a texto para todos los programas"
 notas = ["Un solo Parakeet para Echo y los demás, en la CPU: no ocupa la gráfica ni pide turno.", "Se le habla por K-Lab, con la API de audio de OpenAI: http://127.0.0.1:8082/v1/audio/transcriptions. Se abre solo con la primera petición."]
 carpeta = '{raiz}\K-Lab\voz\parakeet'
 version = { tipo = "paquete", nombre = "onnx-asr" }
+novedades = { tipo = "pypi", paquete = "onnx-asr", repo = "istupakov/onnx-asr" }
 python = [".venv"]
 modelos = ['{raiz}\Modelos\Voz\Parakeet v3']
 
@@ -15,6 +16,12 @@ normal = true
 
 [[arrancar]]
 consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_parakeet.py", "--puerto", "8087", "--modelo", '..\..\..\Modelos\Voz\Parakeet v3'], entorno = { HF_HUB_OFFLINE = "1" } }
+
+[actualizar]
+lanzador = '..\Actualizar.ps1'
+argumentos = ["-Motor", "parakeet"]
+copia = ["pyproject.toml", "uv.lock"]
+aviso = "Cambia la librería que lo ejecuta (onnx-asr), no el modelo."
 
 [estado]
 puertos = [8087]

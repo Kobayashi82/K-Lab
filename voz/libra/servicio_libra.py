@@ -47,6 +47,21 @@ class Libra(Motor):
         gc.collect()
         torch.cuda.empty_cache()
 
+    def comprobar(self):
+        """Sin cargarla en la gráfica, que puede estar ocupada: las piezas que usa el servicio, con el modelo de verdad."""
+        import torch
+        from libra_tts import LibraTTS  # noqa: F401
+        from libra_tts import torch_backend  # noqa: F401
+        from libra_tts.config import Config, model_dir
+        from libra_tts.frontend import FrontEnd, language_runs
+        from libra_tts.prompt import Tokenizer
+        if not torch.cuda.is_available():
+            raise RuntimeError("PyTorch no ve la gráfica")
+        cfg = Config(model_dir(self.carpeta, "cuda"))
+        frases = [f for i, t in language_runs("Hola, esto es una prueba. Y otra.") for f in FrontEnd(cfg, Tokenizer(cfg)).utterances(t, i)]
+        if not frases or cfg.sampling is None:
+            raise RuntimeError("Libra ya no parte el texto como antes")
+
     def opciones(self, d: dict) -> dict:
         """Lo que se le pasa a Libra, comprobado."""
         tts = self.cargar()

@@ -335,8 +335,14 @@ impl Faena<'_> {
                 copiar_en(&f?.path(), padre)?;
             }
         }
-        for (entorno, antes) in &c.paquetes {
-            self.volver_paquetes(entorno, antes)?;
+        if c.archivos.iter().any(|a| a == "uv.lock") {
+            // Su uv.lock dice todas las versiones, también las que no están en PyPI.
+            self.paso("Recuperando los paquetes")?;
+            ensure!(self.correr(Command::new("uv").args(["sync", "--frozen", "--color", "never"]).current_dir(&base))?, "no se han podido recuperar los paquetes: mira su registro");
+        } else {
+            for (entorno, antes) in &c.paquetes {
+                self.volver_paquetes(entorno, antes)?;
+            }
         }
         self.paso("Comprobando")?;
         quitar(&dir)?;

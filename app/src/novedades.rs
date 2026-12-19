@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
 const CADA_S: f64 = 12.0 * 3600.0;
+const REPETIR_S: f64 = 3600.0;
 /// Las notas que se guardan de cada novedad, como mucho.
 const MAX_CAMBIOS: usize = 40;
 /// A partir de cuántos commits un nodo da un salto grande (cambio de versión mayor, de dueño...).
@@ -56,6 +57,43 @@ pub struct Novedad {
     #[serde(default)]
     pub huella: Option<String>,
     pub error: Option<String>,
+    /// Desde cuándo no se puede comprobar (segundos Unix).
+    #[serde(default)]
+    pub error_desde: Option<f64>,
+}
+
+/// Un fallo de la conexión o de la web, que se arregla solo, y no de que la dirección ya no valga.
+fn pasajero(error: &str) -> bool {
+    const SON: &[&str] = &["no se pudo preguntar", "no deja hacer más consultas", "ha respondido 5", "ha respondido 429", "unable to access", "Could not resolve", "timed out", "Connection", "ha tardado"];
+    SON.iter().any(|x| error.contains(x))
+}
+
+/// Los fallos pasajeros no se enseñan hasta que duran esto.
+const FALLO_LARGO_S: f64 = 24.0 * 3600.0;
+
+/// Por qué no se puede comprobar algo.
+#[derive(Clone, Serialize)]
+pub struct Fallo {
+    /// El nodo, o vacío si es el programa.
+    pub nodo: String,
+    pub motivo: String,
+    pub desde: f64,
+    /// Si merece salir en el Resumen: la dirección no vale, o lleva más de un día fallando.
+    pub avisar: bool,
+}
+
+impl Novedad {
+    fn fallo(&self) -> Option<Fallo> {
+        let motivo = self.error.clone()?;
+        let desde = self.error_desde.unwrap_or_else(ahora);
+        Some(Fallo { nodo: self.nombre.clone(), avisar: !pasajero(&motivo) || ahora() - desde > FALLO_LARGO_S, motivo, desde })
+    }
+}
+
+impl DeUnPrograma {
+    pub fn fallos(&self) -> Vec<Fallo> {
+        self.programa.iter().chain(&self.nodos).filter_map(Novedad::fallo).collect()
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -198,6 +236,7 @@ fn github(repo: &str, archivos: &[String], previas: bool, instalada: &str) -> Re
 fn commits(carpeta: &Path, previa: Option<&Novedad>) -> Result<Novedad> {
     let g = |args: &[&str]| -> Result<String> {
         let (bien, s) = version::salida(Path::new("git"), args, carpeta)?;
+        ensure!(bien || !s.contains("Repository not found"), "su repositorio de GitHub ya no existe o es privado");
         ensure!(bien, "git: {}", s.lines().next().unwrap_or("falló"));
         Ok(s)
     };
@@ -315,14 +354,16 @@ fn programa(p: &Programa, r: &Raiz, instalada: &str, previa: Option<&Novedad>) -
                 let etiqueta = Regex::new(patron).ok().and_then(|re| Some(re.captures(&t)?.get(1)?.as_str().to_string())).with_context(|| format!("no se encuentra la versión en {url}"))?;
                 let hay = mayor(&etiqueta, instalada);
                 let (mut bytes, mut cambios, mut fecha) = (None, vec![], None);
+                let mut pagina = format!("https://github.com/{repo}/commits");
                 // El tamaño y las notas, de esa misma release.
                 if hay && let Ok(v) = json_de(&format!("https://api.github.com/repos/{repo}/releases/tags/{etiqueta}")) {
                     let f: Vec<Regex> = archivos.iter().filter_map(|a| Regex::new(a).ok()).collect();
                     bytes = Some(v["assets"].as_array().into_iter().flatten().filter(|a| f.iter().any(|f| f.is_match(a["name"].as_str().unwrap_or("")))).filter_map(|a| a["size"].as_u64()).sum());
                     fecha = Some(cadena(&v, "/published_at"));
                     cambios.push(cambio_de(&v));
+                    pagina = format!("https://github.com/{repo}/releases/tag/{etiqueta}");
                 }
-                Ok(Novedad { hay, bytes, cambios, fecha, url: Some(format!("https://github.com/{repo}/releases/tag/{etiqueta}")), ultima: etiqueta, ..Default::default() })
+                Ok(Novedad { hay, bytes, cambios, fecha, url: Some(pagina), ultima: etiqueta, ..Default::default() })
             })(),
             0,
         ),
@@ -337,13 +378,15 @@ fn programa(p: &Programa, r: &Raiz, instalada: &str, previa: Option<&Novedad>) -
             }
             n
         }
-        Err(e) => con_error(previa.filter(|x| x.instalada == instalada), instalada, &e),
+        Err(e) => con_error(previa, instalada, &e),
     })
 }
 
 /// Si no se ha podido mirar, sigue valiendo lo que se vio la última vez (de esa misma versión instalada).
 fn con_error(previa: Option<&Novedad>, instalada: &str, e: &anyhow::Error) -> Novedad {
-    Novedad { error: Some(format!("{e:#}")), ..previa.cloned().unwrap_or_else(|| Novedad { instalada: instalada.into(), ..Default::default() }) }
+    let error_desde = previa.filter(|p| p.error.is_some()).and_then(|p| p.error_desde).or_else(|| Some(ahora()));
+    let previa = previa.filter(|x| instalada.is_empty() || x.instalada == instalada);
+    Novedad { error: Some(format!("{e:#}")), error_desde, ..previa.cloned().unwrap_or_else(|| Novedad { instalada: instalada.into(), ..Default::default() }) }
 }
 
 // ---------- Nodos de ComfyUI ----------
@@ -435,7 +478,7 @@ fn de_nodo(carpeta: &Path, previas: &[Novedad]) -> Option<Novedad> {
             version,
         ),
     };
-    let mut n = res.unwrap_or_else(|e| con_error(previa.filter(|x| instalada.is_empty() || x.instalada == instalada), &instalada, &e));
+    let mut n = res.unwrap_or_else(|e| con_error(previa, &instalada, &e));
     n.nombre = nombre;
     if n.instalada.is_empty() {
         n.instalada = instalada;
@@ -654,7 +697,9 @@ pub fn vigilar(app: AppHandle) {
         loop {
             let st = app.state::<crate::App>();
             for p in st.manifiestos() {
-                if st.novedades.de(st.datos.dir(), &p.id).is_none_or(|d| ahora() - d.cuando > CADA_S) {
+                // Si falló la conexión, se repite antes.
+                let cada = |d: &DeUnPrograma| if d.fallos().iter().any(|f| pasajero(&f.motivo)) { REPETIR_S } else { CADA_S };
+                if st.novedades.de(st.datos.dir(), &p.id).is_none_or(|d| ahora() - d.cuando > cada(&d)) {
                     st.novedades.mirar(&app, &p, Que::Todo);
                 }
             }
@@ -705,6 +750,19 @@ mod tests {
         let n = con_error(Some(&vista), "1", &anyhow::anyhow!("sin red"));
         assert!(n.hay && n.ultima == "2" && n.error.as_deref() == Some("sin red"));
         assert!(!con_error(None, "1", &anyhow::anyhow!("sin red")).hay);
+        // Lo que se sabía era de otra versión: no vale, pero el fallo sigue siendo desde la primera vez.
+        let antigua = Novedad { error: Some("x".into()), error_desde: Some(5.0), ..vista };
+        let n = con_error(Some(&antigua), "3", &anyhow::anyhow!("sin red"));
+        assert!(!n.hay && n.error_desde == Some(5.0));
+    }
+
+    #[test]
+    fn solo_avisa_de_los_fallos_que_importan() {
+        let f = |error: &str, hace: f64| Novedad { error: Some(error.into()), error_desde: Some(ahora() - hace), ..Default::default() }.fallo().unwrap().avisar;
+        assert!(f("no existe https://x.es/y", 0.0));
+        assert!(!f("no se pudo preguntar a pypi.org: io", 60.0));
+        assert!(f("no se pudo preguntar a pypi.org: io", FALLO_LARGO_S + 60.0));
+        assert!(Novedad::default().fallo().is_none());
     }
 
     #[test]

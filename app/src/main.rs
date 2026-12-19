@@ -150,6 +150,8 @@ struct Nuevo {
     nodos: usize,
     /// Los paquetes que se pueden subir ya.
     paquetes: usize,
+    /// Lo que no se ha podido comprobar.
+    fallos: Vec<novedades::Fallo>,
 }
 
 /// Un registro que se puede ver en la ficha: la consola que guarda K-Lab o uno que escribe el propio programa.
@@ -209,8 +211,9 @@ impl App {
                 imagen: self.datos.marca_icono(p, &self.raiz),
                 registros: self.registros(p),
                 nuevo: self.novedades.de(self.datos.dir(), &p.id).map(|d| {
+                    let fallos = d.fallos();
                     let n = d.programa.unwrap_or_default();
-                    Nuevo { cuando: d.cuando, ultima: n.ultima, hay: n.hay, avisar: n.avisar, bytes: n.bytes, nodos: d.nodos.iter().filter(|x| x.hay && !x.grande).count(), paquetes: d.paquetes.iter().filter(|x| x.retenido.is_empty()).count() }
+                    Nuevo { cuando: d.cuando, ultima: n.ultima, hay: n.hay, avisar: n.avisar, bytes: n.bytes, nodos: d.nodos.iter().filter(|x| x.hay && !x.grande).count(), paquetes: d.paquetes.iter().filter(|x| x.retenido.is_empty()).count(), fallos }
                 }),
                 mirando: mirando.contains(&p.id),
                 trabajo: self.trabajos.de(&p.id),

@@ -31,7 +31,9 @@ export type Ajuste = { en: string; titulo: string; ayuda: string } & (
   | { tipo: "opciones"; opciones: { valor: string; texto: string }[] }
 );
 export interface Cambio { titulo: string; texto: string; fecha: string; url: string }
-export interface Novedad { nombre: string; instalada: string; ultima: string; hay: boolean; avisar: boolean; fecha: string | null; bytes: number | null; cambios: Cambio[]; url: string | null; aviso: string | null; grande: boolean; error: string | null }
+export interface Novedad { nombre: string; instalada: string; ultima: string; hay: boolean; avisar: boolean; fecha: string | null; bytes: number | null; cambios: Cambio[]; url: string | null; aviso: string | null; grande: boolean; error: string | null; error_desde: number | null }
+/** Lo que no se puede comprobar; `avisar`: la dirección ya no vale o lleva más de un día fallando. */
+export interface FalloComprobar { nodo: string; motivo: string; desde: number; avisar: boolean }
 /** `retenido`: por qué no se puede subir suelto; vacío, se puede. */
 export interface PaqueteViejo { entorno: string; nombre: string; instalada: string; ultima: string; retenido: string[] }
 export interface NovedadesDe { cuando: number; programa: Novedad | null; nodos: Novedad[]; paquetes: PaqueteViejo[]; faltan: string[]; paquetes_error: string | null; nodos_con_copia: string[] }
@@ -75,7 +77,7 @@ export interface Ficha {
   pasarela: { puerto: number; motor: number } | null;
   /** Si es un motor de voz. */
   voz: { hace: "hablar" | "oir"; motor: number; recurso: string | null; normal: boolean } | null;
-  nuevo: { cuando: number; ultima: string; hay: boolean; avisar: boolean; bytes: number | null; nodos: number; paquetes: number } | null;
+  nuevo: { cuando: number; ultima: string; hay: boolean; avisar: boolean; bytes: number | null; nodos: number; paquetes: number; fallos: FalloComprobar[] } | null;
   /** Se está mirando ahora si hay versiones nuevas. */
   mirando: boolean;
   trabajo: Trabajo | null;

@@ -774,6 +774,8 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .nov-abrir svg.rojo { color: var(--rojo); }
 .nov-abrir .tenue { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .nov-fila > .btn { flex: none; }
+.nov-fallo .nov-abrir > span { display: flex; flex-direction: column; min-width: 0; }
+.nov-fallo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tenue); font-size: 12px; }
 
 /* Los modelos de lenguaje en uso (ficha de Llama-Swap) */
 .llm-cargados { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }

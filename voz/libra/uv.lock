@@ -358,7 +358,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.10" },
-    { name = "libra-tts", url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" },
+    { name = "libra-tts", url = "https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "safetensors", specifier = ">=0.8.0" },
     { name = "soundfile", specifier = ">=0.14.0" },
@@ -369,7 +369,7 @@ requires-dist = [
 [[package]]
 name = "libra-tts"
 version = "0.1.2"
-source = { url = "https://github.com/ekambrar100/Libra-TTS/archive/refs/heads/main.zip" }
+source = { url = "https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip" }
 dependencies = [
     { name = "huggingface-hub" },
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -377,7 +377,7 @@ dependencies = [
     { name = "soundfile" },
     { name = "tokenizers" },
 ]
-sdist = { hash = "sha256:bcf57efdc13b21ad37093963f3cb30a0e498890c974a48b526f60304e29d2d38" }
+sdist = { hash = "sha256:a5beead3992cd3b498b7902dd1a97ea474bbf95caee122bb675a71ecf6606be2" }
 
 [package.metadata]
 requires-dist = [

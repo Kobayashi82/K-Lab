@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 export type Ruta =
   | { pagina: "resumen" }
   | { pagina: "categoria"; categoria: string }
+  | { pagina: "novedades" }
   | { pagina: "rendimiento" }
   | { pagina: "entorno" }
   /** `de`: solo los de un programa, o «nadie». */
@@ -23,7 +24,7 @@ export function leerRuta(hash = location.hash): { ruta: Ruta; programa: string |
   else if (partes[0] === "web" && partes[1]) ruta = { pagina: "web", id: partes[1] };
   else if (partes[0] === "modelos") ruta = partes[1] ? { pagina: "modelos", de: partes[1] } : { pagina: "modelos" };
   else if (partes[0] === "grafica") ruta = { pagina: "rendimiento" }; // el nombre de antes
-  else if (partes[0] === "rendimiento" || partes[0] === "entorno" || partes[0] === "ajustes") ruta = { pagina: partes[0] };
+  else if (partes[0] === "novedades" || partes[0] === "rendimiento" || partes[0] === "entorno" || partes[0] === "ajustes") ruta = { pagina: partes[0] };
   return { ruta, programa };
 }
 

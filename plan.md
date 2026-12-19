@@ -331,6 +331,9 @@ base `http://127.0.0.1:8082/v1`).
 - 7.3 Antes de actualizar: novedades, tamaño de la descarga y qué se va a tocar. **Hecho** (el tamaño, cuando se sabe).
 - 7.4 Actualizar desde K-Lab con copia previa y vuelta atrás. **Hecho**: programas, nodos y paquetes sueltos. Los
   paquetes solo donde el programa no elige sus versiones (ComfyUI), sin tocar PyTorch y deshaciendo si algo no encaja.
+- 7.6 Novedades: modelos y herramientas que salen, por categorías, con resumen en inglés del Qwen 4 local. **Hecho** (`app/src/noticias.rs`).
+- 7.7 Actualizar modelos: de dónde salió cada uno ya se sabe (`datos\origenes.json`); falta comprobar si han cambiado y
+  bajarlos con copia. Un modelo que sustituye a otro, solo como aviso.
 - 7.5 Avisos sin actualizar nada solo. **Hecho**: en el Resumen (con un botón por fila), el menú y la ficha.
 
 **Hecho cuando:** se actualiza ACE Step o ComfyUI desde aquí y se puede deshacer.

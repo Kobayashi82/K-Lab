@@ -10,9 +10,6 @@ const META: Record<string, Categoria> = {
   Motores: { icono: Cpu, color: "#a3e635", texto: "Lo que carga los modelos de lenguaje para los demás: llama.cpp, Strata y Bonsai, con Llama-Swap delante (puerto 8082), que arranca cada modelo cuando se le pide." },
 };
 
-/** Las categorías que no son de programas y no salen en ese grupo del menú: Motores va en Sistema. */
-export const DE_SISTEMA = ["Motores"];
-
 export function categoria(nombre: string): Categoria {
   return META[nombre] ?? { icono: Music, color: "#94a3b8", texto: "" };
 }

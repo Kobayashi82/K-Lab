@@ -188,6 +188,15 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             }
             Ok(Value::Null)
         }
+        // De dónde salió cada modelo de este PC (datos\origenes.json), por su ruta.
+        "origenes" => Ok(std::fs::read(app.datos.dir().join("origenes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}))),
+        // Los modelos y herramientas nuevos (la página «Novedades»), y buscarlos ahora.
+        "noticias" => Ok(app.noticias.ver(app.datos.dir())),
+        "noticias_buscar" => {
+            let h = handle.clone();
+            std::thread::spawn(move || crate::noticias::buscar(&h));
+            Ok(Value::Null)
+        }
         // `que`: programa, nodos, paquetes, volver o volver_nodo. Con `cerrar`, se cierra antes si está en marcha.
         "actualizar" => {
             let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;

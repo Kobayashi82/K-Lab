@@ -12,6 +12,7 @@ mod gpu;
 mod historia;
 mod hueco;
 mod llm;
+mod noticias;
 mod novedades;
 mod ordenes;
 mod pasarela;
@@ -60,6 +61,8 @@ pub struct App {
     /// Versión, dependencias, disco y modelos: lo que tarda en saberse.
     pub detalles: detalle::Detalles,
     pub novedades: novedades::Novedades,
+    /// Los modelos y herramientas que van saliendo (la página «Novedades»).
+    pub noticias: noticias::Noticias,
     /// Las actualizaciones en marcha y cómo acabaron.
     pub trabajos: actualizar::Trabajos,
     /// Los modelos de lenguaje, que pasan por K-Lab.
@@ -98,6 +101,14 @@ pub struct Foto {
     gpu: Option<Value>,
     /// Programas que necesitan sitio en la gráfica: si se cierra otro o no.
     huecos: Vec<hueco::Pregunta>,
+}
+
+impl Foto {
+    /// Si algún programa ocupa al menos esto de la gráfica. Los motores no cuentan: lo que cargan va por turnos, y uno de
+    /// ellos es el que escribe los resúmenes.
+    fn ocupada(&self, mb: u64) -> bool {
+        self.programas.iter().any(|p| p.programa.categoria != "Motores" && p.ahora.vram_mb >= mb)
+    }
 }
 
 #[derive(Serialize)]
@@ -429,6 +440,7 @@ fn main() {
                 historia: Default::default(),
                 detalles: Default::default(),
                 novedades: Default::default(),
+                noticias: Default::default(),
                 trabajos: Default::default(),
                 llm: Default::default(),
                 reparto,
@@ -440,6 +452,7 @@ fn main() {
             historia::vigilar(app.handle().clone());
             if !copia_de_pruebas() {
                 novedades::vigilar(app.handle().clone());
+                noticias::vigilar(app.handle().clone());
             }
             // Al arrancar se revisa el entorno y se rehace lo que falte (una copia de pruebas solo lo mira).
             let handle = app.handle().clone();

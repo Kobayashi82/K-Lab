@@ -160,7 +160,7 @@ fn mayor(a: &str, b: &str) -> bool {
 }
 
 /// Segundos Unix de una fecha ISO (`2026-12-18T22:00:33Z`); la hora no importa aquí.
-fn dia(iso: &str) -> Option<f64> {
+pub fn dia(iso: &str) -> Option<f64> {
     let mut p = iso.get(..10)?.split('-').map(|x| x.parse::<i64>().ok());
     let (a, m, d) = (p.next()??, p.next()??, p.next()??);
     // Días desde 1970 (algoritmo «days from civil»).
@@ -182,7 +182,7 @@ pub fn agente(segundos: u64) -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(segundos))).user_agent("K-Lab").http_status_as_error(false).build().into()
 }
 
-fn texto(url: &str) -> Result<String> {
+pub fn texto(url: &str) -> Result<String> {
     let mut r = agente(30).get(url).call().with_context(|| format!("no se pudo preguntar a {}", url.split('/').nth(2).unwrap_or(url)))?;
     match r.status().as_u16() {
         200 => Ok(r.body_mut().with_config().limit(40 * 1024 * 1024).read_to_string()?),

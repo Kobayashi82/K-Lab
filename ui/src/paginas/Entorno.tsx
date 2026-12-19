@@ -50,6 +50,16 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
     ],
   },
   {
+    clave: "archivos",
+    titulo: "Archivos",
+    texto: "Archivos de K-Lab que van dentro de un programa. Si falta, K-Lab lo copia; si está cambiado, avisa y solo lo cambia con «Revisar y arreglar», guardando el que había (.bak-entorno).",
+    campos: [
+      { clave: "ruta", titulo: "Dónde va", ayuda: "{raiz}\\Imagen\\ComfyUI\\..." },
+      { clave: "origen", titulo: "Archivo del repo", ayuda: "Relativo a él: recursos\\comfyui\\user.css" },
+      { clave: "motivo", titulo: "Motivo", opcional: true },
+    ],
+  },
+  {
     clave: "cortafuegos",
     titulo: "Cortafuegos",
     texto: "Reglas de entrada para un puerto TCP. Crearlas pide permiso de administrador: se hace con «Revisar y arreglar».",
@@ -62,18 +72,8 @@ const SECCIONES: { clave: string; titulo: string; texto: string; campos: Campo[]
     ],
   },
   {
-    clave: "archivos",
-    titulo: "Archivos",
-    texto: "Archivos de K-Lab que van dentro de un programa. Si falta, K-Lab lo copia; si está cambiado, avisa y solo lo cambia con «Revisar y arreglar», guardando el que había (.bak-entorno).",
-    campos: [
-      { clave: "ruta", titulo: "Dónde va", ayuda: "{raiz}\\Imagen\\ComfyUI\\..." },
-      { clave: "origen", titulo: "Archivo del repo", ayuda: "Relativo a él: recursos\\comfyui\\user.css" },
-      { clave: "motivo", titulo: "Motivo", opcional: true },
-    ],
-  },
-  {
     clave: "carpetas",
-    titulo: "Carpetas",
+    titulo: "Iconos de carpetas",
     texto: "Las carpetas de K-Lab con su icono en el Explorador. K-Lab las crea si faltan y les pone el icono (desktop.ini); una carpeta con su propio desktop.ini no se toca.",
     campos: [
       { clave: "ruta", titulo: "Carpeta", ayuda: "{raiz}\\Audio, {raiz}\\Modelos\\Texto..." },

@@ -236,7 +236,7 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
         return fallo(StatusCode::SERVICE_UNAVAILABLE, &e);
     }
     if let Some(recurso) = recurso {
-        marca.turno = reparto::turno_para(&app, &recurso, &quien, ESPERA_TURNO).await;
+        marca.turno = reparto::turno_para(&app, &recurso, &quien, "rapida", ESPERA_TURNO).await;
     }
     let s = marca.segundos();
     llm.cambiar(id, |p| (p.estado, p.turno_s) = ("motor", Some(s)));

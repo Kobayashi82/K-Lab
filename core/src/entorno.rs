@@ -110,7 +110,7 @@ pub struct Ajuste {
 
 /// Las listas que se revisan y se pueden editar: clave en `entorno.json` y título.
 pub const SECCIONES: &[(&str, &str)] =
-    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos"), ("archivos", "Archivos"), ("carpetas", "Carpetas")];
+    &[("junctions", "Junctions"), ("variables_usuario", "Variables de usuario"), ("ajustes_json", "Ajustes de otros programas"), ("cortafuegos", "Cortafuegos"), ("archivos", "Archivos"), ("carpetas", "Iconos de carpetas")];
 
 fn titulo(seccion: &str) -> &'static str {
     SECCIONES.iter().find(|(c, _)| *c == seccion).map_or("", |(_, t)| t)

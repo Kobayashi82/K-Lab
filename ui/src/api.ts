@@ -178,6 +178,14 @@ export const accion = (id: string, que: "arrancar" | "cerrar", indice?: number) 
 export const abrir = (id: string, que: "web" | "carpeta" | "registro", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
 export const registro = (id: string, indice: number, desde?: number) => orden<Trozo | null>("registro", desde === undefined ? { id, indice } : { id, indice, desde });
 export const detalle = (id: string, deNuevo = false) => orden<Detalle>("detalle", { id, de_nuevo: deNuevo });
+/** Un modelo o herramienta de la página «Novedades». `cabe`: gpu, ram, no o nada si no se sabe. */
+export interface Noticia { repo: string; github: boolean; categoria: string; fecha: string; gusta: number; tendencia: number; licencia: string | null; pide_cuenta: boolean; bytes: number | null; cabe: "gpu" | "ram" | "no" | null; variantes: { repo: string; tipo: string }[]; resumen: string | null; tipo: string | null; visto: number; intentos: number; tengo: boolean }
+export interface NoticiasDe { cuando: number; errores: string[]; lista: Noticia[]; categorias: string[]; buscando: boolean; resumiendo: boolean; sin_resumen: number }
+export const noticias = () => orden<NoticiasDe>("noticias");
+export const noticiasBuscar = () => orden("noticias_buscar");
+/** De dónde salió cada modelo, por su ruta. */
+export interface Origen { repo?: string; url?: string; titulo?: string; archivo?: string | null }
+export const origenes = () => orden<Record<string, Origen>>("origenes");
 export const modelos = (deNuevo = false) => orden<Modelo[]>("modelos", { de_nuevo: deNuevo });
 export const abrirModelo = (ruta: string) => orden("abrir_modelo", { ruta });
 export const configuracion = (id: string, indice: number) => orden<ArchivoConfiguracion>("configuracion", { id, indice });

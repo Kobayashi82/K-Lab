@@ -663,6 +663,13 @@ pub struct TurnoPropio {
     id: u64,
 }
 
+impl TurnoPropio {
+    /// Si lo sigue teniendo: otro más urgente se lo puede llevar.
+    pub fn activo(&self) -> bool {
+        self.app.state::<App>().reparto.estado_de(self.id) == Some(Estado::Activo)
+    }
+}
+
 impl Drop for TurnoPropio {
     fn drop(&mut self) {
         self.app.state::<App>().reparto.con(|a| a.soltar(self.id));
@@ -672,7 +679,7 @@ impl Drop for TurnoPropio {
 /// `None`: no hace falta o no se puede, y se sigue sin él. No se pide si alguien ya tiene ese recurso: Echo, Radio Slop y
 /// los demás piden el suyo antes de llamar, y ponerse a la cola detrás de otro que los espera a ellos los bloquearía a
 /// los dos. Con un juego o una pausa tampoco.
-pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, espera: Duration) -> Option<TurnoPropio> {
+pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, prioridad: &str, espera: Duration) -> Option<TurnoPropio> {
     let st = app.state::<App>();
     let r = &st.reparto;
     if !r.activo() {
@@ -682,7 +689,7 @@ pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, espera: D
         if a.bloqueo.motivo().is_some() || a.claves(&a.activos()).contains(&clave("*", recurso)) {
             return None;
         }
-        a.crear(cliente, &[recurso.to_string()], "rapida", 60.0, None).ok()
+        a.crear(cliente, &[recurso.to_string()], prioridad, 60.0, None).ok()
     })?;
     // Al soltarse (también si se deja de esperar), sale de la cola.
     let turno = TurnoPropio { app: app.clone(), id };

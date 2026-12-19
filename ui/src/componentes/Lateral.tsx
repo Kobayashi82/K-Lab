@@ -1,6 +1,6 @@
-import { Boxes, Gauge, Globe, LayoutDashboard, Monitor, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
+import { Boxes, Gauge, Globe, LayoutDashboard, Monitor, Newspaper, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
-import { categoria, DE_SISTEMA } from "../categorias";
+import { categoria } from "../categorias";
 import { conNovedades } from "./Actualizaciones";
 import { useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
@@ -82,15 +82,17 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
         <Enlace activo={ruta.pagina === "resumen"} onClick={() => ve({ pagina: "resumen" })} icono={LayoutDashboard} cuenta={nuevas ? `${nuevas} ↓` : undefined}>
           Resumen
         </Enlace>
+        <Enlace activo={ruta.pagina === "novedades"} onClick={() => ve({ pagina: "novedades" })} icono={Newspaper} color="#fb7185">
+          Novedades
+        </Enlace>
 
         <div className="nav-grupo">Programas</div>
-        {cats.filter((c) => !DE_SISTEMA.includes(c)).map(enlaceCategoria)}
+        {cats.map(enlaceCategoria)}
 
         <div className="nav-grupo">Sistema</div>
         <Enlace activo={ruta.pagina === "rendimiento"} onClick={() => ve({ pagina: "rendimiento" })} icono={Gauge} color="#f59e5b" cuenta={pausa ? "pausa" : undefined} alerta={!!pausa}>
           Rendimiento
         </Enlace>
-        {foto && enlaceCategoria("Motores")}
         <Enlace activo={ruta.pagina === "modelos"} onClick={() => ve({ pagina: "modelos" })} icono={Boxes} color="#2dd4bf">
           Modelos
         </Enlace>

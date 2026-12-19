@@ -1,4 +1,4 @@
-import { Boxes, Copy, ExternalLink, Gauge, LayoutDashboard, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
+import { Boxes, Copy, ExternalLink, Gauge, LayoutDashboard, Newspaper, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
 import { urlWeb } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { categoria } from "./categorias";
@@ -19,6 +19,7 @@ import Aviso from "./paginas/Aviso";
 import Categoria from "./paginas/Categoria";
 import Entorno from "./paginas/Entorno";
 import Modelos from "./paginas/Modelos";
+import Novedades from "./paginas/Novedades";
 import Rendimiento from "./paginas/Rendimiento";
 import Resumen from "./paginas/Resumen";
 import { ir, useRuta, type Ruta } from "./ruta";
@@ -60,6 +61,7 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
     );
   }
   if (ruta.pagina === "buscar") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Buscar" icono={caja(Search)} subtitulo={`«${ruta.texto}»`} />;
+  if (ruta.pagina === "novedades") return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Novedades" icono={caja(Newspaper, "#fb7185")} subtitulo="Modelos y herramientas que van saliendo para usar en este PC" />;
   if (ruta.pagina === "rendimiento") {
     const g = foto?.gpu?.medidor?.gpu;
     return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Rendimiento" icono={caja(Gauge, "#f59e5b")} subtitulo={g ? `CPU, RAM y ${g.nombre}` : "CPU, RAM y gráfica"} />;
@@ -81,7 +83,7 @@ function Contenido() {
 
   useEffect(() => {
     const titulo =
-      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", rendimiento: "Rendimiento", modelos: "Modelos", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
+      ruta.pagina === "categoria" ? ruta.categoria : ruta.pagina === "web" ? (foto?.programas.find((p) => p.id === idDePestana(ruta.id))?.nombre ?? ruta.id) : { resumen: "Resumen", novedades: "Novedades", rendimiento: "Rendimiento", modelos: "Modelos", entorno: "Entorno", ajustes: "Ajustes", buscar: "Buscar" }[ruta.pagina];
     document.title = `${titulo} · K-Lab`;
   }, [ruta, foto]);
 
@@ -110,6 +112,8 @@ function Contenido() {
             </div>
           ) : ruta.pagina === "categoria" || ruta.pagina === "buscar" ? (
             <Categoria ruta={ruta} />
+          ) : ruta.pagina === "novedades" ? (
+            <Novedades />
           ) : ruta.pagina === "rendimiento" ? (
             <Rendimiento />
           ) : ruta.pagina === "modelos" ? (

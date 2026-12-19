@@ -677,7 +677,7 @@ button.pestana-arriba { padding-right: 12px; }
 .mod-grupo h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .mod-grupo .hueco { flex: 1; }
 .mod-lista { border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); overflow: hidden; }
-.mod-fila { display: grid; grid-template-columns: minmax(0, 1fr) 150px 80px 230px 28px; align-items: center; gap: 14px; padding: 8px 14px; }
+.mod-fila { display: grid; grid-template-columns: minmax(0, 1fr) 150px 80px 230px 28px 28px; align-items: center; gap: 14px; padding: 8px 14px; }
 .mod-fila + .mod-fila { border-top: 1px solid var(--borde); }
 .mod-fila:hover { background: var(--superficie-2); }
 .mod-fila small { color: var(--tenue); font-size: 12px; }
@@ -695,7 +695,7 @@ button.pestana-arriba { padding-right: 12px; }
 .editor-error { padding: 8px 14px; background: var(--rojo-suave); color: var(--rojo); white-space: pre-wrap; }
 .editor-texto { flex: 1; min-height: 0; width: 100%; padding: 12px 14px; border: none; border-radius: 0; outline: none; resize: none; background: var(--fondo); color: var(--texto); font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.55; tab-size: 2; }
 @media (max-width: 900px) {
-  .mod-fila { grid-template-columns: minmax(0, 1fr) auto 28px; }
+  .mod-fila { grid-template-columns: minmax(0, 1fr) auto 28px 28px; }
   .mod-tipo { display: none; }
   .mod-usan { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -818,3 +818,27 @@ details.banda-error { max-height: 45vh; overflow: auto; }
 .elegir-abierto-lista p { margin: 8px 10px; }
 .elegir-abierto-lista .opcion { width: 100%; }
 .elegir-abierto-lista .opcion-texto { flex: 1; min-width: 0; }
+
+/* ---------- Novedades ---------- */
+.noticias-grupo { margin-bottom: 26px; }
+.noticias-grupo > header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.noticias-grupo h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.noticias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.noticia { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 14px 16px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.noticia header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.noticia header a { min-width: 0; color: var(--texto); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.noticia header a svg { color: var(--tenue); vertical-align: -1px; }
+.noticia header a:hover { color: var(--acento); }
+.noticia-datos { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--tenue); font-size: 12px; }
+.noticia-datos svg { vertical-align: -1px; }
+.noticia p { flex: 1; margin: 0; color: var(--texto-2); font-size: 13px; line-height: 1.5; }
+.noticia p.tenue { color: var(--tenue); }
+.noticia footer { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 3px; }
+.noticia-variante { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border: 1px solid var(--borde-fuerte); border-radius: 10px; color: var(--texto-2); font-size: 11px; text-decoration: none; }
+.noticia-variante:hover { border-color: var(--acento); color: var(--acento); }
+.mod-barra .ambar { display: inline-flex; align-items: center; gap: 5px; }
+
+/* El icono de Motores, con su color (el de categorias.ts) esté donde esté (usuario) */
+svg.lucide-cpu { color: #a3e635; }
+.sensores svg.lucide-cpu, .vacio svg.lucide-cpu { color: #a3e635; }
+.ajuste-icono:has(svg.lucide-cpu) { background: color-mix(in srgb, #a3e635 14%, transparent); }

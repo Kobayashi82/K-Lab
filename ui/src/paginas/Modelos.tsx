@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Boxes, FolderOpen, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
+import { ArrowDownWideNarrow, Boxes, FolderOpen, Globe, HardDrive, RefreshCw, Search, SearchX, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
@@ -11,12 +11,24 @@ import { ir, type Ruta } from "../ruta";
 
 const suma = (l: Modelo[]) => l.reduce((s, m) => s + m.bytes, 0);
 
+/** La página de la que salió un modelo, si se sabe. */
+function DeDonde({ o }: { o?: api.Origen }) {
+  const url = o && (o.url ?? (o.repo && `https://huggingface.co/${o.repo}`));
+  if (!o || !url) return <span />;
+  return (
+    <a className="btn btn-fantasma btn-icono btn-peq" href={url} target="_blank" rel="noopener noreferrer" title={`De ${o.repo ?? o.titulo}`} aria-label={`Su página: ${o.repo ?? o.titulo}`}>
+      <Globe size={14} />
+    </a>
+  );
+}
+
 /** Todos los modelos del disco: qué son, qué ocupan y qué programas los usan. */
 export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "modelos" }> }) {
   const { foto, hacer } = useKLab();
   const [lista, setLista] = useState<Modelo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [origenes, setOrigenes] = useState<Record<string, api.Origen>>({});
   const [buscar, setBuscar] = useState("");
   const [porTamano, setPorTamano] = useState(false);
 
@@ -32,6 +44,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
   }, []);
   useEffect(() => {
     cargar(false);
+    api.origenes().then(setOrigenes, () => {});
   }, [cargar]);
 
   const de = ruta.de ?? null;
@@ -133,6 +146,7 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
                         })
                       : <span className="chip chip-ambar">sin dueño</span>}
                   </span>
+                  <DeDonde o={origenes[m.ruta]} />
                   <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => hacer("No se pudo abrir la carpeta", () => api.abrirModelo(m.ruta))} title="Abrir su carpeta (en el PC)">
                     <FolderOpen size={14} />
                   </button>

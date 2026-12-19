@@ -151,6 +151,11 @@ impl Sondeo {
         self.sys.process(sysinfo::Pid::from_u32(pid)).map(sysinfo::Process::start_time)
     }
 
+    /// La RAM de un proceso con todo lo que cuelga de él, en MB.
+    pub fn ram_arbol(&self, pid: u32) -> u64 {
+        self.arbol(pid).iter().filter_map(|p| self.sys.process(sysinfo::Pid::from_u32(*p))).map(|p| p.memory() / 1_048_576).sum()
+    }
+
     pub fn vram(&self, pid: u32) -> u64 {
         self.uso_gpu.get(&pid).map_or(0, |u| u.vram_mb)
     }

@@ -86,7 +86,7 @@ impl Llm {
 }
 
 /// El programa que hace de motor de la pasarela (Llama-Swap).
-fn motor(app: &App) -> Option<(Programa, Pasarela)> {
+pub fn motor(app: &App) -> Option<(Programa, Pasarela)> {
     app.manifiestos().into_iter().find_map(|p| p.pasarela.clone().map(|g| (p, g)))
 }
 
@@ -248,7 +248,7 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
 }
 
 /// Llama-Swap escucha, o se arranca (una sola vez aunque pregunten varios).
-async fn asegurar(app: &AppHandle, p: &Programa, puerto: u16) -> Result<(), String> {
+pub async fn asegurar(app: &AppHandle, p: &Programa, puerto: u16) -> Result<(), String> {
     if puertos_en_escucha().contains(&puerto) {
         return Ok(());
     }

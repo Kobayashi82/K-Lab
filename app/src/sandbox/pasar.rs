@@ -1,0 +1,617 @@
+//! Pasar una prueba a unos modelos: de uno en uno y entera antes de seguir con el siguiente.
+//!
+//! Los GGUF los carga un `llama-server` propio, en un puerto libre; los de Llama-Swap, Llama-Swap. Con la gráfica se pide un
+//! turno de fondo que la ocupa entera: si otro programa la necesita, se suelta y ese modelo se repite desde el principio
+//! cuando vuelva a tocar, porque unas medidas a medias no valen.
+
+use std::io::{BufRead, BufReader};
+use std::os::windows::{io::AsRawHandle, process::CommandExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
+
+use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, id_de_pasada};
+use crate::{
+    App, gpu, llm,
+    novedades::ahora,
+    reparto::{self, TurnoPropio},
+};
+
+const CLIENTE: &str = "Sandbox";
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// Lo que puede tardar un modelo en cargar: uno de 20 GB desde un disco lento, varios minutos.
+const ESPERA_CARGA: Duration = Duration::from_secs(900);
+/// Lo que se espera a que los demás suelten la gráfica.
+const ESPERA_SITIO: Duration = Duration::from_secs(40);
+
+#[derive(Clone, Serialize)]
+struct Paso {
+    modelo: Modelo,
+    donde: Donde,
+    /// `espera`, `turno`, `carga`, `responde`, `bien`, `mal` o `parado`.
+    estado: &'static str,
+    /// Los textos que lleva.
+    hechos: usize,
+    mensaje: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Marcha {
+    prueba: String,
+    nombre: String,
+    textos: usize,
+    inicio: f64,
+    fin: Option<f64>,
+    pasos: Vec<Paso>,
+    #[serde(skip)]
+    parar: Arc<AtomicBool>,
+}
+
+impl Sandbox {
+    pub fn ver(&self) -> Option<Marcha> {
+        self.marcha.lock().unwrap().clone()
+    }
+
+    pub fn en_marcha(&self, prueba: &str) -> bool {
+        self.marcha.lock().unwrap().as_ref().is_some_and(|m| m.fin.is_none() && m.prueba == prueba)
+    }
+
+    pub fn parar(&self) {
+        if let Some(m) = &*self.marcha.lock().unwrap() {
+            m.parar.store(true, Relaxed);
+        }
+    }
+
+    fn paso(&self, i: usize, f: impl FnOnce(&mut Paso)) {
+        if let Some(p) = self.marcha.lock().unwrap().as_mut().and_then(|m| m.pasos.get_mut(i)) {
+            f(p);
+        }
+    }
+}
+
+pub fn empezar(handle: &AppHandle, prueba: Prueba, modelos: Vec<(Modelo, Donde)>) -> Result<()> {
+    let app = handle.state::<App>();
+    let parar = Arc::new(AtomicBool::new(false));
+    {
+        let mut m = app.sandbox.marcha.lock().unwrap();
+        ensure!(m.as_ref().is_none_or(|m| m.fin.is_some()), "ya hay una prueba en marcha");
+        let pasos = modelos.iter().map(|(x, d)| Paso { modelo: x.clone(), donde: *d, estado: "espera", hechos: 0, mensaje: String::new() }).collect();
+        *m = Some(Marcha { prueba: prueba.id.clone(), nombre: prueba.nombre.clone(), textos: prueba.textos.len(), inicio: ahora(), fin: None, pasos, parar: parar.clone() });
+    }
+    let h = handle.clone();
+    std::thread::spawn(move || {
+        let app = h.state::<App>();
+        for (i, (modelo, donde)) in modelos.iter().enumerate() {
+            let fin = loop {
+                if parar.load(Relaxed) {
+                    break ("parado", String::new());
+                }
+                // Que un fallo inesperado no deje la prueba «en marcha» para siempre.
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| uno(&h, &prueba, modelo, *donde, i, &parar))).unwrap_or_else(|_| Err(anyhow::anyhow!("error interno de K-Lab")));
+                match r {
+                    Ok(Some(())) => break ("bien", String::new()),
+                    // Le han quitado la gráfica: otra vez, desde el principio.
+                    Ok(None) => app.sandbox.paso(i, |p| (p.estado, p.hechos, p.mensaje) = ("turno", 0, "Otro programa ha necesitado la gráfica: este modelo se repite.".into())),
+                    Err(_) if parar.load(Relaxed) => break ("parado", String::new()),
+                    Err(e) => break ("mal", format!("{e:#}")),
+                }
+            };
+            app.sandbox.paso(i, |p| (p.estado, p.mensaje) = fin);
+        }
+        if let Some(m) = app.sandbox.marcha.lock().unwrap().as_mut() {
+            m.fin = Some(ahora());
+        }
+    });
+    Ok(())
+}
+
+// ---------- El motor de un modelo ----------
+
+/// Lo que hace responder a un modelo, y cómo pararlo.
+enum Motor {
+    /// Un `llama-server` nuestro.
+    Propio { hijo: Mutex<Child>, pid: u32, registro: PathBuf },
+    Swap { puerto: u16, modelo: String },
+}
+
+impl Motor {
+    fn parar(&self) {
+        match self {
+            Motor::Propio { hijo, .. } => {
+                let mut h = hijo.lock().unwrap();
+                let _ = h.kill();
+                let _ = h.wait();
+            }
+            Motor::Swap { puerto, modelo } => {
+                let _ = gpu::enviar_a(&format!("http://127.0.0.1:{puerto}/api/models/unload/{modelo}"), None);
+            }
+        }
+    }
+
+    /// El proceso que lleva el modelo, para medirlo.
+    fn pid(&self) -> Option<u32> {
+        match self {
+            Motor::Propio { pid, .. } => Some(*pid),
+            Motor::Swap { puerto, modelo } => {
+                let v = gpu::leer_de(&format!("http://127.0.0.1:{puerto}/running"))?;
+                let m = v["running"].as_array()?.iter().find(|m| m["model"] == modelo.as_str())?;
+                klab_core::red::pid_que_escucha(m["proxy"].as_str()?.trim_end_matches('/').rsplit(':').next()?.parse().ok()?)
+            }
+        }
+    }
+}
+
+/// Al acabar, bien o mal, el modelo deja la memoria.
+struct Encendido(Arc<Motor>);
+
+impl Drop for Encendido {
+    fn drop(&mut self) {
+        self.0.parar();
+    }
+}
+
+/// Los procesos que lanza el Sandbox se cierran con K-Lab, aunque K-Lab se cierre de golpe.
+fn atar(hijo: &Child) -> Result<()> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    };
+    static TRABAJO: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let t = *TRABAJO.get_or_init(|| {
+        // SAFETY: un trabajo sin nombre; la estructura y su tamaño son los que pide la llamada. No se cierra nunca: lo hace
+        // Windows al acabar K-Lab, y entonces termina lo que haya dentro.
+        unsafe {
+            let Ok(j) = CreateJobObjectW(None, None) else { return 0 };
+            let mut i = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            i.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let _ = SetInformationJobObject(j, JobObjectExtendedLimitInformation, std::ptr::from_ref(&i).cast(), size_of_val(&i) as u32);
+            j.0 as usize
+        }
+    });
+    // SAFETY: los dos identificadores están abiertos.
+    unsafe { AssignProcessToJobObject(HANDLE(t as *mut _), HANDLE(hijo.as_raw_handle())) }.context("no se ha podido atar el motor a K-Lab")
+}
+
+/// Saca un archivo de la memoria que Windows usa de caché: abrirlo sin ella la vacía. Así, en frío es en frío también para
+/// el que se acaba de usar o de bajar.
+fn enfriar(f: &Path) {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_NO_BUFFERING: u32 = 0x2000_0000;
+    let _ = std::fs::OpenOptions::new().read(true).custom_flags(FILE_FLAG_NO_BUFFERING).open(f);
+}
+
+/// Los trozos de un GGUF partido; si no lo está, él.
+fn trozos(f: &Path) -> Vec<PathBuf> {
+    let n = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let Some((base, _)) = n.split_once("-00001-of-") else { return vec![f.into()] };
+    let dir = f.parent().unwrap_or(f);
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|x| x.to_string_lossy().starts_with(&format!("{base}-0")))).collect()
+}
+
+fn agente() -> ureq::Agent {
+    // Sin tope de tiempo: una respuesta larga en la CPU puede tardar mucho. Para cortarla se cierra el motor.
+    ureq::Agent::config_builder().http_status_as_error(false).proxy(None).build().into()
+}
+
+/// Por qué se ha caído el motor: su primer error (los de después son consecuencia suya) o, si no hay, lo último que ha dicho.
+fn por_que(registro: &str) -> String {
+    static MARCA: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"^[\d.]+ [A-Z] ").unwrap());
+    let l: Vec<&str> = registro.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let malo = |l: &&&str| ["error", "failed", "invalid"].iter().any(|x| l.to_lowercase().contains(x));
+    l.iter().find(malo).or(l.last()).map_or("no ha dicho por qué".into(), |l| MARCA.replace(l, "").trim().chars().take(300).collect())
+}
+
+/// La VRAM que va a ocupar, a ojo: el archivo, el contexto y lo que necesita para calcular. El que no cabe entero se
+/// reparte con la CPU, y le vale con lo que haya.
+fn ocupara(m: &Modelo, p: &Prueba, presupuesto: u32) -> u32 {
+    let mib = m.bytes.unwrap_or(0) / 1_048_576;
+    let n = mib + mib / 10 + 600 + u64::from(p.ajustes.contexto) / 16;
+    if n > u64::from(presupuesto) { 9000.min(presupuesto) } else { n as u32 }
+}
+
+/// Qué parte del modelo está en la gráfica, en %, según lo que reserva llama.cpp. No por las capas: de un MoE puede tenerlas
+/// todas «en la gráfica» y los expertos en la RAM. El que cabe entero es el 100 %, aunque las tablas de palabras se queden
+/// siempre en la RAM.
+fn en_grafica(registro: &str) -> Option<u32> {
+    if registro.contains("of free device memory, no changes needed") {
+        return Some(100);
+    }
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(\S+) model buffer size =\s*([\d.]+) MiB").unwrap());
+    let (mut suya, mut toda) = (0.0, 0.0);
+    for c in RE.captures_iter(registro) {
+        let mib: f64 = c[2].parse().unwrap_or(0.0);
+        toda += mib;
+        if c[1].starts_with("CUDA") && !c[1].contains("Host") {
+            suya += mib;
+        }
+    }
+    (toda > 0.0).then(|| (suya / toda * 100.0).round() as u32)
+}
+
+fn leer_registro(f: &Path) -> String {
+    String::from_utf8_lossy(&std::fs::read(f).unwrap_or_default()).into_owned()
+}
+
+// ---------- Un modelo ----------
+
+/// Lo que mira el vigilante mientras el modelo trabaja.
+#[derive(Default)]
+struct Vigia {
+    acabado: AtomicBool,
+    cortado: AtomicBool,
+    acompanado: AtomicBool,
+    vram: AtomicU64,
+    ram: AtomicU64,
+}
+
+/// `None`: le han quitado la gráfica y hay que repetirlo.
+fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, parar: &Arc<AtomicBool>) -> Result<Option<()>> {
+    let st = h.state::<App>();
+    let app: &App = &st;
+    let swap = modelo.clave.strip_prefix("swap:");
+    let pasarela = llm::motor(app);
+
+    // El turno. El de Llama-Swap lleva también su recurso: si no, el reparto lo descargaría para hacer sitio.
+    let mut recursos = vec!["sandbox".to_string()];
+    if let (Some(m), Some((_, g))) = (swap, &pasarela) {
+        recursos.push(g.recurso(m).unwrap_or(if m.to_lowercase().contains("qwen4") { "qwen4" } else { "bonsai" }).to_string());
+    }
+    let turno: Option<TurnoPropio> = if donde == Donde::Grafica || swap.is_some() {
+        app.sandbox.paso(i, |p| p.estado = "turno");
+        // El de Llama-Swap ya cuenta con lo suyo.
+        let mib = if swap.is_some() { 0 } else { ocupara(modelo, prueba, app.reparto.con_leer(|a| a.aj.presupuesto_mib)) };
+        app.reparto.con(|a| a.a_medida.insert("sandbox".into(), mib));
+        let seguir = || {
+            let m = app.reparto.por_que_espera(CLIENTE);
+            if !m.is_empty() {
+                app.sandbox.paso(i, |p| p.mensaje = m);
+            }
+            !parar.load(Relaxed)
+        };
+        match tauri::async_runtime::block_on(reparto::turno_de_fondo(h, &recursos, CLIENTE, seguir)).map_err(anyhow::Error::msg)? {
+            Some(t) => Some(t),
+            None => return Ok(None),
+        }
+    } else {
+        None
+    };
+    app.sandbox.paso(i, |p| (p.estado, p.mensaje) = ("carga", String::new()));
+    if turno.is_some() {
+        // Fuera todo lo que haya cargado, aunque quepa: se mide con la gráfica para él.
+        tauri::async_runtime::block_on(app.reparto.liberar(app, None));
+        let fin = Instant::now() + ESPERA_SITIO;
+        while app.reparto.hay_mas_que(&recursos) && Instant::now() < fin && !parar.load(Relaxed) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    // El motor, desde cero.
+    let (motor, base, nombre, inicio) = match swap {
+        Some(m) => {
+            let (p, g) = pasarela.context("no hay ningún motor de modelos")?;
+            tauri::async_runtime::block_on(llm::asegurar(h, &p, g.motor)).map_err(anyhow::Error::msg)?;
+            let motor = Arc::new(Motor::Swap { puerto: g.motor, modelo: m.into() });
+            motor.parar();
+            let nombre = if !prueba.ajustes.pensar && super::sin_pensar(app, m) { format!("{m}:nothink") } else { m.to_string() };
+            (motor, format!("http://127.0.0.1:{}", g.motor), nombre, Instant::now())
+        }
+        None => lanzar(app, prueba, modelo, donde)?,
+    };
+    let motor = Encendido(motor);
+    let vigia = Arc::new(Vigia::default());
+    let hilo = {
+        let (h, v, m, parar) = (h.clone(), vigia.clone(), motor.0.clone(), parar.clone());
+        std::thread::spawn(move || {
+            vigilar(&h, &v, &m, turno.as_ref(), &parar);
+            turno
+        })
+    };
+
+    let r = (|| -> Result<Pasada> {
+        let sigue = || !parar.load(Relaxed) && !vigia.cortado.load(Relaxed);
+        esperar_carga(&motor.0, &base, swap, &vigia)?;
+        let carga_s = inicio.elapsed().as_secs_f64();
+        app.sandbox.paso(i, |p| p.estado = "responde");
+        let mut respuestas = Vec::new();
+        let (mut frio_s, mut caliente_s) = (0.0, 0.0);
+        for (n, t) in prueba.textos.iter().enumerate() {
+            let x = preguntar(&base, &nombre, prueba, &t.texto);
+            if n == 0 {
+                frio_s = inicio.elapsed().as_secs_f64();
+                // La misma, ya cargado.
+                if x.error.is_none() {
+                    caliente_s = preguntar(&base, &nombre, prueba, &t.texto).total_s;
+                }
+            }
+            ensure!(sigue(), "parado");
+            respuestas.push(x);
+            app.sandbox.paso(i, |p| p.hechos = n + 1);
+        }
+        if respuestas.iter().all(|r| r.error.is_some()) {
+            bail!("no ha respondido a ninguno: {}", respuestas[0].error.as_deref().unwrap_or_default());
+        }
+        // La media, por el tiempo que ha estado escribiendo.
+        let (tokens, s) = respuestas.iter().filter(|r| r.tps > 0.0).fold((0.0, 0.0), |(t, s), r| (t + f64::from(r.tokens), s + f64::from(r.tokens) / r.tps));
+        Ok(Pasada {
+            id: id_de_pasada(modelo),
+            cuando: ahora(),
+            huella: prueba.huella(),
+            prueba: prueba.clone(),
+            modelo: modelo.clone(),
+            donde,
+            carga_s,
+            frio_s,
+            caliente_s,
+            tps: if s > 0.0 { tokens / s } else { 0.0 },
+            vram_mb: 0,
+            ram_mb: 0,
+            en_grafica: match &*motor.0 {
+                Motor::Propio { registro, .. } if donde == Donde::Grafica => en_grafica(&leer_registro(registro)),
+                _ => None,
+            },
+            acompanado: false,
+            respuestas,
+        })
+    })();
+    vigia.acabado.store(true, Relaxed);
+    let turno = hilo.join();
+    // Primero se vacía la gráfica y luego se suelta el turno.
+    drop(motor);
+    drop(turno);
+    if vigia.cortado.load(Relaxed) && !parar.load(Relaxed) {
+        return Ok(None);
+    }
+    let mut p = r?;
+    (p.vram_mb, p.ram_mb, p.acompanado) = (vigia.vram.load(Relaxed), vigia.ram.load(Relaxed), vigia.acompanado.load(Relaxed));
+    let _uno = app.sandbox.archivos.lock().unwrap();
+    Carpetas::de(app).guardar_pasada(&p).context("no se ha podido guardar el resultado")?;
+    Ok(Some(()))
+}
+
+/// Mide lo que ocupa el modelo, y lo cierra si se para la prueba o si le quitan la gráfica.
+fn vigilar(h: &AppHandle, v: &Vigia, motor: &Motor, turno: Option<&TurnoPropio>, parar: &AtomicBool) {
+    let app = h.state::<App>();
+    let mut medido: Option<Instant> = None;
+    let mut pid = None;
+    while !v.acabado.load(Relaxed) {
+        let sin_turno = turno.is_some_and(|t| !t.activo());
+        if sin_turno || parar.load(Relaxed) {
+            v.cortado.store(sin_turno, Relaxed);
+            motor.parar();
+            return;
+        }
+        if turno.is_some() && app.reparto.con_leer(|a| a.activos().len() > 1) {
+            v.acompanado.store(true, Relaxed);
+        }
+        if medido.is_none_or(|m| m.elapsed() >= Duration::from_secs(1)) {
+            medido = Some(Instant::now());
+            pid = pid.or_else(|| motor.pid());
+            if let Some(p) = pid {
+                if turno.is_some() {
+                    app.reparto.registrar_pid(&app, CLIENTE, p);
+                }
+                let (vram, ram) = app.con_sondeo(|s, _, _| (s.arbol(p).iter().map(|x| s.vram(*x)).sum::<u64>(), s.ram_arbol(p)));
+                v.vram.fetch_max(vram, Relaxed);
+                v.ram.fetch_max(ram, Relaxed);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// El motor, su dirección, el nombre por el que se le piden las cosas y cuándo ha empezado a cargar.
+type Lanzado = (Arc<Motor>, String, String, Instant);
+
+/// Un `llama-server` con ese GGUF, en un puerto libre.
+fn lanzar(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde) -> Result<Lanzado> {
+    let gguf = app.raiz.raiz.join("Modelos").join(modelo.clave.strip_prefix("gguf:").context("ese modelo no se puede cargar")?);
+    let llama = app.manifiestos().into_iter().find(|p| p.id == "llama-cpp").context("falta llama.cpp")?;
+    let exe = llama.carpeta(&app.raiz).join("llama-server.exe");
+    for f in [&exe, &gguf] {
+        ensure!(f.is_file(), "falta {}", f.display());
+    }
+    let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let registro = app.datos.dir().join("consolas").join("sandbox.log");
+    std::fs::create_dir_all(registro.parent().unwrap_or(&registro))?;
+    let log = std::fs::File::create(&registro)?;
+    trozos(&gguf).iter().for_each(|f| enfriar(f));
+    let mut c = Command::new(&exe);
+    c.arg("-m").arg(&gguf);
+    c.args(["--jinja", "--load-mode", "none", "--parallel", "1", "--no-ui", "-lv", "4", "--host", "127.0.0.1", "--port", &puerto.to_string(), "-c", &prueba.ajustes.contexto.to_string()]);
+    match donde {
+        // Cuántas capas caben lo decide llama.cpp: todas, si puede.
+        Donde::Grafica => c.args(["-fa", "on", "-ngl", "auto"]),
+        Donde::Cpu => c.args(["--device", "none", "-ngl", "0"]),
+    };
+    c.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log).creation_flags(CREATE_NO_WINDOW);
+    let inicio = Instant::now();
+    let mut hijo = c.spawn().context("no se ha podido lanzar llama-server")?;
+    if let Err(e) = atar(&hijo) {
+        let _ = hijo.kill();
+        return Err(e);
+    }
+    let pid = hijo.id();
+    Ok((Arc::new(Motor::Propio { hijo: Mutex::new(hijo), pid, registro }), format!("http://127.0.0.1:{puerto}"), modelo.nombre.clone(), inicio))
+}
+
+fn esperar_carga(motor: &Motor, base: &str, swap: Option<&str>, vigia: &Vigia) -> Result<()> {
+    if let Some(m) = swap {
+        // Llama-Swap carga el modelo con cualquier petición a él, y responde cuando está listo.
+        let r = agente().get(format!("{base}/upstream/{m}/v1/models")).call().context("Llama-Swap no ha cargado el modelo")?;
+        ensure!(r.status().is_success(), "Llama-Swap no ha cargado el modelo ({})", r.status());
+        return Ok(());
+    }
+    let Motor::Propio { hijo, registro, .. } = motor else { return Ok(()) };
+    let a: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).proxy(None).timeout_global(Some(Duration::from_secs(2))).build().into();
+    let fin = Instant::now() + ESPERA_CARGA;
+    while Instant::now() < fin {
+        ensure!(!vigia.cortado.load(Relaxed), "parado");
+        if hijo.lock().unwrap().try_wait()?.is_some() {
+            bail!("llama-server no ha podido con él: {}", por_que(&leer_registro(registro)));
+        }
+        if a.get(format!("{base}/health")).call().is_ok_and(|r| r.status().is_success()) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    bail!("ha tardado demasiado en cargar")
+}
+
+// ---------- Una pregunta ----------
+
+fn preguntar(base: &str, modelo: &str, p: &Prueba, texto: &str) -> Respuesta {
+    let mut r = Respuesta::default();
+    if let Err(e) = pedir(base, modelo, p, texto, &mut r) {
+        r.error = Some(format!("{e:#}"));
+    }
+    r
+}
+
+fn pedir(base: &str, modelo: &str, p: &Prueba, texto: &str, r: &mut Respuesta) -> Result<()> {
+    let mut mensajes = Vec::new();
+    if !p.sistema.trim().is_empty() {
+        mensajes.push(json!({ "role": "system", "content": p.sistema }));
+    }
+    mensajes.push(json!({ "role": "user", "content": p.prompt.replace(HUECO, texto) }));
+    let a = &p.ajustes;
+    let cuerpo = json!({
+        "model": modelo,
+        "messages": mensajes,
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "temperature": a.temperatura,
+        "seed": a.semilla,
+        "max_tokens": a.max_tokens,
+        // Cada texto, desde cero: sin aprovechar lo leído en el anterior.
+        "cache_prompt": false,
+        "chat_template_kwargs": { "enable_thinking": a.pensar },
+    });
+    let desde = Instant::now();
+    let mut resp = agente().post(format!("{base}/v1/chat/completions")).send_json(cuerpo).context("no responde")?;
+    if !resp.status().is_success() {
+        let t = resp.body_mut().read_to_string().unwrap_or_default();
+        let v: Value = serde_json::from_str(&t).unwrap_or_default();
+        bail!("{}", v["error"]["message"].as_str().unwrap_or(&t).chars().take(300).collect::<String>());
+    }
+    let (mut lee, mut primero) = (Lector::default(), None);
+    for linea in BufReader::new(resp.body_mut().as_reader()).lines() {
+        let vacio = r.texto.is_empty();
+        if lee.linea(&linea.context("se ha cortado la respuesta")?, r)? && primero.is_none() {
+            primero = Some(Instant::now());
+        }
+        if vacio && !r.texto.is_empty() {
+            r.primera_s = desde.elapsed().as_secs_f64();
+        }
+        if lee.acabada {
+            break;
+        }
+    }
+    ensure!(lee.acabada || lee.fin, "se ha cortado la respuesta");
+    r.total_s = desde.elapsed().as_secs_f64();
+    if r.tokens == 0 {
+        r.tokens = lee.trozos;
+    }
+    // Entre el primer token y el último hay uno menos.
+    let s = primero.map_or(0.0, |p| p.elapsed().as_secs_f64());
+    if r.tokens > 1 && s > 0.0 {
+        r.tps = f64::from(r.tokens - 1) / s;
+    }
+    r.texto = r.texto.trim().to_string();
+    ensure!(!r.texto.is_empty(), "ha respondido vacío{}", if r.cortada { ": ha gastado todos los tokens pensando" } else { "" });
+    Ok(())
+}
+
+/// Lee la respuesta según llega (`data: {...}`).
+#[derive(Default)]
+struct Lector {
+    trozos: u32,
+    fin: bool,
+    acabada: bool,
+}
+
+impl Lector {
+    /// Si la línea trae algo escrito, aunque sea pensando.
+    fn linea(&mut self, linea: &str, r: &mut Respuesta) -> Result<bool> {
+        let Some(d) = linea.strip_prefix("data:").map(str::trim) else { return Ok(false) };
+        if d == "[DONE]" {
+            self.acabada = true;
+            return Ok(false);
+        }
+        let v: Value = serde_json::from_str(d).context("la respuesta no se entiende")?;
+        if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
+            bail!("{}", e["message"].as_str().unwrap_or("ha dado un error"));
+        }
+        if let Some(n) = v["usage"]["completion_tokens"].as_u64() {
+            r.tokens = n as u32;
+        }
+        let c = &v["choices"][0];
+        if let Some(f) = c["finish_reason"].as_str() {
+            self.fin = true;
+            r.cortada = f == "length";
+        }
+        let de = |k: &str| c["delta"][k].as_str().filter(|t| !t.is_empty());
+        let (texto, piensa) = (de("content"), de("reasoning_content"));
+        if let Some(t) = texto {
+            r.texto.push_str(t);
+        }
+        let algo = texto.is_some() || piensa.is_some();
+        self.trozos += u32::from(algo);
+        Ok(algo)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lee_una_respuesta_por_trozos() {
+        let (mut l, mut r) = (Lector::default(), Respuesta::default());
+        for x in [
+            ": ping",
+            "",
+            r#"data: {"choices":[{"delta":{"role":"assistant","content":null}}]}"#,
+            r#"data: {"choices":[{"delta":{"reasoning_content":"mmm"}}]}"#,
+            r#"data: {"choices":[{"delta":{"content":"Ho"}}]}"#,
+            r#"data: {"choices":[{"delta":{"content":"la"},"finish_reason":"length"}]}"#,
+            r#"data: {"choices":[],"usage":{"completion_tokens":7}}"#,
+            "data: [DONE]",
+        ] {
+            l.linea(x, &mut r).unwrap();
+        }
+        assert_eq!((r.texto.as_str(), r.tokens, r.cortada, l.trozos, l.acabada), ("Hola", 7, true, 3, true));
+        assert!(l.linea(r#"data: {"error":{"message":"no cabe"}}"#, &mut r).is_err());
+    }
+
+    #[test]
+    fn la_parte_en_la_grafica() {
+        let t = "I load_tensors:   CPU_Mapped model buffer size =   250.00 MiB\nI load_tensors:        CUDA0 model buffer size =   700.00 MiB\nI load_tensors:    CUDA_Host model buffer size =    50.00 MiB\nI x: CUDA0 compute buffer size = 99.00 MiB";
+        assert_eq!(en_grafica(t), Some(70));
+        assert_eq!(en_grafica(&format!("I x: will leave 5020 >= 1024 MiB of free device memory, no changes needed\n{t}")), Some(100));
+        assert_eq!(en_grafica("nada"), None);
+    }
+
+    #[test]
+    fn el_primer_error_del_motor() {
+        assert_eq!(por_que("0.01.2 I srv cargando\n0.01.3 E gguf_init: invalid magic\n0.01.4 E srv exiting due to error\n"), "gguf_init: invalid magic");
+        assert_eq!(por_que("una\ndos\n\n"), "dos");
+        assert_eq!(por_que(""), "no ha dicho por qué");
+    }
+
+    #[test]
+    fn los_trozos_de_un_gguf() {
+        let t = tempfile::tempdir().unwrap();
+        for f in ["q-00001-of-00002.gguf", "q-00002-of-00002.gguf", "otro.gguf"] {
+            std::fs::write(t.path().join(f), "x").unwrap();
+        }
+        assert_eq!(trozos(&t.path().join("q-00001-of-00002.gguf")).len(), 2);
+        assert_eq!(trozos(&t.path().join("otro.gguf")).len(), 1);
+    }
+}

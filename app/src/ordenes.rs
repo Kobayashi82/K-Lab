@@ -463,6 +463,7 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             hueco::contestar(handle, id, a.get("si").and_then(Value::as_bool).unwrap_or(false))?;
             Ok(Value::Null)
         }
+        o if o.starts_with("sandbox") => crate::sandbox::orden(handle, o, a).map_err(|e| format!("{e:#}")),
         _ => Err(format!("orden desconocida: {orden}")),
     }
 }

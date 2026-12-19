@@ -114,6 +114,18 @@ fn sin_comentarios(t: &str) -> String {
     t.lines().filter(|l| !["#", ";", "//"].iter().any(|c| l.trim_start().starts_with(c))).collect::<Vec<_>>().join("\n").to_lowercase()
 }
 
+/// Los modelos que sirve Llama-Swap según su `config.yaml`, y si cada uno tiene su variante sin pensar (`:nothink`).
+pub fn de_llama_swap(config: &str) -> Vec<(String, bool)> {
+    let Ok(v) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(config) else { return vec![] };
+    let Some(m) = v.get("models").and_then(|m| m.as_mapping()) else { return vec![] };
+    m.iter()
+        .filter_map(|(k, x)| {
+            let nothink = x.get("filters").and_then(|f| f.get("setParamsByID")).and_then(|s| s.as_mapping()).is_some_and(|s| s.keys().any(|k| k.as_str().is_some_and(|k| k.ends_with(":nothink"))));
+            Some((k.as_str()?.to_string(), nothink))
+        })
+        .collect()
+}
+
 pub fn todos(programas: &[Programa], r: &Raiz) -> Vec<Modelo> {
     let raiz = r.raiz.join("Modelos");
     let mut v = Vec::new();
@@ -169,6 +181,13 @@ mod tests {
         ] {
             assert_eq!(variante(n).as_deref(), v, "{n}");
         }
+    }
+
+    #[test]
+    fn los_de_llama_swap() {
+        let c = "models:\n  a:\n    cmd: x\n    filters: &t\n      setParamsByID:\n        \"${MODEL_ID}:nothink\": { x: 1 }\n  b:\n    filters: *t\n  c:\n    cmd: y\n";
+        assert_eq!(de_llama_swap(c), [("a".into(), true), ("b".into(), true), ("c".into(), false)]);
+        assert!(de_llama_swap("nada").is_empty());
     }
 
     #[test]

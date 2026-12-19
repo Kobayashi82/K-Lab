@@ -1,4 +1,4 @@
-import { Boxes, Gauge, Globe, LayoutDashboard, Monitor, Newspaper, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
+import { Boxes, FlaskConical, Gauge, Globe, LayoutDashboard, Monitor, Newspaper, Settings, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { desdeFuera, enVentana } from "../api";
 import { categoria } from "../categorias";
 import { modelosPendientes } from "./ActModelos";
@@ -85,6 +85,9 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
         </Enlace>
         <Enlace activo={ruta.pagina === "novedades"} onClick={() => ve({ pagina: "novedades" })} icono={Newspaper} color="#fb7185">
           Novedades
+        </Enlace>
+        <Enlace activo={ruta.pagina === "sandbox"} onClick={() => ve({ pagina: "sandbox" })} icono={FlaskConical} color="#c084fc">
+          Sandbox
         </Enlace>
 
         <div className="nav-grupo">Programas</div>

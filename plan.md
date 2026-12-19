@@ -362,6 +362,15 @@ compara, un conjunto fijo de entradas y un resultado guardado. Un modelo entero 
 turno de gráfica. Se mide en frío y ya cargado, con el máximo de VRAM y RAM; lo que no se puede puntuar solo se juzga a
 ciegas.
 
+**LLM y traductores: hecho** (`app/src/sandbox.rs`, `sandbox/pasar.rs`; página «Sandbox»). Las pruebas se crean y se guardan
+en K-Lab (usuario, 2026-12-19: no dependen de los datos de ningún programa): un prompt con `{texto}` y una lista de
+textos, con su respuesta de referencia si se quiere, en `Sandbox\Pruebas`. Cada modelo que pasa una prueba deja un archivo en
+`Sandbox\Resultados\<prueba>`, así que uno nuevo se pasa solo y se compara con los de antes; si la prueba cambia, los de antes
+se ven aparte. Los GGUF los carga un `llama-server` del Sandbox (gráfica o CPU); los de Llama-Swap, Llama-Swap. Turno
+`sandbox`, de fondo y con la gráfica entera: si se la quitan, ese modelo se repite.
+
+La voz se compara hablando directamente con cada motor, sin pasar por Echo ni por ningún otro programa.
+
 Imagen: K-Lab manda a ComfyUI los flujos que ya hay, cambiando solo la descripción, la semilla y el tamaño (la primera vez se
 confirma qué casillas son). En frío: `POST /free` y generar. Ya cargado: otra semilla, o ComfyUI devuelve la imagen que
 ya tiene. **Por comprobar, lo primero:** los 32 flujos están en el formato de la pantalla y `/prompt` pide el de la API;

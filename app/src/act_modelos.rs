@@ -165,7 +165,7 @@ fn id_de(repo: &str) -> String {
     format!("modelo:{repo}")
 }
 
-fn escribir(ruta: &Path, v: &impl Serialize) -> Result<()> {
+pub fn escribir(ruta: &Path, v: &impl Serialize) -> Result<()> {
     let tmp = ruta.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
     Ok(std::fs::rename(&tmp, ruta)?)

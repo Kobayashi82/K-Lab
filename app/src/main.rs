@@ -19,6 +19,7 @@ mod novedades;
 mod ordenes;
 mod pasarela;
 mod reparto;
+mod sandbox;
 mod ventana;
 mod web;
 
@@ -75,6 +76,8 @@ pub struct App {
     pub reparto: reparto::Reparto,
     /// Hacer sitio entre los programas que no piden turno.
     pub huecos: hueco::Huecos,
+    /// Las pruebas para comparar modelos.
+    pub sandbox: sandbox::Sandbox,
     direcciones: Vec<Direccion>,
 }
 
@@ -460,6 +463,7 @@ fn main() {
                 llm: Default::default(),
                 reparto,
                 huecos,
+                sandbox: Default::default(),
                 direcciones: direcciones(),
             };
             st.cargar();

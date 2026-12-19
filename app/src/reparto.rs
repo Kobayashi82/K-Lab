@@ -305,6 +305,30 @@ impl Reparto {
         hechas
     }
 
+    /// Por qué sigue esperando el turno de un programa, en palabras.
+    pub fn por_que_espera(&self, cliente: &str) -> String {
+        let v = self.dentro.lock().unwrap().arb.estado();
+        let nombres = |l: &Value, k: &str| l.as_array().into_iter().flatten().filter_map(|x| if k.is_empty() { x.as_str() } else { x[k].as_str() }).map(str::to_string).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ");
+        if let Some(b) = v["bloqueo"].as_str() {
+            return if b == "juego" { "Hay un juego abierto.".into() } else { "Los turnos están en pausa.".into() };
+        }
+        let suyo = v["cola"].as_array().into_iter().flatten().find(|t| t["cliente"] == cliente).cloned().unwrap_or_default();
+        if let Some(e) = suyo.get("espera_vram") {
+            let quien = nombres(&e["programas"], "");
+            return format!("No hay sitio: otros programas ocupan {:.1} GB{}.", e["mib"].as_f64().unwrap_or(0.0) / 1024.0, if quien.is_empty() { String::new() } else { format!(" ({quien})") }).replacen('.', ",", 1);
+        }
+        let otros = v["activos"].as_array().into_iter().flatten().filter(|t| t["cliente"] != cliente).cloned().collect();
+        match nombres(&Value::Array(otros), "cliente") {
+            x if x.is_empty() => String::new(),
+            x => format!("La está usando {x}."),
+        }
+    }
+
+    /// Si hay algo cargado que no sea de estos recursos.
+    pub fn hay_mas_que(&self, recursos: &[String]) -> bool {
+        self.dentro.lock().unwrap().cargados.keys().any(|k| !recursos.contains(&k.1))
+    }
+
     /// Lo que toca descargar ahora, y por qué.
     fn que_sobra(&self) -> Vec<(Vec<Clave>, &'static str)> {
         let ahora = self.ahora();
@@ -701,6 +725,35 @@ pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, prioridad
     if r.estado_de(id) != Some(Estado::Activo) {
         return None;
     }
+    mantener(app, id);
+    Some(turno)
+}
+
+/// Un turno de fondo para una prueba: espera lo que haga falta (también a que acabe un juego o una pausa) mientras `seguir`
+/// diga que sí. Sin reparto en marcha no hay a quién pedírselo: `Err`.
+pub async fn turno_de_fondo(app: &AppHandle, recursos: &[String], cliente: &str, seguir: impl Fn() -> bool) -> Result<Option<TurnoPropio>, String> {
+    let st = app.state::<App>();
+    let r = &st.reparto;
+    if !r.activo() {
+        return Err("K-Lab no está repartiendo la gráfica".into());
+    }
+    let id = r.con(|a| a.crear(cliente, recursos, "fondo", 600.0, None)).map_err(|e| e.1)?;
+    let turno = TurnoPropio { app: app.clone(), id };
+    while seguir() {
+        match r.estado_de(id) {
+            Some(e) if e.pendiente() => r.esperar(id, 1.0).await,
+            Some(Estado::Activo) => {
+                mantener(app, id);
+                return Ok(Some(turno));
+            }
+            _ => return Err("no se ha podido coger la gráfica".into()),
+        }
+    }
+    Ok(None)
+}
+
+/// Renueva un turno hasta que se suelta o se lo quitan.
+fn mantener(app: &AppHandle, id: u64) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let st = app.state::<App>();
@@ -712,7 +765,6 @@ pub async fn turno_para(app: &AppHandle, recurso: &str, cliente: &str, prioridad
         }
         st.reparto.con(|a| a.soltar(id));
     });
-    Some(turno)
 }
 
 // ---------- El aviso en pantalla ----------

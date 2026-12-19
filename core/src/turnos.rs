@@ -32,11 +32,16 @@ pub const RECURSOS: &[(&str, u32, bool)] = &[
     ("letras", 6600, false),
     // La Libra de K-Lab, la de todos («libra» es el de un programa que lleva el suyo).
     ("voz", 2200, true),
+    // Una prueba del Sandbox. Lo que ocupa lo dice él cada vez, según el modelo (`a_medida`).
+    ("sandbox", 9000, true),
 ];
 
 /// Los de todos que atienden a un programa cada vez: dos programas con uno de estos no van a la vez, aunque quepan. Así
 /// lo urgente corta a lo de fondo en vez de esperar detrás.
 const DE_UNO: &[&str] = &["voz"];
+
+/// Los que van sin nadie más, aunque quepan: lo que mide una prueba no puede depender de lo que haya al lado.
+const A_SOLAS: &[&str] = &["sandbox"];
 
 pub fn existe(recurso: &str) -> bool {
     RECURSOS.iter().any(|r| r.0 == recurso)
@@ -283,6 +288,8 @@ pub struct Arbitro {
     pub historial: Historial,
     /// El pico medido de cada recurso, si lo hay.
     pub medido: HashMap<String, u32>,
+    /// Lo que va a ocupar un recurso que cambia de una vez a otra; manda sobre lo medido.
+    pub a_medida: HashMap<String, u32>,
     /// Lo que hay que decir a los programas por su canal.
     pub avisos: Vec<(String, Value)>,
     reloj: Box<dyn Fn() -> f64 + Send + Sync>,
@@ -301,6 +308,7 @@ impl Arbitro {
             bloqueo: Bloqueo::default(),
             historial: Historial::default(),
             medido: HashMap::new(),
+            a_medida: HashMap::new(),
             avisos: Vec::new(),
             reloj: Box::new(reloj),
             siguiente: 1,
@@ -520,7 +528,7 @@ impl Arbitro {
 
     /// Lo que ocupa un recurso: el pico medido en sus últimas cargas o, si aún no hay, el de partida.
     pub fn mib(&self, recurso: &str) -> u32 {
-        self.medido.get(recurso).copied().unwrap_or_else(|| RECURSOS.iter().find(|r| r.0 == recurso).map_or(0, |r| r.1))
+        self.a_medida.get(recurso).or_else(|| self.medido.get(recurso)).copied().unwrap_or_else(|| RECURSOS.iter().find(|r| r.0 == recurso).map_or(0, |r| r.1))
     }
 
     pub fn suma(&self, claves: &BTreeSet<Clave>) -> i64 {
@@ -529,7 +537,8 @@ impl Arbitro {
 
     /// Si dos programas piden lo que solo atiende a uno.
     fn se_estorban(&self, ids: &[u64]) -> bool {
-        DE_UNO.iter().any(|r| ids.iter().filter_map(|i| self.turnos.get(i)).filter(|t| t.necesita.contains(*r)).map(|t| &t.cliente).collect::<BTreeSet<_>>().len() > 1)
+        let solo = |i: &u64| self.turnos.get(i).is_some_and(|t| A_SOLAS.iter().any(|r| t.necesita.contains(*r)));
+        (ids.len() > 1 && ids.iter().any(solo)) || DE_UNO.iter().any(|r| ids.iter().filter_map(|i| self.turnos.get(i)).filter(|t| t.necesita.contains(*r)).map(|t| &t.cliente).collect::<BTreeSet<_>>().len() > 1)
     }
 
     fn cabe(&self, ids: &[u64]) -> bool {
@@ -787,6 +796,23 @@ mod tests {
         a.0.soltar(echo);
         a.0.soltar(mas);
         assert_eq!(a.e(otro), Activo);
+    }
+
+    #[test]
+    fn una_prueba_va_a_solas() {
+        let mut a = A::new();
+        a.0.a_medida.insert("sandbox".into(), 3000);
+        assert_eq!(a.0.mib("sandbox"), 3000);
+        let (s, radio) = (a.pide("Sandbox", &["sandbox"], "fondo"), a.pide("radio-slop", &["voz"], "fondo"));
+        assert_eq!((a.e(s), a.e(radio)), (Activo, Esperando)); // cabrían los dos
+        let echo = a.pide("echo", &["voz"], "rapida");
+        assert_eq!((a.e(s), a.e(echo)), (Cancelando, Esperando));
+        a.0.soltar(s);
+        assert_eq!(a.e(echo), Activo);
+        // Tampoco entra a medio usar otro lo mismo que él.
+        a.0.a_medida.insert("sandbox".into(), 0);
+        let s = a.pide("Sandbox", &["sandbox", "voz"], "fondo");
+        assert_eq!(a.e(s), Esperando);
     }
 
     #[test]

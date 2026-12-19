@@ -3,6 +3,7 @@
 
 mod acciones;
 mod actualizar;
+mod api_gpu;
 mod casa;
 mod datos;
 mod detalle;
@@ -12,6 +13,7 @@ mod llm;
 mod novedades;
 mod ordenes;
 mod pasarela;
+mod reparto;
 mod ventana;
 mod web;
 
@@ -53,6 +55,8 @@ pub struct App {
     pub trabajos: actualizar::Trabajos,
     /// Los modelos de lenguaje, que pasan por K-Lab.
     pub llm: llm::Llm,
+    /// Los turnos de la gráfica.
+    pub reparto: reparto::Reparto,
     direcciones: Vec<Direccion>,
 }
 
@@ -79,7 +83,7 @@ pub struct Foto {
     programas: Vec<Ficha>,
     errores: Vec<String>,
     entorno: Vec<Comprobacion>,
-    /// El estado de GPU Swap, si está en marcha.
+    /// Los turnos y lo medido de la gráfica. Nada si el reparto lo lleva otro programa.
     gpu: Option<Value>,
 }
 
@@ -160,7 +164,6 @@ impl App {
     }
 
     pub fn foto(&self) -> Foto {
-        let gpu = std::thread::spawn(gpu::estado);
         let pref = self.datos.preferencias();
         let mut s = self.sondeo.lock().unwrap();
         s.refrescar();
@@ -207,7 +210,7 @@ impl App {
             programas,
             errores: self.errores.read().unwrap().clone(),
             entorno: self.entorno.lock().unwrap().clone(),
-            gpu: gpu.join().ok().flatten(),
+            gpu: self.reparto.estado(),
         };
         self.historia.apuntar(&f);
         f
@@ -216,15 +219,42 @@ impl App {
     /// El estado de un programa ahora mismo.
     pub fn estado_de(&self, p: &Programa) -> Estado {
         let mut s = self.sondeo.lock().unwrap();
-        s.refrescar();
+        s.refrescar_ya();
         s.estados(std::slice::from_ref(p), &self.raiz).pop().unwrap_or_default()
+    }
+
+    /// Los procesos de ahora, con los programas y lo que usa cada uno.
+    pub fn con_sondeo<T>(&self, f: impl FnOnce(&Sondeo, &[Programa], &[Estado]) -> T) -> T {
+        let lista = self.manifiestos();
+        let mut s = self.sondeo.lock().unwrap();
+        s.refrescar();
+        let e = s.estados(&lista, &self.raiz);
+        f(&s, &lista, &e)
+    }
+
+    /// Cuándo arrancó un proceso.
+    pub fn inicio_de(&self, pid: u32) -> Option<u64> {
+        let mut s = self.sondeo.lock().unwrap();
+        s.inicio(pid).or_else(|| {
+            s.refrescar_ya();
+            s.inicio(pid)
+        })
+    }
+
+    /// Dónde escucha el motor de los modelos de lenguaje.
+    pub fn motor_llm(&self) -> Option<u16> {
+        self.programas.read().unwrap().iter().find_map(|p| p.pasarela.as_ref().map(|g| g.motor))
+    }
+
+    pub fn puerto_comfyui(&self) -> Option<u16> {
+        self.programas.read().unwrap().iter().find(|p| p.gpu.iter().any(|g| g == "comfyui"))?.estado.puertos.first().copied()
     }
 
     /// De quién es un proceso: el programa (si es de uno) y cómo se llama.
     pub fn de_quien(&self, pid: u32) -> (Option<String>, String) {
         let lista = self.manifiestos();
         let mut s = self.sondeo.lock().unwrap();
-        s.refrescar();
+        s.refrescar_ya();
         let suyo = s.estados(&lista, &self.raiz).iter().position(|e| e.procesos.iter().any(|x| x.pid == pid)).map(|i| &lista[i]);
         match suyo {
             Some(p) => (Some(p.id.clone()), p.nombre.clone()),
@@ -338,8 +368,10 @@ fn main() {
     builder
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![OCULTO])))
         .setup(move |app| {
+            let datos = datos::Datos::new(&raiz);
+            let reparto = reparto::Reparto::new(datos.dir());
             let st = App {
-                datos: datos::Datos::new(&raiz),
+                datos,
                 raiz,
                 programas: Default::default(),
                 errores: Default::default(),
@@ -350,6 +382,7 @@ fn main() {
                 novedades: Default::default(),
                 trabajos: Default::default(),
                 llm: Default::default(),
+                reparto,
                 direcciones: direcciones(),
             };
             st.cargar();
@@ -366,6 +399,7 @@ fn main() {
                     eprintln!("entorno: {:?} {} {}", c.resultado, c.que, c.detalle);
                 }
             });
+            api_gpu::vigilar(app.handle().clone());
             llm::vigilar(app.handle().clone());
             if let Some(l) = web::escuchar() {
                 WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);

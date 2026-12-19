@@ -62,6 +62,48 @@ pub fn salida(exe: &Path, args: &[&str], carpeta: &Path) -> Result<(bool, String
     Ok((bien, String::from_utf8_lossy(&b).trim().to_string()))
 }
 
+/// Cómo se llama un programa según su ejecutable («Google Chrome»); si no lo dice, el nombre del archivo.
+pub fn descripcion(exe: &str) -> String {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static VISTOS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+    let mut v = VISTOS.lock().unwrap();
+    if let Some(d) = v.get(exe) {
+        return d.clone();
+    }
+    let d = leer_descripcion(exe).unwrap_or_else(|| Path::new(exe).file_stem().unwrap_or_default().to_string_lossy().into_owned());
+    v.insert(exe.into(), d.clone());
+    d
+}
+
+fn leer_descripcion(exe: &str) -> Option<String> {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let ruta = w(exe);
+    // SAFETY: textos terminados en cero y un búfer del tamaño que pide Windows; lo que devuelve apunta dentro de él.
+    unsafe {
+        let n = GetFileVersionInfoSizeW(ruta.as_ptr(), std::ptr::null_mut());
+        if n == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; n as usize];
+        if GetFileVersionInfoW(ruta.as_ptr(), 0, n, buf.as_mut_ptr().cast()) == 0 {
+            return None;
+        }
+        let (mut p, mut l) = (std::ptr::null_mut(), 0u32);
+        if VerQueryValueW(buf.as_ptr().cast(), w("\\VarFileInfo\\Translation").as_ptr(), &mut p, &mut l) == 0 || l < 4 {
+            return None;
+        }
+        let idioma = std::slice::from_raw_parts(p.cast::<u16>(), 2);
+        let clave = w(&format!("\\StringFileInfo\\{:04X}{:04X}\\FileDescription", idioma[0], idioma[1]));
+        if VerQueryValueW(buf.as_ptr().cast(), clave.as_ptr(), &mut p, &mut l) == 0 || l == 0 {
+            return None;
+        }
+        let t = String::from_utf16_lossy(std::slice::from_raw_parts(p.cast::<u16>(), l as usize));
+        Some(t.trim_end_matches('\0').trim().to_string()).filter(|t| !t.is_empty())
+    }
+}
+
 /// `v0.49.0-28-gc4af008f7` → `v0.49.0+28` (28 commits después de la etiqueta).
 fn etiqueta(d: &str) -> String {
     let mut p = d.rsplitn(3, '-');

@@ -9,11 +9,13 @@ pub mod disco;
 pub mod entorno;
 pub mod estado;
 pub mod grafica;
+pub mod juegos;
 pub mod manifiesto;
 pub mod modelos;
 pub mod red;
 pub mod registro;
 pub mod rutas;
+pub mod turnos;
 pub mod version;
 
 pub use manifiesto::{CATEGORIAS, Programa};

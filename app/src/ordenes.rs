@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::{App, acciones, actualizar, detalle, gpu, novedades};
+use crate::{App, acciones, actualizar, detalle, novedades};
 
 #[derive(Deserialize)]
 struct Accion {
@@ -352,7 +352,19 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         "gpu_pausa" => {
             let poner = a.get("poner").and_then(Value::as_bool).unwrap_or(true);
             let minutos = a.get("minutos").and_then(Value::as_u64).map(|m| m as u32);
-            gpu::pausa(poner, minutos).map_err(|e| format!("{e:#}"))?;
+            app.reparto.con(|r| if poner { r.pausar(minutos.map(f64::from)) } else { r.reanudar() });
+            Ok(Value::Null)
+        }
+        // Los ajustes del reparto; con `cambios`, antes los cambia.
+        "gpu_ajustes" => app.reparto.ajustes(a.get("cambios")),
+        "gpu_olvidar" => {
+            app.reparto.olvidar(a.get("recurso").and_then(Value::as_str).ok_or("falta el recurso")?)?;
+            Ok(Value::Null)
+        }
+        // La cuenta atrás de un programa: sin `parado`, adelante.
+        "gpu_aviso" => {
+            let id = a.get("id").and_then(Value::as_u64).ok_or("falta el turno")?;
+            crate::reparto::contestar(handle, id, a.get("parado").and_then(Value::as_str).filter(|p| ["cancelado", "pospuesto"].contains(p)));
             Ok(Value::Null)
         }
         _ => Err(format!("orden desconocida: {orden}")),

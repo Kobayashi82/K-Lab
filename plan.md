@@ -266,6 +266,10 @@ bloquean entre ellos. Con un juego o en pausa se sigue sin turno. `code64k` (Con
 
 ### Fase 5: la gráfica (GPU Swap dentro)
 
+**A medias (2026-12-19), en la rama `fase-5`.** Hecho el reparto en Rust (`core/src/turnos.rs`, `core/src/juegos.rs`,
+`app/src/reparto.rs`, `app/src/api_gpu.rs`) y probado con los tests de GPU Swap y su cliente de Python. Falta la
+interfaz, traer sus datos, probarlo con los programas de verdad, 5.3, 5.4 y 5.5. GPU Swap sigue siendo quien reparte.
+
 - 5.1 Reescribir GPU Swap en Rust, dentro del núcleo, sin cambiar su comportamiento. Sus 63 tests en Python son la
   especificación. La medición por proceso (contadores PDH) va con el crate `windows`.
 - 5.2 Mantener la API del 8095 y `cliente.py`. Probarlo con GPU Swap parado y K-Lab en el 8095, con Echo y Radio

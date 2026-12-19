@@ -41,6 +41,18 @@ pub struct Pid {
     pub gpu: f32,
 }
 
+/// Un programa que no es de K-Lab.
+#[derive(Debug, Clone, Serialize)]
+pub struct Otro {
+    pub nombre: String,
+    pub windows: bool,
+    /// MB.
+    pub vram: u64,
+    pub ram: u64,
+    pub cpu: f32,
+    pub gpu: f32,
+}
+
 /// La CPU y la memoria de todo el PC.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Sistema {
@@ -65,6 +77,7 @@ pub struct Sondeo {
     /// Lo que usa de la gráfica cada PID en la última foto.
     uso_gpu: HashMap<u32, UsoGpu>,
     cpu_nombre: String,
+    cuando: Option<std::time::Instant>,
 }
 
 impl Default for Sondeo {
@@ -78,18 +91,74 @@ impl Sondeo {
         let mut sys = System::new().expect("sysinfo funciona en Windows");
         sys.refresh_cpu_all();
         let cpu_nombre = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
-        let mut s = Sondeo { sys, puertos: HashSet::new(), gpu: Contadores::abrir(), uso_gpu: HashMap::new(), cpu_nombre };
+        let mut s = Sondeo { sys, puertos: HashSet::new(), gpu: Contadores::abrir(), uso_gpu: HashMap::new(), cpu_nombre, cuando: None };
         s.refrescar();
         s
     }
 
+    /// Vuelve a mirar, si la última vez no fue ahora mismo: el uso de CPU y de la gráfica se mide entre dos fotos, y con
+    /// dos muy seguidas sale cualquier cosa.
     pub fn refrescar(&mut self) {
+        if self.cuando.is_none_or(|c| c.elapsed() > std::time::Duration::from_millis(700)) {
+            self.refrescar_ya();
+        }
+    }
+
+    pub fn refrescar_ya(&mut self) {
+        self.cuando = Some(std::time::Instant::now());
         let que = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always).with_exe(UpdateKind::OnlyIfNotSet).with_memory().with_cpu();
         self.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, que);
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
         self.puertos = puertos_en_escucha();
         self.uso_gpu = self.gpu.as_mut().map(Contadores::medir).unwrap_or_default();
+    }
+
+    /// Un proceso y todo lo que cuelga de él (el padre tiene que haber arrancado antes: Windows reutiliza los PID).
+    pub fn arbol(&self, pid: u32) -> HashSet<u32> {
+        let mut out = HashSet::new();
+        let Some(raiz) = self.sys.process(sysinfo::Pid::from_u32(pid)) else { return out };
+        out.insert(pid);
+        let mut pila = vec![raiz];
+        while let Some(padre) = pila.pop() {
+            for h in self.sys.processes().values().filter(|h| h.parent() == Some(padre.pid()) && h.start_time() >= padre.start_time()) {
+                if out.insert(h.pid().as_u32()) {
+                    pila.push(h);
+                }
+            }
+        }
+        out
+    }
+
+    /// Cuándo arrancó un proceso (segundos Unix); `None` si ya no existe.
+    pub fn inicio(&self, pid: u32) -> Option<u64> {
+        self.sys.process(sysinfo::Pid::from_u32(pid)).map(sysinfo::Process::start_time)
+    }
+
+    pub fn vram(&self, pid: u32) -> u64 {
+        self.uso_gpu.get(&pid).map_or(0, |u| u.vram_mb)
+    }
+
+    pub fn compartida(&self) -> u64 {
+        self.uso_gpu.values().map(|u| u.compartida_mb).sum()
+    }
+
+    /// Los procesos que no están en `fuera`, juntos por programa: nombre, si es de Windows, y lo que usan.
+    pub fn otros(&self, fuera: &HashSet<u32>) -> Vec<Otro> {
+        let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase() + "\\";
+        let nucleos = self.sys.cpus().len().max(1) as f32;
+        let mut por: HashMap<String, Otro> = HashMap::new();
+        for p in self.sys.processes().values().filter(|p| p.pid().as_u32() > 4 && !fuera.contains(&p.pid().as_u32())) {
+            let exe = p.exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+            let windows = exe.is_empty() || exe.to_lowercase().starts_with(&windir);
+            let nombre = if windows { "Windows".into() } else { crate::version::descripcion(&exe) };
+            let g = self.uso_gpu.get(&p.pid().as_u32()).copied().unwrap_or_default();
+            let o = por.entry(nombre.clone()).or_insert(Otro { nombre, windows, vram: 0, ram: 0, cpu: 0.0, gpu: 0.0 });
+            (o.vram, o.ram, o.cpu, o.gpu) = (o.vram + g.vram_mb, o.ram + p.memory() / 1_048_576, o.cpu + p.cpu_usage() / nucleos, o.gpu + g.uso);
+        }
+        let mut v: Vec<Otro> = por.into_values().collect();
+        v.sort_by_key(|o| std::cmp::Reverse((o.vram, o.ram)));
+        v
     }
 
     /// Cómo se llama un proceso, sin el `.exe`.

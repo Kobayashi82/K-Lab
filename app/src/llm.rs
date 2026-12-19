@@ -1,7 +1,7 @@
 //! La pasarela de los modelos de lenguaje. K-Lab escucha donde escuchaba Llama-Swap (8082) y le pasa lo que llega, igual
 //! que entró: los programas no notan la diferencia. Lo que añade:
 //! - si Llama-Swap está cerrado, lo arranca cuando hace falta;
-//! - pide el turno de la gráfica (GPU Swap) por los programas que no lo piden, como Open WebUI;
+//! - pide el turno de la gráfica (reparto.rs) por los programas que no lo piden, como Open WebUI;
 //! - apunta quién pide qué modelo y lo que tarda, para enseñarlo en la ficha.
 //!
 //! Qué puerto, qué motor y qué recurso usa cada modelo lo dice el manifiesto (`[pasarela]`). Si el puerto está ocupado
@@ -11,7 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::task::{Context as Ctx, Poll};
 use std::time::{Duration, Instant};
 
@@ -27,7 +27,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use crate::{App, gpu, novedades::ahora};
+use crate::{
+    App, gpu,
+    novedades::ahora,
+    reparto::{self, TurnoPropio},
+};
 
 /// Las peticiones que se recuerdan.
 const RECORDADAS: usize = 60;
@@ -115,7 +119,7 @@ async fn aparte<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Op
 async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<SocketAddr>, req: Request) -> Response {
     let Some((p, g)) = motor(&app.state::<App>()) else { return fallo(StatusCode::SERVICE_UNAVAILABLE, "K-Lab no tiene ningún motor de modelos") };
     let ruta = req.uri().path().to_string();
-    // GPU Swap pregunta por lo cargado cada pocos segundos: eso no arranca nada.
+    // Preguntar qué hay cargado no arranca nada.
     let arranca = ruta.starts_with("/v1/") || ruta.starts_with("/upstream/");
     if !arranca {
         if !puertos_en_escucha().contains(&g.motor) {
@@ -162,8 +166,8 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
         marca.acabar(Some(503), None);
         return fallo(StatusCode::SERVICE_UNAVAILABLE, &e);
     }
-    if let Some(recurso) = g.recurso(&modelo).map(str::to_string) {
-        marca.turno = aparte(move || Turno::pedir(&recurso, &quien)).await.flatten();
+    if let Some(recurso) = g.recurso(&modelo) {
+        marca.turno = reparto::turno_para(&app, recurso, &quien, ESPERA_TURNO).await;
     }
     let s = marca.segundos();
     llm.cambiar(id, |p| (p.estado, p.turno_s) = ("motor", Some(s)));
@@ -215,62 +219,6 @@ fn quien(app: &AppHandle, de: SocketAddr, puerto: u16) -> (Option<String>, Strin
     (id, nombre)
 }
 
-// ---------- El turno de la gráfica ----------
-
-/// Un turno de GPU Swap pedido por la pasarela. Se renueva solo y se suelta al acabar.
-struct Turno {
-    id: String,
-    acabado: Arc<AtomicBool>,
-}
-
-impl Turno {
-    /// `None`: no hace falta o no se puede, y se sigue sin él. No se pide si alguien ya tiene ese recurso: Echo, Radio
-    /// Slop y los demás piden el suyo antes de llamar, y ponerse a la cola detrás de otro que los espera a ellos los
-    /// bloquearía a los dos. Con un juego o una pausa tampoco: se hace lo que se hacía antes de la pasarela.
-    fn pedir(recurso: &str, cliente: &str) -> Option<Turno> {
-        let e = gpu::leer("/estado")?;
-        let lo_tiene = |t: &Value| t["necesita"].as_array().is_some_and(|l| l.iter().any(|r| r == recurso));
-        if !e["bloqueo"].is_null() || e["activos"].as_array().is_some_and(|l| l.iter().any(lo_tiene)) {
-            return None;
-        }
-        let desde = Instant::now();
-        let mut t = gpu::enviar("/turno", &json!({ "cliente": cliente, "necesita": [recurso], "prioridad": "rapida", "segundos_estimados": 60, "aviso": false, "espera": 10 }))?;
-        let id = t["id"].as_str()?.to_string();
-        // Al soltarse (también si se deja de esperar), sale de la cola.
-        let turno = Turno { id: id.clone(), acabado: Arc::default() };
-        while matches!(t["estado"].as_str(), Some("esperando" | "avisando")) {
-            if desde.elapsed() > ESPERA_TURNO {
-                return None;
-            }
-            t = gpu::enviar(&format!("/turno/{id}/esperar"), &json!({ "espera": 10 }))?;
-        }
-        if t["estado"] != "activo" {
-            return None;
-        }
-        let (acabado, cada) = (turno.acabado.clone(), t["renovar_cada"].as_f64().unwrap_or(10.0).clamp(1.0, 15.0));
-        std::thread::spawn(move || {
-            while !acabado.load(Ordering::Relaxed) {
-                match gpu::enviar(&format!("/turno/{id}/renovar"), &json!({ "espera": cada })) {
-                    // Otro lo necesita o ya no es nuestro: se suelta. Si hace falta sitio, GPU Swap descarga el modelo.
-                    Some(v) if v["cancelar"] == true || v["estado"] != "activo" => return gpu::quitar(&format!("/turno/{id}")),
-                    Some(_) => {}
-                    None => std::thread::sleep(Duration::from_secs(2)),
-                }
-            }
-        });
-        Some(turno)
-    }
-}
-
-impl Drop for Turno {
-    fn drop(&mut self) {
-        if !self.acabado.swap(true, Ordering::Relaxed) {
-            let id = std::mem::take(&mut self.id);
-            std::thread::spawn(move || gpu::quitar(&format!("/turno/{id}")));
-        }
-    }
-}
-
 // ---------- Seguir la respuesta ----------
 
 /// Lo que dura una petición: al soltarse devuelve el turno y, si no había acabado, la apunta como cortada.
@@ -278,7 +226,7 @@ struct Marca {
     app: AppHandle,
     id: u64,
     inicio: Instant,
-    turno: Option<Turno>,
+    turno: Option<TurnoPropio>,
     acabada: bool,
 }
 
@@ -414,7 +362,7 @@ pub fn descargar(app: &App, modelo: &str) -> Result<(), String> {
     if !v["cargados"].as_array().is_some_and(|l| l.iter().any(|m| m["modelo"] == modelo)) {
         return Err("ese modelo no está cargado".into());
     }
-    gpu::enviar_a(&format!("http://127.0.0.1:{}/api/models/unload/{modelo}", g.motor)).map_err(|e| format!("no se ha podido descargar: {e:#}"))
+    gpu::enviar_a(&format!("http://127.0.0.1:{}/api/models/unload/{modelo}", g.motor), None).map_err(|e| format!("no se ha podido descargar: {e:#}"))
 }
 
 #[cfg(test)]

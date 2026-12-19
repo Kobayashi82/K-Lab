@@ -1,6 +1,6 @@
 //! Lo que usa cada proceso de la gráfica, con los contadores de rendimiento de Windows (los mismos que enseña el
 //! Administrador de tareas): «GPU Engine» da el uso de cada motor de la gráfica y «GPU Process Memory», la VRAM
-//! dedicada. Así K-Lab sabe lo que gasta cada programa aunque GPU Swap no esté en marcha.
+//! dedicada. Los sensores de la gráfica entera (VRAM, temperatura, consumo) los da NVIDIA (NVML).
 
 use std::collections::HashMap;
 use std::ptr::null_mut;
@@ -20,6 +20,8 @@ pub struct UsoGpu {
     pub uso: f32,
     /// VRAM dedicada, en MB.
     pub vram_mb: u64,
+    /// RAM que la gráfica usa como VRAM porque no le cabe, en MB.
+    pub compartida_mb: u64,
 }
 
 /// Una consulta abierta: el uso es un ritmo, así que cada medida cuenta desde la anterior.
@@ -27,6 +29,8 @@ pub struct Contadores {
     consulta: PDH_HQUERY,
     motores: PDH_HCOUNTER,
     memoria: PDH_HCOUNTER,
+    compartida: PDH_HCOUNTER,
+    tarjetas: PDH_HCOUNTER,
 }
 
 // SAFETY: los identificadores de PDH valen en cualquier hilo; aquí siempre se usan detrás de un Mutex.
@@ -46,11 +50,16 @@ impl Contadores {
             // SAFETY: consulta abierta, texto terminado en cero que vive durante la llamada.
             (unsafe { PdhAddEnglishCounterW(consulta, w.as_ptr(), 0, &mut c) } == 0).then_some(c)
         };
-        match (anadir(r"\GPU Engine(*)\Utilization Percentage"), anadir(r"\GPU Process Memory(*)\Dedicated Usage")) {
-            (Some(motores), Some(memoria)) => {
+        match (
+            anadir(r"\GPU Engine(*)\Utilization Percentage"),
+            anadir(r"\GPU Process Memory(*)\Dedicated Usage"),
+            anadir(r"\GPU Process Memory(*)\Shared Usage"),
+            anadir(r"\GPU Adapter Memory(*)\Dedicated Usage"),
+        ) {
+            (Some(motores), Some(memoria), Some(compartida), Some(tarjetas)) => {
                 // SAFETY: consulta abierta. La primera muestra solo sirve de punto de partida del ritmo.
                 unsafe { PdhCollectQueryData(consulta) };
-                Some(Contadores { consulta, motores, memoria })
+                Some(Contadores { consulta, motores, memoria, compartida, tarjetas })
             }
             _ => {
                 // SAFETY: se cierra la consulta que se acaba de abrir.
@@ -64,9 +73,12 @@ impl Contadores {
     pub fn medir(&mut self) -> HashMap<u32, UsoGpu> {
         // SAFETY: consulta abierta.
         unsafe { PdhCollectQueryData(self.consulta) };
+        // Solo la tarjeta con más memoria en uso: la integrada del procesador también sale.
+        let Some((tarjeta, _)) = valores(self.tarjetas).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)) else { return HashMap::new() };
+        let de_esta = |nombre: &str| nombre.contains(&tarjeta).then(|| pid_de(nombre)).flatten();
         let mut por_tipo: HashMap<(u32, String), f64> = HashMap::new();
         for (nombre, v) in valores(self.motores) {
-            if let Some(pid) = pid_de(&nombre) {
+            if let Some(pid) = de_esta(&nombre) {
                 let tipo = nombre.rsplit_once("engtype_").map_or("", |(_, t)| t).to_string();
                 *por_tipo.entry((pid, tipo)).or_default() += v;
             }
@@ -77,11 +89,16 @@ impl Contadores {
             e.uso = e.uso.max(v as f32);
         }
         for (nombre, v) in valores(self.memoria) {
-            if let Some(pid) = pid_de(&nombre) {
+            if let Some(pid) = de_esta(&nombre) {
                 out.entry(pid).or_default().vram_mb += (v / 1_048_576.0) as u64;
             }
         }
-        out.retain(|_, u| u.uso >= 0.05 || u.vram_mb > 0);
+        for (nombre, v) in valores(self.compartida) {
+            if let Some(pid) = de_esta(&nombre) {
+                out.entry(pid).or_default().compartida_mb += (v / 1_048_576.0) as u64;
+            }
+        }
+        out.retain(|_, u| u.uso >= 0.05 || u.vram_mb > 0 || u.compartida_mb > 0);
         out
     }
 }
@@ -91,6 +108,51 @@ impl Drop for Contadores {
         // SAFETY: la consulta es nuestra y no se vuelve a usar.
         unsafe { PdhCloseQuery(self.consulta) };
     }
+}
+
+/// Lo que dice la gráfica de sí misma.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Sensores {
+    pub nombre: String,
+    /// VRAM en MB.
+    pub usada: u64,
+    pub total: u64,
+    pub uso: u32,
+    pub temp: u32,
+    pub w: f64,
+    pub w_max: f64,
+    pub ventilador: u32,
+    pub reloj: u32,
+}
+
+/// `None` sin una gráfica de NVIDIA. La biblioteca se abre una vez; si falla, se prueba de nuevo a la siguiente.
+pub fn sensores() -> Option<Sensores> {
+    use nvml_wrapper::{Nvml, enum_wrappers::device::{Clock, TemperatureSensor}};
+    static NVML: std::sync::Mutex<Option<Nvml>> = std::sync::Mutex::new(None);
+    let mut n = NVML.lock().unwrap();
+    if n.is_none() {
+        *n = Nvml::init().ok();
+    }
+    let leer = |n: &Nvml| -> Result<Sensores, nvml_wrapper::error::NvmlError> {
+        let d = n.device_by_index(0)?;
+        let m = d.memory_info()?;
+        Ok(Sensores {
+            nombre: d.name()?,
+            usada: m.used / 1_048_576,
+            total: m.total / 1_048_576,
+            uso: d.utilization_rates().map_or(0, |u| u.gpu),
+            temp: d.temperature(TemperatureSensor::Gpu).unwrap_or(0),
+            w: f64::from(d.power_usage().unwrap_or(0)) / 1000.0,
+            w_max: f64::from(d.enforced_power_limit().unwrap_or(0)) / 1000.0,
+            ventilador: d.fan_speed(0).unwrap_or(0),
+            reloj: d.clock_info(Clock::Graphics).unwrap_or(0),
+        })
+    };
+    let r = n.as_ref().map(leer)?;
+    if r.is_err() {
+        *n = None; // el controlador se ha actualizado o reiniciado
+    }
+    r.ok()
 }
 
 /// Los valores de un contador con comodín: nombre de cada instancia y su valor.

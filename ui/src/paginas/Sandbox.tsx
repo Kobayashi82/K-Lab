@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, CopyPlus, Eye, EyeOff, FlaskConical, Loader2, Maximize2, Pencil, Play, Plus, Square, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
-import type { MarchaSandbox, Pasada, PruebaSandbox, ResumenPrueba, TipoPrueba } from "../api";
+import type { MarchaSandbox, Pasada, Prueba, PruebaSandbox, ResumenPrueba, TipoPrueba } from "../api";
 import { Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
 import ComparacionBusqueda from "../componentes/ComparacionBusqueda";
 import ComparacionOido from "../componentes/ComparacionOido";
@@ -68,7 +68,10 @@ function EnMarcha({ m, enlace }: { m: MarchaSandbox; /** Fuera de su prueba: dic
 /** Lo que se lee de una prueba en la lista: su descripción o, sin ella, lo que pregunta. */
 const queEs = (p: ResumenPrueba) => p.descripcion || p.prompt.replace("{texto}", "").trim() || p.primero || "";
 
-function Lista({ pruebas, marcha, tipo, setTipo, nueva }: { pruebas: ResumenPrueba[]; marcha: MarchaSandbox | null; tipo: TipoPrueba; setTipo: (t: TipoPrueba) => void; nueva: () => void }) {
+function Lista({ pruebas, marcha, tipo, setTipo, nueva, mirar }: { pruebas: ResumenPrueba[]; marcha: MarchaSandbox | null; tipo: TipoPrueba; setTipo: (t: TipoPrueba) => void; nueva: () => void; mirar: () => void }) {
+  const { hacer } = useKLab();
+  const [borrando, setBorrando] = useState<ResumenPrueba | null>(null);
+  const [copiando, setCopiando] = useState<Prueba | null>(null);
   // Primero la última que se ha pasado; las que no, al final, por su nombre.
   const suyas = pruebas.filter((p) => p.tipo === tipo).sort((a, b) => (b.ultima ?? 0) - (a.ultima ?? 0) || a.nombre.localeCompare(b.nombre, "es"));
   const t = TIPOS[tipo];
@@ -96,7 +99,8 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva }: { pruebas: ResumenPrue
       {suyas.length ? (
         <div className="sb-lista">
           {suyas.map((p) => (
-            <button key={p.id} type="button" className="sb-tarjeta" onClick={() => ir({ pagina: "sandbox", id: p.id })}>
+            <article key={p.id} className="sb-tarjeta">
+            <button type="button" className="sb-abrir" onClick={() => ir({ pagina: "sandbox", id: p.id })}>
               <strong>
                 {p.nombre}
                 {marcha && !marcha.fin && marcha.prueba === p.id ? <span className="chip chip-ambar">en marcha</span> : p.sin_ver && <span className="chip chip-verde">sin ver</span>}
@@ -112,10 +116,40 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva }: { pruebas: ResumenPrue
                 </small>
               )}
             </button>
+            <div className="sb-tarjeta-hace">
+              <Boton icono={CopyPlus} tipo="fantasma" pequeno title="Clonar la prueba" onClick={() => hacer("No se pudo abrir la prueba", async () => setCopiando((await api.sandboxPrueba(p.id)).prueba))} />
+              <Boton icono={Trash2} tipo="fantasma" pequeno title="Borrar la prueba" disabled={!!marcha && !marcha.fin && marcha.prueba === p.id} onClick={() => setBorrando(p)} />
+            </div>
+            </article>
           ))}
         </div>
       ) : (
         <Vacio icono={t.icono} titulo={`No hay pruebas de ${t.nombre.toLowerCase()}`} texto={`Crea una con sus ${t.varios}.`} />
+      )}
+      {copiando && (
+        <EditorPrueba
+          prueba={copiando}
+          copia
+          onCerrar={() => setCopiando(null)}
+          onGuardada={(id) => {
+            setCopiando(null);
+            mirar();
+            ir({ pagina: "sandbox", id });
+          }}
+        />
+      )}
+      {borrando && (
+        <Confirmar
+          titulo={`Borrar «${borrando.nombre}»`}
+          texto={borrando.ultima ? "Se borra la prueba con todos sus resultados, también los de versiones anteriores. No se puede deshacer." : "Se borra la prueba. No se puede deshacer."}
+          aceptar="Borrar"
+          peligro
+          onCancelar={() => setBorrando(null)}
+          onAceptar={async () => {
+            setBorrando(null);
+            if (await hacer("No se pudo borrar", () => api.sandboxBorrar(borrando.id))) mirar();
+          }}
+        />
       )}
     </div>
   );
@@ -546,7 +580,7 @@ export default function Sandbox({ ruta }: { ruta: Extract<Ruta, { pagina: "sandb
   if (!todo) return <Vacio icono={FlaskConical} titulo={error ? "No se pudo abrir el Sandbox" : "Abriendo…"} texto={error ?? undefined} />;
   return (
     <>
-      {ruta.id ? <Una key={ruta.id} id={ruta.id} marcha={todo.marcha} mirar={mirar} /> : <Lista pruebas={todo.pruebas} marcha={todo.marcha} tipo={tipo} setTipo={setTipo} nueva={() => setNueva(true)} />}
+      {ruta.id ? <Una key={ruta.id} id={ruta.id} marcha={todo.marcha} mirar={mirar} /> : <Lista pruebas={todo.pruebas} marcha={todo.marcha} tipo={tipo} setTipo={setTipo} nueva={() => setNueva(true)} mirar={mirar} />}
       {nueva && (
         <EditorPrueba
           tipo={tipo}

@@ -27,7 +27,7 @@ export default function UsaGrafica({ foto, onClick }: { foto: Foto; onClick: () 
     </div>
   );
   return (
-    <button type="button" className="medidor" onClick={onClick} title="Quién usa la gráfica ahora. Pulsa para verlo en Rendimiento">
+    <button type="button" className="medidor" onClick={onClick}>
       <div className="medidor-cabeza">
         <strong>EN LA GRÁFICA</strong>
         {!usan.length && !turno.length && !gpu.bloqueo && <span className="usa-libre">libre</span>}

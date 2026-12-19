@@ -377,7 +377,7 @@ programa: el Sandbox abre uno propio en un puerto libre, y el que usan los progr
 - **Transcribir**: audios (elegidos o grabados con el micrófono) y lo que dicen. Se puntúa solo, por las palabras falladas, con cada fallo
   señalado. La interfaz deja los audios en WAV de 16 kHz, en `Sandbox\Pruebas\Audios`.
 - **Candidatos**: un motor que se está probando solo necesita `Sandbox\Candidatos\<nombre>\motor.toml` (ver
-  `docs/manifiestos.md`). Hay cuatro: ZONOS3 Mini, VelvetVoice, Paradee y Canary.
+  `docs/manifiestos.md`). Hay cinco: ZONOS3 Mini, VelvetVoice, Paradee, Kokoro y Canary.
 - Las voces que se clonan y las imágenes de partida se pueden volver a usar en otra prueba (`sandbox/partidas.rs`): guardan el nombre de
   su archivo, y las que el usuario guarda no se borran aunque no las use ninguna.
 - El texto de la muestra que se clona lo puede escribir uno de los modelos de transcribir, el que se elija.

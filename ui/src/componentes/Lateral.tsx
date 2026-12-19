@@ -72,7 +72,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
 
   return (
     <aside className={abierto ? "lateral abierto" : "lateral"}>
-      <button type="button" className="marca" onClick={() => ve({ pagina: "resumen" })} title="Resumen">
+      <button type="button" className="marca" onClick={() => ve({ pagina: "resumen" })}>
         <img src="/icono.png" alt="" />
         <div>
           <strong>K-Lab</strong>

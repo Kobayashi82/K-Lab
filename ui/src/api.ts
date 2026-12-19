@@ -246,7 +246,7 @@ export interface TextoPrueba { texto: string; referencia?: string; imagenes?: st
 export type TipoPrueba = "texto" | "imagen" | "edicion" | "video" | "embeddings" | "hablar" | "oir";
 export interface Prueba { id: string; tipo: TipoPrueba; imagen?: { ancho: number; alto: number }; /** Lo que dura cada vídeo. */ segundos?: number; /** En las de voz; sin él, lo reconoce el motor. */ idioma?: string; /** La voz que tienen que clonar todos, y lo que dice. */ muestra?: { audio: string; texto: string }; nombre: string; descripcion: string; prompt: string; sistema: string; ajustes: { temperatura: number; semilla: number; max_tokens: number; contexto: number; pensar: boolean }; textos: TextoPrueba[]; documentos?: string[] }
 export interface ResumenPrueba { id: string; tipo: TipoPrueba; nombre: string; descripcion: string; prompt: string; primero: string | null; textos: number; modelos: string[] }
-export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null; /** Por qué no se puede usar en esa prueba. */ motivo?: string; /** Dónde va, si no se elige. */ donde?: "grafica" | "cpu"; /** Las voces que tiene: la elegida va detrás de la clave, `<clave>:<voz>`. */ voces?: string[] }
+export interface ModeloSandbox { clave: string; nombre: string; variante: string | null; bytes: number | null; /** Por qué no se puede usar en esa prueba. */ motivo?: string; /** Dónde va, si no se elige. */ donde?: "grafica" | "cpu"; /** Las voces que tiene: la elegida va detrás de la clave, `<clave>:<voz>`. */ voces?: string[]; /** Hay que decirle el idioma, porque no lo reconoce. */ pide_idioma?: boolean }
 export interface Pasada { id: string; cuando: number; huella: string; prueba: Prueba; modelo: ModeloSandbox; donde: "grafica" | "cpu"; carga_s: number; frio_s: number; caliente_s: number; tps: number; dimensiones?: number; vram_mb: number; ram_mb: number; en_grafica: number | null; acompanado: boolean; respuestas: { texto: string; primera_s: number; total_s: number; tokens: number; tps: number; cortada: boolean; error?: string; archivo?: string; /** Los documentos, del más parecido al menos, y cuánto. */ orden?: [number, number][]; /** Lo que dura el audio y lo fuerte que suena, en decibelios. */ audio_s?: number; nivel?: number }[] }
 /** Lo que el usuario dice de una respuesta. */
 export interface MarcaSandbox { pasada: string; texto: number; bien: boolean }
@@ -260,6 +260,8 @@ export const sandboxModelos = (tipo: TipoPrueba, imagenes: number, idioma?: stri
 export const sandboxImagen = (datos: string) => orden<string>("sandbox_imagen", { datos });
 /** Guarda un audio para transcribir (un WAV de 16 kHz en base64) o la muestra de una voz (de 44,1) y devuelve su nombre. */
 export const sandboxAudio = (datos: string, muestra: boolean) => orden<string>("sandbox_audio", { datos, muestra });
+/** Lo que dice un audio ya guardado, con el modelo que se elija. */
+export const sandboxTranscribir = (audio: string, clave: string, idioma?: string) => orden<string>("sandbox_transcribir", { audio, clave, idioma });
 export const sandboxPrueba = (id: string) => orden<PruebaSandbox>("sandbox_prueba", { id });
 /** Sin `id`, la crea. Devuelve su id. */
 export const sandboxGuardar = (prueba: Prueba) => orden<string>("sandbox_guardar", { prueba });

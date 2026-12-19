@@ -12,6 +12,7 @@ import CampoNumero from "./CampoNumero";
 import { Boton, Interruptor } from "./comunes";
 import EditorDocumentos, { Responden } from "./EditorDocumentos";
 import ImagenesCaso from "./ImagenesCaso";
+import Transcribir from "./Transcribir";
 
 const VACIA: Prueba = { id: "", tipo: "texto", nombre: "", descripcion: "", prompt: "{texto}", sistema: "", ajustes: { temperatura: 0, semilla: 1, max_tokens: 1024, contexto: 8192, pensar: false }, textos: [{ texto: "" }] };
 
@@ -170,6 +171,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
                 <AudioCaso muestra audio={p.muestra.audio || undefined} onAudio={(audio) => setP((x) => (x.muestra ? { ...x, muestra: { ...x.muestra, audio: audio ?? "" } } : x))} />
                 <textarea rows={2} aria-label="Lo que dice la muestra" placeholder="Lo que dice (opcional: algunos modelos clonan mejor si lo saben)" value={p.muestra.texto} onChange={(e) => setP((x) => (x.muestra ? { ...x, muestra: { ...x.muestra, texto: e.target.value } } : x))} />
               </div>
+              {p.muestra.audio && <Transcribir key={p.muestra.audio} audio={p.muestra.audio} onTexto={(de, texto) => setP((x) => (x.muestra?.audio === de ? { ...x, muestra: { ...x.muestra, texto } } : x))} />}
               <small>De 3 a 30 segundos de una sola persona, sin música ni ruido. Entre 10 y 15 suele ser lo mejor.</small>
             </div>
           )}

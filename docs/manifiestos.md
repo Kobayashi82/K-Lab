@@ -131,6 +131,7 @@ normal = true
 voces = ["nina", "jon"]   # las que se comparan en el Sandbox; si cada una es de un idioma: { es = ["ana"], en = ["tom"] }
 idiomas = ["es", "en"]   # los que sabe; sin ellos, se prueba con cualquiera
 clona = true             # si puede hablar con la voz de una muestra
+pide_idioma = true       # si hay que decirle el idioma, porque no lo reconoce
 ```
 
 Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manifiesto y, si usa la gráfica, su recurso en

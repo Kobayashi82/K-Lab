@@ -368,10 +368,10 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         None => {
             let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
             let c = match &de_voz {
-                Some((m, _)) => m.orden(app, puerto)?,
+                Some((m, _)) => m.orden(app, puerto, true)?,
                 None => llama(app, prueba, modelo, donde, puerto)?,
             };
-            let (motor, inicio) = lanzar(app, c)?;
+            let (motor, inicio) = lanzar(app, c, "sandbox")?;
             (motor, format!("http://127.0.0.1:{puerto}"), modelo.nombre.clone(), inicio)
         }
     };
@@ -531,9 +531,22 @@ fn llama(app: &App, prueba: &Prueba, modelo: &Modelo, donde: Donde, puerto: u16)
     Ok(c)
 }
 
-/// Lanza un motor nuestro, sin ventana y con lo que diga en `sandbox.log`. Devuelve también cuándo ha empezado.
-fn lanzar(app: &App, mut c: Command) -> Result<(Arc<Motor>, Instant)> {
-    let registro = app.datos.dir().join("consolas").join("sandbox.log");
+/// Lo que dice un audio (uno de `Pruebas\Audios`), con el motor que se elija: se abre, lo escribe y se cierra.
+pub fn transcribir(app: &App, clave: &str, audio: &str, idioma: Option<&str>) -> Result<String> {
+    ensure!(app.sandbox.ver().is_none_or(|m| m.fin.is_some()), "hay una prueba en marcha y le cambiaría los tiempos: espera a que acabe");
+    let (m, _) = voz::Motor::de(app, clave)?;
+    ensure!(m.transcribe_suelto(), "ese modelo no puede transcribirlo");
+    let audio = std::fs::read(Carpetas::de(app).audio(audio)?)?;
+    let puerto = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let base = format!("http://127.0.0.1:{puerto}");
+    let motor = Encendido(lanzar(app, m.orden(app, puerto, false)?, "transcribir")?.0);
+    esperar_carga(&motor.0, &base, None, "/estado", &Vigia::default())?;
+    Ok(voz::transcribir(&base, &audio, idioma)?.0)
+}
+
+/// Lanza un motor nuestro, sin ventana y con lo que diga en `<registro>.log`. Devuelve también cuándo ha empezado.
+fn lanzar(app: &App, mut c: Command, registro: &str) -> Result<(Arc<Motor>, Instant)> {
+    let registro = app.datos.dir().join("consolas").join(format!("{registro}.log"));
     std::fs::create_dir_all(registro.parent().unwrap_or(&registro))?;
     let log = std::fs::File::create(&registro)?;
     c.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log).creation_flags(CREATE_NO_WINDOW);

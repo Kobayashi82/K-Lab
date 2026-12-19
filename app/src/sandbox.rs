@@ -242,6 +242,9 @@ pub struct Modelo {
     /// Las voces entre las que se puede elegir. La elegida va en la clave.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     voces: Vec<String>,
+    /// Hay que decirle el idioma, porque no lo reconoce.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pide_idioma: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -581,13 +584,13 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar:
                 (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
                 _ => return None,
             };
-            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None, voces: Vec::new() })
+            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None, voces: Vec::new(), pide_idioma: false })
         })
         .collect();
     if tipo == Tipo::Embeddings {
         return v;
     }
-    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None, voces: Vec::new() }));
+    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None, voces: Vec::new(), pide_idioma: false }));
     v
 }
 
@@ -604,6 +607,10 @@ fn args<T: for<'de> Deserialize<'de>>(a: &Value, k: &str) -> Result<T> {
 pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
     let app = handle.state::<App>();
     let (c, s) = (Carpetas::de(&app), &app.sandbox);
+    // Tarda unos segundos: sin tener parado lo demás.
+    if orden == "sandbox_transcribir" {
+        return Ok(json!(pasar::transcribir(&app, texto(a, "clave")?, texto(a, "audio")?, a["idioma"].as_str())?));
+    }
     let _uno = s.archivos.lock().unwrap();
     match orden {
         // Las pruebas que hay y lo que está en marcha.

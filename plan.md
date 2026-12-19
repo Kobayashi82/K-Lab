@@ -377,7 +377,8 @@ programa: el Sandbox abre uno propio en un puerto libre, y el que usan los progr
 - **Transcribir**: audios (elegidos o grabados con el micrófono) y lo que dicen. Se puntúa solo, por las palabras falladas, con cada fallo
   señalado. La interfaz deja los audios en WAV de 16 kHz, en `Sandbox\Pruebas\Audios`.
 - **Candidatos**: un motor que se está probando solo necesita `Sandbox\Candidatos\<nombre>\motor.toml` (ver
-  `docs/manifiestos.md`). Los primeros, ZONOS3 Mini y VelvetVoice.
+  `docs/manifiestos.md`). Hay cuatro: ZONOS3 Mini, VelvetVoice, Paradee y Canary.
+- El texto de la muestra que se clona lo puede escribir uno de los modelos de transcribir, el que se elija.
 
 **Imagen: hecho** (`sandbox/comfy.rs`). K-Lab lanza en ComfyUI los flujos de texto a imagen que ya hay, cambiando el prompt, la
 semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a la carpeta de salida. Los flujos los convierte la

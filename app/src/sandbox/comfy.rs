@@ -152,7 +152,7 @@ pub fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
                     Some(flujo) => motivo(&nombre, &flujo, tipo, imagenes, &hay),
                     None => Some("el archivo no se entiende".into()),
                 };
-                v.push(Modelo { clave: format!("flujo:{}", r.display()), nombre, variante: None, bytes: None, motivo, donde: None, voces: Vec::new() });
+                v.push(Modelo { clave: format!("flujo:{}", r.display()), nombre, variante: None, bytes: None, motivo, donde: None, voces: Vec::new(), pide_idioma: false });
             }
         }
     }

@@ -981,6 +981,8 @@ svg.lucide-cpu { color: #a3e635; }
 .sb-voces select { height: 32px; min-width: 170px; padding: 0 10px; background: var(--fondo); border: 1px solid var(--borde); border-radius: var(--radio-peq); }
 .sb-voces select:focus { outline: none; border-color: var(--acento); }
 .sb-muestra { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 10px; align-items: center; }
+.sb-transcribir { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+.sb-transcribir select { width: auto; max-width: 100%; }
 .sb-voz { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; }
 .sonido { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 460px; min-width: 0; margin: 4px 0 6px; }
 .sonido button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--acento-fuerte); color: #fff; cursor: pointer; }

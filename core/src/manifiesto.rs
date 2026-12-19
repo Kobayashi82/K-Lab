@@ -143,6 +143,9 @@ pub struct Voz {
     /// Si puede hablar con la voz de una muestra.
     #[serde(default)]
     pub clona: bool,
+    /// Si hay que decirle el idioma, porque no lo reconoce.
+    #[serde(default)]
+    pub pide_idioma: bool,
 }
 
 /// Las voces de un motor: una lista, si valen para todos sus idiomas, o las de cada idioma.

@@ -371,10 +371,13 @@ se ven aparte. Los GGUF los carga un `llama-server` del Sandbox (gráfica o CPU)
 
 La voz se compara hablando directamente con cada motor, sin pasar por Echo ni por ningún otro programa.
 
-Imagen: K-Lab manda a ComfyUI los flujos que ya hay, cambiando solo la descripción, la semilla y el tamaño (la primera vez se
-confirma qué casillas son). En frío: `POST /free` y generar. Ya cargado: otra semilla, o ComfyUI devuelve la imagen que
-ya tiene. **Por comprobar, lo primero:** los 32 flujos están en el formato de la pantalla y `/prompt` pide el de la API;
-la idea es que los convierta la propia web de ComfyUI, oculta.
+**Imagen: hecho** (`sandbox/comfy.rs`). K-Lab lanza en ComfyUI los flujos de texto a imagen que ya hay, cambiando el prompt, la
+semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a la carpeta de salida. Los flujos los convierte la
+propia web de ComfyUI en una ventana oculta: el nodo `workflow-to-api-converter-endpoint` se equivoca con los subgrafos. En
+frío, `POST /free` y sin la caché de Windows; ya cargado, la media de las demás imágenes.
+
+El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Quedan: vídeo (ComfyUI), embeddings (se puntúa solo:
+cuántas veces encuentra el documento bueno), hablar, oír (palabras falladas), visión y música.
 
 Un motor de voz nuevo trae su propio código: K-Lab le hace la carpeta y el entorno, pero la pieza que lo conecta se
 escribe a mano.

@@ -37,7 +37,7 @@ const enBase64 = (b: Blob) =>
 
 /** Deja un audio, o lo que suene en un vídeo, listo para una prueba y lo guarda en el PC; devuelve su nombre. `muestra`: es la voz que
  *  hay que clonar, y si es larga se queda con el principio. */
-export async function subirAudio(archivo: Blob, muestra = false): Promise<string> {
+export async function subirAudio(archivo: Blob, muestra = false, nombre = ""): Promise<string> {
   const hz = muestra ? HZ_MUESTRA : HZ;
   // Uno de mentira, para abrirlo: lo pasa él mismo a esa frecuencia.
   const audio = await new OfflineAudioContext(1, 1, hz).decodeAudioData(await archivo.arrayBuffer()).catch(() => {
@@ -50,7 +50,7 @@ export async function subirAudio(archivo: Blob, muestra = false): Promise<string
   // Al ir a un solo canal, mezcla los que haya.
   s.connect(c.destination);
   s.start();
-  return await sandboxAudio(await enBase64(aWav((await c.startRendering()).getChannelData(0), hz)), muestra);
+  return await sandboxAudio(await enBase64(aWav((await c.startRendering()).getChannelData(0), hz)), muestra, nombre);
 }
 
 export const urlAudio = (nombre: string) => `/sandbox/audios/${nombre}`;

@@ -10,13 +10,14 @@ import ElegirModelos from "../componentes/ElegirModelos";
 import Sonido from "../componentes/Sonido";
 import VisorImagenes from "../componentes/VisorImagenes";
 import { useKLab } from "../estado";
-import { hora, memoria, plural } from "../formato";
+import { elDia, memoria, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import TablaModelos, { claveDe, type Columna } from "../componentes/TablaModelos";
 import { urlAudio } from "../audioPartida";
 import { iguales } from "../iguales";
 import { urlPartida } from "../imagenPartida";
 import { ORDEN, TIPOS } from "../tiposPrueba";
+import { queCambia } from "../versiones";
 
 const n1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const segundos = (s: number) => (s ? `${n1.format(s)} s` : "—");
@@ -289,6 +290,7 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
   const [eligiendo, setEligiendo] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
+  const [quitando, setQuitando] = useState(false);
   const [ocultos, setOcultos] = useState<string[]>([]);
   // A ciegas sigue a ciegas aunque se vuelva a cargar la página.
   const [ciegas, ponerCiegas] = useState(() => localStorage.getItem(`klab-ciegas-${id}`) === "1");
@@ -336,6 +338,8 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
       </div>
     );
   const ocupado = !!marcha && !marcha.fin;
+  // La prueba como era, si se está mirando una versión que ya no es la de ahora.
+  const anterior = actual !== datos.huella ? pasadas[0]?.prueba : undefined;
   return (
     <div className="pagina">
       <div className="barra-acciones sb-cabeza">
@@ -350,18 +354,29 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
         </Boton>
       </div>
       {datos.prueba.descripcion && <p className="pagina-texto tenue">{datos.prueba.descripcion}</p>}
-      {datos.prueba.prompt.trim() !== "{texto}" && <pre className="sb-elprompt">{datos.prueba.prompt}</pre>}
+      {(anterior ?? datos.prueba).prompt.trim() !== "{texto}" && <pre className="sb-elprompt">{(anterior ?? datos.prueba).prompt}</pre>}
       {suya && (!suya.fin || suya.pasos.some((p) => p.estado !== "bien")) && <EnMarcha m={suya} />}
       {versiones.length > 1 && (
         <div className="filtros">
           {versiones.map((v) => {
-            const u = datos.pasadas.find((p) => p.huella === v);
+            const suyas = datos.pasadas.filter((p) => p.huella === v);
+            const n = new Set(suyas.map(claveDe)).size;
             return (
-              <button key={v} type="button" className={v === actual ? "filtro activo" : "filtro"} onClick={() => setVersion(v)}>
-                {v === datos.huella ? "Como está ahora" : `Como era el ${u ? hora(u.cuando) : ""}`}
+              <button key={v} type="button" aria-pressed={v === actual} className={v === actual ? "filtro activo" : "filtro"} onClick={() => setVersion(v)}>
+                {v === datos.huella ? `Versión actual · ${n ? plural(n, "modelo", "modelos") : "sin resultados"}` : `Versión anterior · ${plural(n, "modelo", "modelos")}, ${elDia(suyas[0].cuando)}`}
               </button>
             );
           })}
+        </div>
+      )}
+      {anterior && (
+        <div className="sb-version">
+          <p>
+            <strong>Cómo era la prueba antes de cambiarla.</strong> Tenía {queCambia(anterior, datos.prueba)}, así que sus resultados no se comparan con los de ahora.
+          </p>
+          <Boton icono={Trash2} pequeno disabled={!!suya && !suya.fin} onClick={() => setQuitando(true)}>
+            Borrar esta versión
+          </Boton>
         </div>
       )}
       {ciegas && suya && !suya.fin ? (
@@ -375,7 +390,7 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
           <Comparacion key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} ciegas={ciegas} setCiegas={setCiegas} cambiar={cargar} />
         )
       ) : (
-        <Vacio icono={FlaskConical} titulo={datos.pasadas.length ? "La prueba ha cambiado" : "Aún no la ha pasado ningún modelo"} texto={datos.pasadas.length ? "Los resultados de antes no se pueden comparar con lo que hay ahora. Vuelve a pasar los modelos." : `${plural(datos.prueba.textos.length, `${TIPOS[datos.prueba.tipo].uno} listo`, `${TIPOS[datos.prueba.tipo].varios} listos`)}. Elige qué modelos quieres comparar.`} />
+        <Vacio icono={FlaskConical} titulo={datos.pasadas.length ? "Sin resultados todavía" : "Aún no la ha pasado ningún modelo"} texto={datos.pasadas.length ? `La prueba ha cambiado: antes tenía ${queCambia(datos.pasadas[0].prueba, datos.prueba)}. Pulsa «Probar modelos» para generarlos. Los de antes siguen en «Versión anterior».` : `${plural(datos.prueba.textos.length, `${TIPOS[datos.prueba.tipo].uno} listo`, `${TIPOS[datos.prueba.tipo].varios} listos`)}. Elige qué modelos quieres comparar.`} />
       )}
       {editando && (
         <EditorPrueba
@@ -407,6 +422,23 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
             setCiegas(aCiegas);
             setVersion(null);
             mirar();
+          }}
+        />
+      )}
+      {quitando && anterior && (
+        <Confirmar
+          titulo="Borrar la versión anterior"
+          texto={`Se ${pasadas.length === 1 ? "borra el resultado" : "borran los resultados"} de ${pasadas.map((p) => p.modelo.nombre).join(", ")} de esa versión. La prueba y los de las demás versiones no se tocan. No se puede deshacer.`}
+          aceptar="Borrar"
+          peligro
+          onCancelar={() => setQuitando(false)}
+          onAceptar={async () => {
+            setQuitando(false);
+            await hacer("No se pudo borrar", async () => {
+              for (const p of datos.pasadas.filter((p) => p.huella === actual)) await api.sandboxQuitar(id, p.id);
+            });
+            setVersion(null);
+            cargar();
           }}
         />
       )}

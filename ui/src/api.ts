@@ -257,9 +257,14 @@ export const sandboxMarcha = () => orden<MarchaSandbox | null>("sandbox_marcha")
 /** `imagenes`: las que lleva cada caso, en las de edición y de vídeo. `idioma` y `clonar`, en las de voz. */
 export const sandboxModelos = (tipo: TipoPrueba, imagenes: number, idioma?: string, clonar = false) => orden<ModeloSandbox[]>("sandbox_modelos", { tipo, imagenes, idioma, clonar });
 /** Guarda una imagen de partida (un PNG en base64) y devuelve su nombre. */
-export const sandboxImagen = (datos: string) => orden<string>("sandbox_imagen", { datos });
+export const sandboxImagen = (datos: string, nombre: string) => orden<string>("sandbox_imagen", { datos, nombre });
 /** Guarda un audio para transcribir (un WAV de 16 kHz en base64) o la muestra de una voz (de 44,1) y devuelve su nombre. */
-export const sandboxAudio = (datos: string, muestra: boolean) => orden<string>("sandbox_audio", { datos, muestra });
+export const sandboxAudio = (datos: string, muestra: boolean, nombre: string) => orden<string>("sandbox_audio", { datos, muestra, nombre });
+/** Una voz o una imagen que ya se ha usado. */
+export interface Partida { archivo: string; nombre: string; /** No se borra aunque no la use ninguna prueba. */ guardada: boolean; /** Lo que dice, en las voces. */ texto: string; /** Las pruebas que la usan. */ usan: string[]; /** La prueba de un resultado que la usó. */ era: string | null }
+export type QuePartida = "voces" | "imagenes";
+export const sandboxPartidas = (que: QuePartida) => orden<Partida[]>("sandbox_partidas", { que });
+export const sandboxPartida = (que: QuePartida, p: Partida) => orden("sandbox_partida", { que, archivo: p.archivo, nombre: p.nombre, guardada: p.guardada });
 /** Lo que dice un audio ya guardado, con el modelo que se elija. */
 export const sandboxTranscribir = (audio: string, clave: string, idioma?: string) => orden<string>("sandbox_transcribir", { audio, clave, idioma });
 export const sandboxPrueba = (id: string) => orden<PruebaSandbox>("sandbox_prueba", { id });

@@ -168,7 +168,10 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             <div className="campo">
               <span>La voz que hay que clonar</span>
               <div className="sb-muestra">
-                <AudioCaso muestra audio={p.muestra.audio || undefined} onAudio={(audio) => setP((x) => (x.muestra ? { ...x, muestra: { ...x.muestra, audio: audio ?? "" } } : x))} />
+                <AudioCaso muestra audio={p.muestra.audio || undefined} onAudio={(audio = "", texto) =>
+                    // Lo escrito era de la voz de antes; si aún no había ninguna, es de esta.
+                    setP((x) => (x.muestra ? { ...x, muestra: { audio, texto: texto || (x.muestra.audio && x.muestra.audio !== audio ? "" : x.muestra.texto) } } : x))
+                  } />
                 <textarea rows={2} aria-label="Lo que dice la muestra" placeholder="Lo que dice (opcional: algunos modelos clonan mejor si lo saben)" value={p.muestra.texto} onChange={(e) => setP((x) => (x.muestra ? { ...x, muestra: { ...x.muestra, texto: e.target.value } } : x))} />
               </div>
               {p.muestra.audio && <Transcribir key={p.muestra.audio} audio={p.muestra.audio} onTexto={(de, texto) => setP((x) => (x.muestra?.audio === de ? { ...x, muestra: { ...x.muestra, texto } } : x))} />}

@@ -47,6 +47,14 @@ export function hora(t: number): string {
   return misma ? hh : `${f.toLocaleDateString("es-ES", { day: "numeric", month: "short" })} ${hh}`;
 }
 
+/** Cuándo ha sido, para leerlo dentro de una frase. */
+export function elDia(t: number): string {
+  const f = new Date(t * 1000);
+  const dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(f).setHours(0, 0, 0, 0)) / 86_400_000);
+  const dia = dias === 0 ? "hoy" : dias === 1 ? "ayer" : `el ${f.toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`;
+  return `${dia} a las ${f.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 export function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
 }

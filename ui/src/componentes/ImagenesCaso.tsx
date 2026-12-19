@@ -1,8 +1,10 @@
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { History, ImagePlus, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useKLab } from "../estado";
-import { subirImagen, urlPartida } from "../imagenPartida";
+import { reutilizar, sinExtension, subirImagen, urlPartida } from "../imagenPartida";
 import { plural } from "../formato";
+
+import Guardadas from "./Guardadas";
 
 export const MAX_IMAGENES = 10;
 
@@ -21,6 +23,7 @@ export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }
   const archivo = useRef<HTMLInputElement>(null);
   const [subiendo, setSubiendo] = useState(0);
   const [encima, setEncima] = useState(false);
+  const [eligiendo, setEligiendo] = useState(false);
   const libres = (nombres?.length ?? MAX_IMAGENES) - imagenes.length - subiendo;
 
   const meter = async (l: Iterable<File>) => {
@@ -30,7 +33,7 @@ export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }
     // De una en una: así quedan en el orden en que se han elegido.
     for (const f of fotos) {
       await hacer("No se pudo añadir la imagen", async () => {
-        const nombre = await subirImagen(f, multiplo);
+        const nombre = await subirImagen(f, multiplo, sinExtension(f));
         onImagenes((x) => [...x, nombre]);
       });
       setSubiendo((n) => n - 1);
@@ -71,6 +74,25 @@ export default function ImagenesCaso({ imagenes, onImagenes, nombres, multiplo }
           <ImagePlus size={18} />
           {nombres ? nombres[imagenes.length + subiendo] : imagenes.length ? "Otra" : "Imagen"}
         </button>
+      )}
+      {libres > 0 && (
+        <button type="button" className="sb-mini sb-mini-mas" title="Una de las imágenes que ya has usado" onClick={() => setEligiendo(true)}>
+          <History size={18} />
+          Ya usadas
+        </button>
+      )}
+      {eligiendo && (
+        <Guardadas
+          que="imagenes"
+          onCerrar={() => setEligiendo(false)}
+          onElegir={(p) => {
+            setEligiendo(false);
+            hacer("No se pudo añadir la imagen", async () => {
+              const n = await reutilizar(p.archivo, multiplo ?? 32, p.nombre);
+              onImagenes((x) => [...x, n]);
+            });
+          }}
+        />
       )}
       <input ref={archivo} type="file" accept="image/*" multiple hidden onChange={(e) => (meter(e.target.files ?? []), (e.target.value = ""))} />
     </div>

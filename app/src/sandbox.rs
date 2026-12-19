@@ -8,10 +8,13 @@
 
 mod comfy;
 mod embeddings;
+mod partidas;
 mod pasar;
 mod voz;
 
 pub use voz::candidatos_con;
+
+use partidas::Que;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -441,27 +444,6 @@ impl Carpetas {
         Ok(f)
     }
 
-    /// Borra las imágenes y los audios que ya no usa ninguna prueba ni ningún resultado. Los de hoy se dejan: pueden ser de
-    /// una prueba que se está escribiendo y aún no se ha guardado. Si algún archivo no se entiende, no se borra nada.
-    fn limpiar_partidas(&self) -> Result<()> {
-        let resultados = std::fs::read_dir(&self.resultados).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
-        let mut usadas = std::collections::HashSet::new();
-        for f in jsons(&self.pruebas).into_iter().chain(resultados.flat_map(|d| jsons(&d))).filter(|f| !APARTE.iter().any(|a| f.ends_with(format!("{a}.json")))) {
-            let v: Value = serde_json::from_slice(&std::fs::read(&f)?)?;
-            let p = if v["textos"].is_array() { &v } else { &v["prueba"] };
-            let textos = p["textos"].as_array().context("sin textos")?;
-            usadas.extend(p["muestra"]["audio"].as_str().map(str::to_string));
-            usadas.extend(textos.iter().flat_map(|t| t["imagenes"].as_array().into_iter().flatten().chain([&t["audio"]])).filter_map(|i| i.as_str().map(str::to_string)));
-        }
-        for e in [&self.imagenes, &self.audios].into_iter().flat_map(std::fs::read_dir).flatten().flatten() {
-            let vieja = e.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|t| t.as_secs() > 86_400);
-            if vieja && !usadas.contains(&*e.file_name().to_string_lossy()) {
-                std::fs::remove_file(e.path())?;
-            }
-        }
-        Ok(())
-    }
-
     fn prueba(&self, id: &str) -> Result<PathBuf> {
         ensure!(valido(id), "no existe esa prueba");
         Ok(self.pruebas.join(format!("{id}.json")))
@@ -636,13 +618,26 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
         "sandbox_imagen" => {
             c.estrenar()?;
             let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("la imagen ha llegado mal")?;
-            Ok(json!(c.guardar_imagen(&b)?))
+            let n = c.guardar_imagen(&b)?;
+            c.nombrar(Que::Imagenes, &n, a["nombre"].as_str().unwrap_or_default())?;
+            Ok(json!(n))
         }
         // Un audio para las de transcribir o la muestra de una voz, igual.
         "sandbox_audio" => {
             c.estrenar()?;
             let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("el audio ha llegado mal")?;
-            Ok(json!(c.guardar_audio(&b, a["muestra"] == true)?))
+            let muestra = a["muestra"] == true;
+            let n = c.guardar_audio(&b, muestra)?;
+            if muestra {
+                c.nombrar(Que::Voces, &n, a["nombre"].as_str().unwrap_or_default())?;
+            }
+            Ok(json!(n))
+        }
+        // Las voces o las imágenes que ya se han usado, para usarlas en otra prueba.
+        "sandbox_partidas" => Ok(json!(c.partidas(args(a, "que")?)?)),
+        "sandbox_partida" => {
+            c.cambiar_partida(args(a, "que")?, texto(a, "archivo")?, texto(a, "nombre")?, a["guardada"] == true)?;
+            Ok(Value::Null)
         }
         "sandbox_prueba" => {
             let p = c.leer(texto(a, "id")?)?;
@@ -881,7 +876,7 @@ mod tests {
         l[..3].iter().for_each(|i| std::fs::File::options().write(true).open(c.imagenes.join(i)).unwrap().set_modified(ayer).unwrap());
         let a: Vec<String> = [0.3, 0.5].iter().map(|f| c.guardar_audio(&voz::tests::wav(16_000, 1.0, *f), false).unwrap()).collect();
         let m = c.guardar_audio(&voz::tests::wav(44_100, 4.0, 0.5), true).unwrap();
-        escribir(&c.pruebas.join("c.json"), &json!({ "textos": [{ "texto": "x" }], "muestra": { "audio": m } })).unwrap();
+        escribir(&c.pruebas.join("c.json"), &json!({ "textos": [{ "texto": "x" }], "nombre": "C", "muestra": { "audio": m } })).unwrap();
         std::fs::File::options().write(true).open(c.audios.join(&m)).unwrap().set_modified(ayer).unwrap();
         assert!(c.guardar_audio(b"RIFF", false).is_err() && c.audio(r"..\x.wav").is_err());
         escribir(&c.pruebas.join("b.json"), &json!({ "textos": [{ "texto": "x", "audio": a[0] }] })).unwrap();
@@ -889,6 +884,23 @@ mod tests {
         c.limpiar_partidas().unwrap();
         assert!(c.audio(&m).is_ok() && c.audio(&a[0]).is_ok() && c.audio(&a[1]).is_err());
         assert_eq!(l.iter().map(|i| c.imagen(i).is_ok()).collect::<Vec<_>>(), [true, true, false, true]);
+        // Las que se pueden volver a usar: solo las voces, con su nombre y lo que dicen.
+        c.nombrar(Que::Voces, &m, "Ana").unwrap();
+        c.nombrar(Que::Voces, &m, "Otra").unwrap();
+        let v = c.partidas(Que::Voces).unwrap();
+        assert_eq!((v.len(), &v[0]["archivo"], &v[0]["nombre"], v[0]["usan"].as_array().unwrap().len()), (1, &json!(m), &json!("Ana"), 1));
+        assert_eq!(c.partidas(Que::Imagenes).unwrap().len(), 3);
+        // Guardada, se queda aunque no la use nadie; si se deja de guardar, se va, y su nombre con ella.
+        std::fs::remove_file(c.pruebas.join("c.json")).unwrap();
+        c.cambiar_partida(Que::Voces, &m, "Ana", true).unwrap();
+        c.limpiar_partidas().unwrap();
+        assert!(c.audio(&m).is_ok() && c.cambiar_partida(Que::Voces, r"..\x.wav", "x", true).is_err());
+        c.cambiar_partida(Que::Voces, &m, "Ana", false).unwrap();
+        c.limpiar_partidas().unwrap();
+        assert!(c.audio(&m).is_err() && std::fs::read_to_string(c.audios.join("nombres.json")).unwrap().trim() == "{}");
+        // Sin entender los nombres no se borra nada.
+        std::fs::write(c.audios.join("nombres.json"), "{").unwrap();
+        assert!(c.limpiar_partidas().is_err());
     }
 
     #[test]

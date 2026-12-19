@@ -100,6 +100,10 @@ pub enum Tipo {
     Oir,
     /// Un estilo y, si se canta, una letra.
     Musica,
+    /// Una imagen, y que deje solo lo de delante.
+    Fondo,
+    /// Una imagen, y que la haga más grande.
+    Ampliar,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -125,6 +129,9 @@ pub struct Prueba {
     /// El tamaño, en las de imagen y en las de vídeo que no parten de una.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     imagen: Option<Tamano>,
+    /// Las veces que crece cada lado, en las de ampliar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    aumento: Option<u32>,
     /// Lo que dura cada uno, en las de vídeo y de música.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     segundos: Option<u32>,
@@ -166,6 +173,8 @@ impl Prueba {
             },
             Tipo::Musica => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.segundos, &self.idioma, self.textos.iter().map(|t| (&t.texto, &t.letra)).collect::<Vec<_>>())),
             Tipo::Oir => serde_json::to_vec(&(&self.idioma, self.textos.iter().map(|t| &t.audio).collect::<Vec<_>>())),
+            // El texto es solo una nota para el que mira.
+            Tipo::Fondo | Tipo::Ampliar => serde_json::to_vec(&(self.aumento, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
         }
         .unwrap_or_default();
@@ -183,8 +192,10 @@ impl Prueba {
         ensure!(self.prompt.contains(HUECO), "el prompt tiene que llevar {HUECO}, donde va cada texto");
         ensure!(!self.textos.is_empty(), "hace falta algún texto");
         ensure!(self.textos.len() <= 500, "como mucho, 500 textos");
-        ensure!(self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
-        ensure!(matches!(self.tipo, Tipo::Texto | Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "esas pruebas no llevan imágenes");
+        let sin_instruccion = matches!(self.tipo, Tipo::Fondo | Tipo::Ampliar);
+        ensure!(sin_instruccion || self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
+        ensure!(if self.tipo == Tipo::Ampliar { matches!(self.aumento, Some(2 | 4)) } else { self.aumento.is_none() }, "ampliar es 2 o 4 veces, y solo en las de ampliar");
+        ensure!(sin_instruccion || matches!(self.tipo, Tipo::Texto | Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "esas pruebas no llevan imágenes");
         if self.tipo == Tipo::Texto && self.imagenes() > 0 {
             ensure!(self.imagenes() <= MAX_PARA_VER && self.textos.iter().all(|t| !t.imagenes.is_empty()), "si se pregunta sobre imágenes, cada pregunta lleva entre 1 y {MAX_PARA_VER}");
         }
@@ -224,6 +235,10 @@ impl Prueba {
             return Ok(());
         }
         ensure!(self.imagen.is_none(), "solo las de imagen llevan tamaño");
+        if sin_instruccion {
+            ensure!(self.textos.iter().all(|t| t.imagenes.len() == 1), "cada caso es una imagen");
+            return Ok(());
+        }
         if self.tipo == Tipo::Edicion {
             ensure!(self.textos.iter().all(|t| !t.imagenes.is_empty()), "hay un caso sin imagen");
             ensure!(self.imagenes() <= MAX_IMAGENES, "como mucho, {MAX_IMAGENES} imágenes en cada caso");
@@ -576,10 +591,10 @@ fn sin_pensar(app: &App, modelo: &str) -> bool {
     de_llama_swap(app).iter().any(|(m, si)| m == modelo && *si)
 }
 
-/// `imagenes`: las que lleva cada caso, en las de edición. `idioma` y `clonar`, en las de voz.
-fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar: bool) -> Vec<Modelo> {
-    if matches!(tipo, Tipo::Imagen | Tipo::Edicion | Tipo::Video) {
-        return comfy::modelos(app, tipo, imagenes);
+/// `imagenes`: las que lleva cada caso, en las de edición. `aumento`, en las de ampliar. `idioma` y `clonar`, en las de voz.
+fn modelos(app: &App, tipo: Tipo, imagenes: usize, aumento: u32, idioma: Option<&str>, clonar: bool) -> Vec<Modelo> {
+    if matches!(tipo, Tipo::Imagen | Tipo::Edicion | Tipo::Video | Tipo::Fondo | Tipo::Ampliar) {
+        return comfy::modelos(app, tipo, imagenes, aumento);
     }
     if matches!(tipo, Tipo::Hablar | Tipo::Oir | Tipo::Musica) {
         return voz::modelos(app, tipo, idioma, clonar);
@@ -671,7 +686,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             Ok(Value::Null)
         }
         "sandbox_marcha" => Ok(json!(s.ver())),
-        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(0) as usize, a["idioma"].as_str(), a["clonar"] == true))),
+        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(0) as usize, a["aumento"].as_u64().unwrap_or(0) as u32, a["idioma"].as_str(), a["clonar"] == true))),
         // Una imagen de partida, en base64. Devuelve el nombre con el que la nombra la prueba.
         "sandbox_imagen" => {
             c.estrenar()?;
@@ -777,7 +792,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             }
             let p = c.leer(texto(a, "id")?)?;
             p.comprobar()?;
-            let hay = modelos(&app, p.tipo, p.imagenes(), p.idioma.as_deref(), p.muestra.is_some());
+            let hay = modelos(&app, p.tipo, p.imagenes(), p.aumento.unwrap_or(0), p.idioma.as_deref(), p.muestra.is_some());
             let mut l: Vec<(Modelo, Donde)> = Vec::new();
             for e in args::<Vec<Elegido>>(a, "modelos")? {
                 let m = voz::elegido(&hay, &e.clave).with_context(|| format!("no existe el modelo {}", e.clave))?;
@@ -895,6 +910,18 @@ mod tests {
         assert!(p(texto.clone()).comprobar().is_err());
         texto["tipo"] = "embeddings".into();
         assert!(p(texto).comprobar().is_err());
+    }
+
+    #[test]
+    fn las_de_una_imagen() {
+        let p = |tipo: &str, aumento: Value, i: &[&str], nota: &str| serde_json::from_value::<Prueba>(json!({ "tipo": tipo, "nombre": "a", "prompt": "{texto}", "aumento": aumento, "textos": [{ "texto": nota, "imagenes": i }] })).unwrap();
+        p("fondo", Value::Null, &["a.png"], "").comprobar().unwrap();
+        p("ampliar", 4.into(), &["a.png"], "").comprobar().unwrap();
+        for (t, a, i) in [("fondo", 2.into(), &["a.png"][..]), ("ampliar", Value::Null, &["a.png"]), ("ampliar", 3.into(), &["a.png"]), ("fondo", Value::Null, &[]), ("fondo", Value::Null, &["a.png", "b.png"]), ("edicion", Value::Null, &["a.png"])] {
+            assert!(p(t, a, i, "").comprobar().is_err(), "{t}");
+        }
+        assert_eq!(p("fondo", Value::Null, &["a.png"], "").huella(), p("fondo", Value::Null, &["a.png"], "el pelo").huella());
+        assert_ne!(p("ampliar", 2.into(), &["a.png"], "").huella(), p("ampliar", 4.into(), &["a.png"], "").huella());
     }
 
     #[test]

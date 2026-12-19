@@ -22,6 +22,8 @@ interface Props {
   /** En las de voz: el idioma y si todos clonan la misma. */
   idioma?: string;
   clonar: boolean;
+  /** Las veces que amplían, en las de ampliar. */
+  aumento?: number;
   /** Todos los resultados de la prueba, del más nuevo al más viejo, y la huella de como está ahora. */
   hechas: Pasada[];
   huella: string;
@@ -37,7 +39,7 @@ const SITIOS = [["grafica", "Gráfica"], ["cpu", "CPU"]] as const;
 const claveEn = (clave: string, donde: Donde) => `${clave}|${donde === "cpu" && !clave.startsWith("swap:") ? "CPU" : "gráfica"}`;
 
 /** Qué modelos se comparan: los que ya tienen resultado se mantienen o se repiten; los demás se generan. */
-export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
+export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, aumento, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
   const { hacer } = useKLab();
   const [lista, setLista] = useState<ModeloSandbox[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +55,8 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
   const [ciegas, setCiegas] = useState(antes || ((tipo === "hablar" || tipo === "musica") && !hechas.length));
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
-    api.sandboxModelos(tipo, imagenes, idioma, clonar).then(setLista, (e) => setError(String((e as Error).message ?? e)));
-  }, [tipo, imagenes, idioma, clonar]);
+    api.sandboxModelos(tipo, imagenes, idioma, clonar, aumento).then(setLista, (e) => setError(String((e as Error).message ?? e)));
+  }, [tipo, imagenes, idioma, clonar, aumento]);
   useEffect(() => {
     const t = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
     document.addEventListener("keydown", t);
@@ -193,7 +195,7 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
         {cambiada && <p className="tenue act-nota">La prueba ha cambiado desde la última vez: hay que volver a generarlos todos.</p>}
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
-          {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
+          {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "fondo" ? "cada modelo de los que quitan el fondo" : tipo === "ampliar" ? "cada modelo de los que amplían" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
           {grupo("Modelos", tipo === "musica" ? "el Sandbox abre el suyo: las canciones no van a tus carpetas" : "el Sandbox abre el suyo: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
@@ -207,7 +209,7 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hech
             </span>
           </div>
         )}
-        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{["imagen", "edicion", "video"].includes(tipo) && " Si ComfyUI está cerrado, se abre."}</p>}
+        {conGrafica && <p className="tenue act-nota">Espera su turno y ocupa la gráfica entera: se descarga lo que haya cargado. Si otro programa la necesita, se la deja y luego repite ese modelo.{["imagen", "edicion", "video", "fondo", "ampliar"].includes(tipo) && " Si ComfyUI está cerrado, se abre."}</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

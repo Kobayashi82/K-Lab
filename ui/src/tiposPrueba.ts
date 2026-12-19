@@ -1,4 +1,4 @@
-import { Ear, Image, ImagePlus, MessageSquareText, Music, Speech, TextSearch, Video, type LucideIcon } from "lucide-react";
+import { Ear, Image, ImagePlus, ImageUpscale, MessageSquareText, Music, Scissors, Speech, TextSearch, Video, type LucideIcon } from "lucide-react";
 import type { TipoPrueba } from "./api";
 
 /** Las categorías del Sandbox: cómo se llaman y qué es cada cosa en ellas. */
@@ -6,6 +6,8 @@ export const TIPOS: Record<TipoPrueba, { nombre: string; icono: LucideIcon; text
   texto: { nombre: "Texto", icono: MessageSquareText, texto: "Modelos de lenguaje y traductores, también preguntándoles sobre una imagen.", uno: "texto", varios: "textos" },
   imagen: { nombre: "Imagen", icono: Image, texto: "Los flujos de ComfyUI que hacen una imagen con un prompt, o que cambian o juntan las tuyas siguiendo una instrucción. Todos con la misma semilla.", uno: "prompt", varios: "prompts" },
   edicion: { nombre: "Edición", icono: ImagePlus, texto: "Los flujos de ComfyUI que cambian una imagen tuya siguiendo una instrucción. Los resultados se ven al lado de la original.", uno: "caso", varios: "casos" },
+  fondo: { nombre: "Quitar fondo", icono: Scissors, texto: "Los modelos que recortan lo de delante y dejan el resto transparente. Con la lupa se ven los bordes: pelo, cristal, huecos.", uno: "imagen", varios: "imágenes" },
+  ampliar: { nombre: "Ampliar", icono: ImageUpscale, texto: "Los modelos que hacen una imagen más grande sin cambiar lo que hay. La lupa enseña el mismo trozo en todos.", uno: "imagen", varios: "imágenes" },
   video: { nombre: "Vídeo", icono: Video, texto: "Los flujos de ComfyUI que hacen un vídeo con un prompt, solo o a partir de una imagen. Todos con el mismo tamaño y la misma duración.", uno: "vídeo", varios: "vídeos" },
   embeddings: { nombre: "Embeddings", icono: TextSearch, texto: "Los modelos que buscan por el significado. Se puntúan solos: cuántas veces dejan el primero el documento que responde a la pregunta.", uno: "pregunta", varios: "preguntas" },
   hablar: { nombre: "Hablar", icono: Speech, texto: "Los modelos que leen un texto en voz alta, con su voz o clonando una tuya. Se juzgan de oído, mejor a ciegas, y suenan igual de fuerte para que el volumen no engañe.", uno: "texto", varios: "textos" },

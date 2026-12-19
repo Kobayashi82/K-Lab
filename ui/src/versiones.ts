@@ -7,9 +7,10 @@ export function queCambia(antes: Prueba, ahora: Prueba): string {
   const resto = (p: Prueba) => [p.sistema, p.ajustes.temperatura, p.ajustes.max_tokens, p.ajustes.contexto, p.ajustes.pensar];
   const l = [
     !antes.muestra !== !ahora.muestra ? (antes.muestra ? "una voz que clonar" : "la voz de cada modelo") : otro((p) => p.muestra?.audio) ? "otra voz que clonar" : otro((p) => p.muestra?.texto) && "otro texto para la voz que se clona",
+    otro((p) => p.aumento) && "otro aumento",
     otro((p) => p.prompt) && "otro prompt",
     otro((p) => p.textos.map((t) => t.imagenes ?? [])) && "otras imágenes",
-    audios ? otro((p) => p.textos.map((t) => t.audio)) && "otros audios" : otro((p) => p.textos.map((t) => t.texto)) && "otros textos",
+    audios ? otro((p) => p.textos.map((t) => t.audio)) && "otros audios" : !["fondo", "ampliar"].includes(antes.tipo) && otro((p) => p.textos.map((t) => t.texto)) && "otros textos",
     otro((p) => p.textos.map((t) => t.letra ?? "")) && "otra letra",
     otro((p) => p.documentos) && "otros documentos",
     otro((p) => p.idioma) && "otro idioma",

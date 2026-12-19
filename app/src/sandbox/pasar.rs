@@ -314,7 +314,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     let flujo = if modelo.clave.starts_with("flujo:") {
         app.sandbox.paso(i, |p| (p.estado, p.mensaje) = ("prepara", "Preparando el flujo en ComfyUI.".into()));
         let c = comfy::Comfy::abrir(h)?;
-        let g = comfy::preparar(h, &c, modelo, &|| !parar.load(Relaxed))?;
+        let g = comfy::preparar(h, &c, modelo, prueba.aumento, &|| !parar.load(Relaxed))?;
         comfy::montar(app, &g, prueba)?;
         app.sandbox.paso(i, |p| p.mensaje.clear());
         Some((c, g))

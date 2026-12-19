@@ -7,6 +7,7 @@ import ComparacionBusqueda from "../componentes/ComparacionBusqueda";
 import ComparacionOido from "../componentes/ComparacionOido";
 import EditorPrueba from "../componentes/EditorPrueba";
 import ElegirModelos from "../componentes/ElegirModelos";
+import ImagenLupa from "../componentes/ImagenLupa";
 import Sonido from "../componentes/Sonido";
 import VisorImagenes from "../componentes/VisorImagenes";
 import { useKLab } from "../estado";
@@ -165,6 +166,9 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva, mirar }: { pruebas: Resu
   );
 }
 
+/** Lo que se ve detrás de un recorte: en blanco y en negro salen bordes distintos. */
+const DETRAS = [["cuadros", "Cuadros"], ["blanco", "Blanco"], ["negro", "Negro"], ["verde", "Verde"]] as const;
+
 interface PropsComparacion {
   datos: PruebaSandbox;
   pasadas: Pasada[];
@@ -186,6 +190,13 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const musica = prueba.tipo === "musica";
   const hablar = prueba.tipo === "hablar" || musica;
   const imagen = prueba.tipo !== "texto" && !hablar;
+  const ampliar = prueba.tipo === "ampliar";
+  const recorte = prueba.tipo === "fondo";
+  /** La lupa: cuántas veces amplía, y a qué sitio de cada caso se apunta. */
+  const [veces, setVeces] = useState(ampliar ? 4 : 1);
+  const [donde, setDonde] = useState<Record<number, { x: number; y: number }>>({});
+  const lupa = (i: number) => (veces > 1 ? { ...(donde[i] ?? { x: 0.5, y: 0.5 }), veces } : null);
+  const [tras, setTras] = useState("cuadros");
   const video = prueba.tipo === "video";
   const deQue = (i: number) => (prueba.textos[i].imagenes ?? []).map((n, k, l) => ({ id: `original-${k}`, url: urlPartida(n), nombre: video ? (k ? "Final" : "Principio") : l.length > 1 ? `Imagen ${k + 1}` : prueba.tipo === "texto" ? "Imagen" : "Original" }));
   const url = (p: Pasada, i: number) => `/sandbox/${prueba.id}/${p.id}/${p.respuestas[i].archivo}`;
@@ -220,7 +231,7 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
   const total = prueba.textos.length;
   const columnas: Columna[] = [
     ...(imagen ? [] : [{ titulo: "Carga", ayuda: "Desde el disco hasta estar listo", de: (p: Pasada) => p.carga_s, ver: segundos }]),
-    { titulo: "1.ª en frío", ayuda: musica ? "Cargar y hacer la primera canción" : hablar ? "Cargar y decir el primer texto" : video ? "Cargar los modelos y generar el primer vídeo" : imagen ? "Cargar los modelos y generar la primera imagen" : "Cargar y responder entero al primer texto", de: (p) => p.frio_s, ver: segundos },
+    { titulo: "1.ª en frío", ayuda: musica ? "Cargar y hacer la primera canción" : hablar ? "Cargar y decir el primer texto" : video ? "Cargar los modelos y generar el primer vídeo" : recorte || ampliar ? "Cargar los modelos y hacer la primera imagen" : imagen ? "Cargar los modelos y generar la primera imagen" : "Cargar y responder entero al primer texto", de: (p) => p.frio_s, ver: segundos },
     { titulo: musica ? "Por canción" : "Ya cargado", ayuda: musica ? "De media, ya cargado" : video ? "La media de los demás, sin tener que cargar" : imagen ? "La media de las demás imágenes, sin tener que cargar" : "La misma respuesta, sin tener que cargar", de: (p) => p.caliente_s, ver: segundos },
     ...(hablar ? [{ titulo: "Velocidad", ayuda: musica ? "Los segundos de música que hace en cada segundo" : "Los segundos de voz que hace en cada segundo", de: (p: Pasada) => p.tps, ver: (x: number) => (x ? `${n1.format(x)}×` : "—"), mayor: true }] : []),
     ...(imagen || hablar ? [] : [{ titulo: "Tokens/s", ayuda: "De media, mientras escribe", de: (p: Pasada) => p.tps, ver: (x: number) => (x ? n1.format(x) : "—"), mayor: true }]),
@@ -249,12 +260,38 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
         )}
       </Panel>
 
+      {imagen && !video && (
+        <div className="sb-mirar">
+          <span className="tenue">Lupa</span>
+          <span className="segmentos" role="group" aria-label="Lupa">
+            {[1, 2, 4, 8].map((n) => (
+              <button key={n} type="button" aria-pressed={veces === n} className={veces === n ? "activo" : undefined} onClick={() => setVeces(n)}>
+                {n === 1 ? "No" : `${n}×`}
+              </button>
+            ))}
+          </span>
+          {recorte && (
+            <>
+              <span className="tenue">Detrás</span>
+              <span className="segmentos" role="group" aria-label="Lo que se ve detrás">
+                {DETRAS.map(([id, nombre]) => (
+                  <button key={id} type="button" aria-pressed={tras === id} className={tras === id ? "activo" : undefined} onClick={() => setTras(id)}>
+                    {nombre}
+                  </button>
+                ))}
+              </span>
+            </>
+          )}
+          {veces > 1 && <small className="tenue">Pasa el ratón por una imagen: todas enseñan el mismo sitio.</small>}
+        </div>
+      )}
+
       {prueba.textos.map((t, i) => {
         const orden = enOrden(i);
         const validas = vistas.filter((p) => p.respuestas[i] && !p.respuestas[i].error);
         const todas = validas.length > 0 && validas.every((p) => esBuena(p, i));
         return (
-          <section key={i} className="sb-texto">
+          <section key={i} className="sb-texto" data-fondo={recorte ? tras : undefined}>
             <header>
               <span className="sb-numero">{i + 1}</span>
               <p>{t.texto}</p>
@@ -273,7 +310,7 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
                     <strong>{o.nombre}</strong>
                     <Boton icono={Maximize2} tipo="fantasma" pequeno title="Ver en grande" onClick={() => setGrande({ texto: i, pasada: o.id })} />
                   </div>
-                  <img className="sb-imagen" src={o.url} alt={o.nombre} loading="lazy" draggable={false} />
+                  <ImagenLupa src={o.url} alt={o.nombre} lupa={imagen && !video ? lupa(i) : null} onMover={(d) => setDonde((x) => ({ ...x, [i]: d }))} />
                 </article>
               ))}
               {prueba.muestra && (
@@ -301,7 +338,7 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
                       {r.archivo && imagen && !video && <Boton icono={Maximize2} tipo="fantasma" pequeno title="Ver en grande" onClick={() => setGrande({ texto: i, pasada: p.id })} />}
                       {!r.error && <Boton icono={Check} tipo={buena ? "primario" : "fantasma"} pequeno title={buena ? "Quitar de las buenas" : "Es buena"} onClick={() => marcar(i, [p], !buena)} />}
                     </div>
-                    {r.archivo && hablar ? <Sonido src={url(p, i)} volumen={volumen(p, i)} grupo={musica ? `${prueba.id}-${i}` : undefined} /> : r.archivo && video ? <video className="sb-imagen" src={url(p, i)} controls loop playsInline preload="metadata" /> : r.archivo ? <img className="sb-imagen" src={url(p, i)} alt={`${nombreDe(p, k)}: ${t.texto}`} loading="lazy" draggable={false} /> : <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>}
+                    {r.archivo && hablar ? <Sonido src={url(p, i)} volumen={volumen(p, i)} grupo={musica ? `${prueba.id}-${i}` : undefined} /> : r.archivo && video ? <video className="sb-imagen" src={url(p, i)} controls loop playsInline preload="metadata" /> : r.archivo ? <ImagenLupa src={url(p, i)} alt={`${nombreDe(p, k)}: ${t.texto}`} lupa={lupa(i)} onMover={(d) => setDonde((x) => ({ ...x, [i]: d }))} /> : <div className={r.error ? "sb-salida rojo" : "sb-salida"}>{r.error ?? r.texto}</div>}
                     {!r.error && (!ciegas || sola) && (
                       <small className="tenue">
                         {!ciegas && (hablar ? `${segundos(r.audio_s ?? 0)} de ${musica ? "música" : "voz"} en ${segundos(r.total_s)}` : imagen ? segundos(r.total_s) : `${segundos(r.total_s)} · ${plural(r.tokens, "token", "tokens")}`)}
@@ -333,6 +370,7 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
           imagenes={[...deQue(grande.texto), ...(video ? [] : enOrden(grande.texto)).flatMap((p, k) => (p.respuestas[grande.texto]?.archivo ? [{ id: p.id, url: url(p, grande.texto), nombre: nombreDe(p, k) }] : []))]}
           inicial={grande.pasada}
           pie={prueba.textos[grande.texto].texto}
+          fondo={recorte ? tras : undefined}
           onCerrar={() => setGrande(null)}
         />
       )}
@@ -497,6 +535,7 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
           tipo={datos.prueba.tipo}
           idioma={datos.prueba.idioma}
           clonar={!!datos.prueba.muestra}
+          aumento={datos.prueba.aumento}
           imagenes={Math.max(...datos.prueba.textos.map((t) => t.imagenes?.length ?? 0))}
           hechas={datos.pasadas}
           huella={datos.huella}

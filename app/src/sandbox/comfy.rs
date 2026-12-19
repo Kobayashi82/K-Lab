@@ -1,5 +1,5 @@
-//! Las pruebas de imagen, de edición y de vídeo: los flujos que ya hay en ComfyUI, cambiando solo el prompt, la semilla, el tamaño y
-//! las imágenes de las que parten.
+//! Las pruebas de imagen, de edición, de vídeo, de quitar el fondo y de ampliar: los flujos que ya hay en ComfyUI, cambiando solo el
+//! prompt, la semilla, el tamaño y las imágenes de las que parten.
 //!
 //! ComfyUI guarda los flujos como se ven en pantalla, pero para lanzarlos pide otro formato. Los convierte su propia web,
 //! en una ventana que no se ve: el nodo `workflow-to-api-converter-endpoint` se equivoca con los subgrafos (en Flux 3 pone
@@ -8,6 +8,7 @@
 //! De la pantalla del usuario no se toca nada: la ventana entra por `localhost` y no por `127.0.0.1`, así que no comparte
 //! lo que la web recuerda. Lo que el flujo guardaba en la carpeta de salida no se guarda: la imagen va a los resultados.
 
+mod variantes;
 mod video;
 
 use std::collections::HashSet;
@@ -24,6 +25,8 @@ use crate::{App, act_modelos::escribir, gpu};
 const FLUJOS: &str = r"ComfyUI\user\default\workflows";
 /// Donde se le dejan las imágenes de las que parte una prueba, dentro de su carpeta de entrada. Al acabar se borra.
 const ENTRADA: &str = "k-lab-sandbox";
+/// La misma imagen con otro nombre: para repetir un caso que no lleva semilla, o ComfyUI devuelve lo que ya tiene.
+const OTRA: &str = "otra-";
 /// Donde deja los vídeos: en su carpeta de salida, que es de donde él deja recogerlos. También se borra.
 const SALIDAS: &str = r"ComfyUI\output\k-lab-sandbox";
 /// Lo que puede tardar una imagen.
@@ -75,7 +78,7 @@ fn modelos_de(v: &Value) -> Vec<String> {
 }
 
 /// Por qué no se puede usar un flujo en las pruebas de un tipo; nada, si se puede. `imagenes`: las que lleva cada caso.
-fn motivo(nombre: &str, v: &Value, tipo: Tipo, imagenes: usize, hay: &dyn Fn(&str) -> bool) -> Option<String> {
+fn motivo(nombre: &str, v: &Value, tipo: Tipo, imagenes: usize, aumento: u32, hay: &dyn Fn(&str) -> bool) -> Option<String> {
     let c = clases(v);
     let tiene = |x: &str| c.iter().any(|y| y.contains(x));
     let cargas: Vec<&String> = c.iter().filter(|x| x.contains("Load") && ["Image", "Video", "Audio", "Mask"].iter().any(|y| x.contains(y))).collect();
@@ -92,6 +95,11 @@ fn motivo(nombre: &str, v: &Value, tipo: Tipo, imagenes: usize, hay: &dyn Fn(&st
         "hace vídeo"
     } else if !c.iter().any(|x| da_imagen(x)) {
         "no enseña ni guarda ninguna imagen"
+    } else if variantes::sin_instruccion(tipo) {
+        match variantes::motivo(&nombre, v, &c, tipo, aumento) {
+            Some(m) => m,
+            None => return sin_modelo(v, hay),
+        }
     } else if tipo == Tipo::Edicion && cargas.is_empty() {
         "no parte de ninguna imagen"
     } else if tipo == Tipo::Imagen && !cargas.is_empty() {
@@ -135,11 +143,29 @@ fn de_modelos(app: &App) -> Vec<PathBuf> {
     std::fs::read_dir(app.raiz.raiz.join(r"Modelos\Imagen\ComfyUI")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
 }
 
+/// Los modelos de una carpeta, con la subcarpeta delante, como los nombra ComfyUI.
+fn archivos_de(raiz: &Path) -> Vec<String> {
+    let mut v = Vec::new();
+    let mut pila = vec![raiz.to_path_buf()];
+    while let Some(d) = pila.pop() {
+        for f in std::fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.path()) {
+            if f.is_dir() {
+                pila.push(f);
+            } else if f.extension().is_some_and(|e| e == "safetensors") {
+                v.extend(f.strip_prefix(raiz).ok().map(|r| r.display().to_string()));
+            }
+        }
+    }
+    v.sort();
+    v
+}
+
 /// Todos los flujos: primero los que se pueden usar; los demás, con su motivo.
-pub fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
+pub fn modelos(app: &App, tipo: Tipo, imagenes: usize, aumento: u32) -> Vec<Modelo> {
     let Some(raiz) = carpeta(app) else { return vec![] };
     let tipos = de_modelos(app);
     let hay = |m: &str| tipos.iter().any(|t| t.join(m).is_file());
+    let fondos = if tipo == Tipo::Fondo { archivos_de(&app.raiz.raiz.join(r"Modelos\Imagen\ComfyUI\background_removal")) } else { vec![] };
     let mut v = Vec::new();
     let mut pila = vec![raiz.clone()];
     while let Some(d) = pila.pop() {
@@ -148,11 +174,19 @@ pub fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
                 pila.push(f);
             } else if let Some(r) = f.strip_prefix(&raiz).ok().filter(|_| f.extension().is_some_and(|e| e == "json")) {
                 let nombre = r.with_extension("").display().to_string().replace('\\', " · ");
-                let motivo = match std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-                    Some(flujo) => motivo(&nombre, &flujo, tipo, imagenes, &hay),
+                let flujo = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                let motivo = match &flujo {
+                    Some(flujo) => motivo(&nombre, flujo, tipo, imagenes, aumento, &hay),
                     None => Some("el archivo no se entiende".into()),
                 };
-                v.push(Modelo { clave: format!("flujo:{}", r.display()), nombre, variante: None, bytes: None, motivo, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false });
+                let uno = |clave: String, nombre: String, motivo: Option<String>| Modelo { clave, nombre, variante: None, bytes: None, motivo, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false };
+                let clave = format!("flujo:{}", r.display());
+                let suyas = flujo.filter(|_| motivo.is_none() && variantes::sin_instruccion(tipo)).map(|f| variantes::de(&f, &clases(&f), &fondos)).unwrap_or_default();
+                if suyas.is_empty() {
+                    v.push(uno(clave, nombre, motivo));
+                } else {
+                    v.extend(suyas.into_iter().map(|(x, n)| uno(format!("{clave}#{x}"), n, None)));
+                }
             }
         }
     }
@@ -300,15 +334,19 @@ pub struct Flujo {
     libres: Vec<String>,
 }
 
-/// El flujo listo para lanzar, de los ya convertidos o recién convertido.
-pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, sigue: &dyn Fn() -> bool) -> Result<Flujo> {
+/// El flujo listo para lanzar, de los ya convertidos o recién convertido. `aumento`: las veces que amplía, en las de ampliar.
+pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, aumento: Option<u32>, sigue: &dyn Fn() -> bool) -> Result<Flujo> {
     let app = h.state::<App>();
-    let ruta = carpeta(&app).context("falta ComfyUI")?.join(modelo.clave.strip_prefix("flujo:").context("no es un flujo")?);
-    let crudo = std::fs::read(&ruta).context("no existe ese flujo")?;
+    let (clave, variante) = variantes::partir(&modelo.clave);
+    let ruta = carpeta(&app).context("falta ComfyUI")?.join(clave.strip_prefix("flujo:").context("no es un flujo")?);
+    let mut crudo = std::fs::read(&ruta).context("no existe ese flujo")?;
+    let mut flujo: Value = serde_json::from_slice(&crudo).context("el flujo no se entiende")?;
+    if variantes::elegir(&mut flujo, variante, aumento)? {
+        crudo = serde_json::to_vec(&flujo)?;
+    }
     let version = c.leer("/system_stats").map(|v| v["system"]["comfyui_version"].to_string()).unwrap_or_default();
     let suma = ring::digest::digest(&ring::digest::SHA256, &[crudo.as_slice(), version.as_bytes()].concat());
     let guardado = Carpetas::de(&app).flujos.join(format!("{}.json", suma.as_ref()[..8].iter().map(|b| format!("{b:02x}")).collect::<String>()));
-    let flujo: Value = serde_json::from_slice(&crudo).context("el flujo no se entiende")?;
     let mut g: Grafo = match std::fs::read(&guardado).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
         Some(g) => g,
         None => {
@@ -320,6 +358,9 @@ pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, sigue: &dyn Fn() -> b
     };
     let info = super::pasar::agente().get(c.url("/object_info")).call().context("ComfyUI no responde")?.body_mut().with_config().limit(200 << 20).read_json::<Value>()?;
     corregir(&mut g, &flujo, &info);
+    if variante.is_some() || aumento.is_some() {
+        variantes::ajustar(&mut g, variante);
+    }
     if let Some((m, clase)) = falta(&g, &info) {
         bail!("falta un modelo: {m} ({clase})");
     }
@@ -657,6 +698,9 @@ impl Entrada {
         for i in p.textos.iter().flat_map(|t| &t.imagenes) {
             let b = std::fs::read(c.imagen(i)?)?;
             std::fs::write(d.join(i), &b).context("no se ha podido dar la imagen a ComfyUI")?;
+            if variantes::sin_instruccion(p.tipo) {
+                std::fs::write(d.join(format!("{OTRA}{i}")), &b)?;
+            }
             if p.tipo == Tipo::Video {
                 e.archivos.extend(video::dejar_imagen(&comfyui, &super::huella_de(&b, 32), &b)?);
             }
@@ -681,10 +725,11 @@ impl Drop for Entrada {
 
 /// El flujo con cada caso puesto. Falla si alguno no se puede poner: se sabe antes de pedir la gráfica.
 pub fn montar(app: &App, f: &Flujo, p: &Prueba) -> Result<Vec<Grafo>> {
-    p.textos.iter().map(|t| montado(app, f, p, t, u64::from(p.ajustes.semilla))).collect()
+    p.textos.iter().map(|t| montado(app, f, p, t, u64::from(p.ajustes.semilla), false)).collect()
 }
 
-fn montado(app: &App, f: &Flujo, p: &Prueba, t: &super::Texto, semilla: u64) -> Result<Grafo> {
+/// `otra`: para volver a hacer el mismo caso.
+fn montado(app: &App, f: &Flujo, p: &Prueba, t: &super::Texto, semilla: u64, otra: bool) -> Result<Grafo> {
     let (ancho, alto) = match (p.imagen, t.imagenes.first()) {
         (Some(t), _) => (t.ancho, t.alto),
         // El flujo que no saca el tamaño de la imagen lleva el de la primera, de 32 en 32.
@@ -694,6 +739,10 @@ fn montado(app: &App, f: &Flujo, p: &Prueba, t: &super::Texto, semilla: u64) -> 
         }
         (None, None) => bail!("la prueba no es de imagen"),
     };
+    if variantes::sin_instruccion(p.tipo) {
+        let imagen = &format!("{ENTRADA}/{}{}", if otra { OTRA } else { "" }, t.imagenes.first().context("hay un caso sin imagen")?);
+        return variantes::poner(f, &variantes::Caso { imagen, ancho, alto, aumento: p.aumento.unwrap_or(0) });
+    }
     let imagenes: Vec<String> = t.imagenes.iter().map(|i| format!("{ENTRADA}/{i}")).collect();
     let prompt = &p.prompt.replace(super::HUECO, &t.texto);
     if p.tipo == Tipo::Video {
@@ -732,7 +781,7 @@ pub fn pasar(app: &App, c: &Comfy, f: &Flujo, p: &Prueba, destino: &Path, sigue:
     let frio_s = respuestas[0].total_s;
     // Ya cargado: la media de las demás. Con un solo prompt, otra vez con otra semilla, o ComfyUI devuelve la que ya tiene.
     let otras: Vec<f64> = respuestas[1..].iter().filter(|r| r.error.is_none()).map(|r| r.total_s).collect();
-    let caliente_s = if otras.is_empty() { c.generar(&montado(app, f, p, &p.textos[0], u64::from(p.ajustes.semilla) + 1)?, sigue)?.0 } else { otras.iter().sum::<f64>() / otras.len() as f64 };
+    let caliente_s = if otras.is_empty() { c.generar(&montado(app, f, p, &p.textos[0], u64::from(p.ajustes.semilla) + 1, true)?, sigue)?.0 } else { otras.iter().sum::<f64>() / otras.len() as f64 };
     Ok(Hecho { frio_s, caliente_s, respuestas })
 }
 
@@ -855,7 +904,7 @@ mod tests {
     #[test]
     fn por_que_no_vale_un_flujo() {
         let f = |l: &[&str]| json!({ "nodes": [{ "type": "x" }], "definitions": { "subgraphs": [{ "nodes": l.iter().map(|t| json!({ "type": t })).collect::<Vec<_>>() }] } });
-        let m = |nombre: &str, l: &[&str], tipo, imagenes| motivo(nombre, &f(l), tipo, imagenes, &|_| true);
+        let m = |nombre: &str, l: &[&str], tipo, imagenes| motivo(nombre, &f(l), tipo, imagenes, 0, &|_| true);
         let (t2i, i2i) = (["EmptyLatentImage", "SaveImage", "CLIPTextEncode"], ["LoadImage", "SaveImage", "TextEncodeQwen"]);
         assert_eq!(m("T2I", &t2i, Tipo::Imagen, 1), None);
         assert_eq!(m("I2I", &i2i, Tipo::Edicion, 1), None);
@@ -869,8 +918,8 @@ mod tests {
         assert_eq!(m("Upscale", &["LoadImage", "SaveImage", "SeedVR2VideoUpscaler"], Tipo::Edicion, 1).unwrap(), "amplía la imagen, no la edita");
         // Los apagados no cuentan, y el modelo que no está se dice.
         let v = json!({ "nodes": [{ "type": "EmptyLatentImage" }, { "type": "SaveImage" }, { "type": "CLIPTextEncode" }, { "type": "LoadImage", "mode": 4 }, { "type": "VAELoader", "widgets_values": ["Flux\\v.safetensors"] }] });
-        assert_eq!(motivo("T2I", &v, Tipo::Imagen, 1, &|_| true), None);
-        assert_eq!(motivo("T2I", &v, Tipo::Imagen, 1, &|_| false).unwrap(), "falta el modelo v.safetensors");
-        assert!(motivo("x", &json!({ "3": { "class_type": "KSampler" } }), Tipo::Imagen, 1, &|_| true).is_some());
+        assert_eq!(motivo("T2I", &v, Tipo::Imagen, 1, 0, &|_| true), None);
+        assert_eq!(motivo("T2I", &v, Tipo::Imagen, 1, 0, &|_| false).unwrap(), "falta el modelo v.safetensors");
+        assert!(motivo("x", &json!({ "3": { "class_type": "KSampler" } }), Tipo::Imagen, 1, 0, &|_| true).is_some());
     }
 }

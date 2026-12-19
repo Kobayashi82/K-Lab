@@ -353,7 +353,8 @@ Va después del Sandbox, y lo del móvil, lo último (usuario, 2026-12-19).
 - 8.3 Notificaciones de Windows (`app/src/notificar.rs`): lo que acaba (descargas, actualizaciones, pruebas del Sandbox) y, una vez al
   día, lo que sale nuevo; cada tipo se quita en Ajustes, y con un juego abierto esperan. **Hecho (2026-12-19).** También los
   programas que no arrancan y las esperas largas de la gráfica (2026-12-20).
-- 8.4 Integraciones: comandos de K-Desktop (abrir, pausa y `--liberar`) y tarjeta en KobaNet. **Hecho (2026-12-20).**
+- 8.4 Integraciones: comandos de K-Desktop (abrir, pausa, `--liberar` y `K-Lab <nombre>`, en
+  `docs/comandos.md`) y tarjeta en KobaNet. **Hecho (2026-12-20).**
 - 8.7 Lo que abre K-Lab por una petición se cierra solo tras un rato sin uso (`app/src/reposo.rs`); lo que abre el usuario, no.
   Un valor general en Ajustes y, si se quiere, uno de cada programa y de cada modelo. **Hecho (2026-12-20).**
 - 8.5 La web en el móvil: repasar todas las páginas (textos solapados, columnas estrechas, nombres cortados).

@@ -112,6 +112,12 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             crate::notificar::ver_si_arranca(handle, &p);
             Ok(Value::Null)
         }
+        // Lo mismo que `K-Lab <nombre> ...` (comando.rs). Devuelve lo que habría notificado.
+        "comando" => {
+            let l: Vec<String> = args(a.get("args").unwrap_or(&Value::Null))?;
+            let c = crate::comando::leer(&l).ok_or("falta el nombre")??;
+            crate::comando::hacer(handle, &c).map(Value::from)
+        }
         "abrir" => {
             let Abrir { id, que, indice } = args(a)?;
             let p = app.programa(&id).ok_or("no existe ese programa")?;

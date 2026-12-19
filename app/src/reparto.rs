@@ -603,7 +603,9 @@ fn ratos(app: &App, modelos: &[(String, String, u16)]) -> BTreeMap<Clave, f64> {
         }
     }
     for (recurso, modelo, _) in modelos {
-        if let Some(s) = crate::llm::ttl(app, modelo) {
+        if app.reposo.fijo(modelo) {
+            v.insert(clave("", recurso), 0.0);
+        } else if let Some(s) = crate::llm::ttl(app, modelo) {
             v.insert(clave("", recurso), f64::from(s));
         }
     }

@@ -7,6 +7,7 @@ mod actualizar;
 mod api_gpu;
 mod bandeja;
 mod casa;
+mod comando;
 mod cuentas;
 mod datos;
 mod detalle;
@@ -493,6 +494,11 @@ fn main() {
     let mut builder = tauri::Builder::default();
     if !copia_de_pruebas() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| match pausa_pedida(&args) {
+            None if comando::leer(args.get(1..).unwrap_or_default()).is_some() => {
+                if let Some(c) = comando::leer(&args[1..]) {
+                    comando::lanzar(app, c);
+                }
+            }
             None if args.iter().any(|a| a == LIBERAR) => liberar(app),
             Some(min) => {
                 let pausado = app.state::<App>().reparto.con_leer(|a| a.bloqueo.pausa);
@@ -568,6 +574,12 @@ fn main() {
                     }
                 }
             });
+            // Abierto con `K-Lab <nombre>`: lo hace, sin enseñar la ventana.
+            let pedido = comando::leer(&std::env::args().skip(1).collect::<Vec<_>>());
+            let con_comando = pedido.is_some();
+            if let Some(c) = pedido {
+                comando::lanzar(app.handle(), c);
+            }
             if copia_de_pruebas() {
                 // KLAB_OCULTO: ni siquiera la ventana (las pruebas van por la web).
                 if std::env::var_os("KLAB_OCULTO").is_none() {
@@ -583,7 +595,7 @@ fn main() {
             if auto.is_enabled().unwrap_or(false) {
                 auto.enable().inspect_err(|e| eprintln!("arranque con Windows: {e:#}")).ok();
             }
-            if !std::env::args().any(|a| a == OCULTO || a == LIBERAR || a.starts_with(PAUSA)) {
+            if !con_comando && !std::env::args().any(|a| a == OCULTO || a == LIBERAR || a.starts_with(PAUSA)) {
                 mostrar(app.handle());
             }
             Ok(())

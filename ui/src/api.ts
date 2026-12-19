@@ -11,7 +11,7 @@ const enTauri = "__TAURI_INTERNALS__" in window && location.hostname === "tauri.
 export const enVentana = enTauri || new URLSearchParams(location.search).has("ventana");
 
 export interface PeticionLlm { id: number; cuando: number; programa: string | null; quien: string; modelo: string; estado: "turno" | "motor" | "responde" | "bien" | "mal" | "cortada"; codigo: number | null; turno_s: number | null; primera_s: number | null; total_s: number | null; tokens: number | null }
-export interface EstadoLlm { puerto: number; motor: number; escucha: boolean; encendido: boolean; cargados: { modelo: string; estado: string; quien: string | null; cuando: number | null }[]; peticiones: PeticionLlm[] }
+export interface EstadoLlm { puerto: number; motor: number; escucha: boolean; encendido: boolean; cargados: { modelo: string; estado: string; quien: string | null; cuando: number | null; fijo: boolean }[]; peticiones: PeticionLlm[] }
 export interface Accion { nombre?: string; lanzador: string; consola?: { ejecutar: string } | null; argumentos: string[]; en_marcha: boolean; copia: string[]; aviso: string }
 export interface Proceso { exe?: string; contiene?: string }
 export interface Carpeta { nombre: string; ruta: string }
@@ -91,7 +91,7 @@ export interface Ficha {
   reposo: Reposo | null;
 }
 /** En minutos: 0, nunca; `null`, lo general. */
-export interface Reposo { de_klab: boolean; cerrar_min: number | null; descargar_min: number | null }
+export interface Reposo { de_klab: boolean; /** Lo que se dijo al abrirlo (`--temporal=60`). */ esta_vez: number | null; cerrar_min: number | null; descargar_min: number | null }
 export interface SinUso { descargar_min: number; cerrar_min: number }
 export interface Trato { prioridad: "alta" | "normal" | "baja"; liberar_min: number; pico: number | null }
 /** Un programa necesita sitio en la gráfica: si se cierran (o se descargan) otros. MB. */

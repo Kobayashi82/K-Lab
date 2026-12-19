@@ -81,6 +81,11 @@ pub struct Llm {
 }
 
 impl Llm {
+    /// Si K-Lab tiene ya el puerto de los modelos.
+    pub fn escuchando(&self) -> bool {
+        self.escucha.load(Ordering::Relaxed)
+    }
+
     /// Si hay una petición a medias de un motor de voz o, sin él, de los de lenguaje.
     pub fn atiende(&self, voz: Option<&str>) -> bool {
         self.peticiones.lock().unwrap().iter().any(|p| p.voz.as_deref() == voz && matches!(p.estado, "turno" | "motor" | "responde"))
@@ -434,6 +439,8 @@ struct Cargado {
     /// Quién lo ha usado el último, y cuándo.
     quien: Option<String>,
     cuando: Option<f64>,
+    /// No se descarga por no usarse (`--fijo`).
+    fijo: bool,
 }
 
 fn sin_variante(modelo: &str) -> &str {
@@ -451,7 +458,7 @@ pub fn estado_voz(app: &App, id: &str) -> Option<Value> {
     // El modelo, por el nombre de su carpeta.
     let modelo = p.modelos.first().and_then(|m| m.rsplit('\\').next()).unwrap_or(&p.nombre).to_string();
     let ultima = peticiones.first();
-    let cargados: Vec<Cargado> = (dicho["cargado"] == true).then(|| Cargado { modelo, estado: "ready".into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando) }).into_iter().collect();
+    let cargados: Vec<Cargado> = (dicho["cargado"] == true).then(|| Cargado { modelo, estado: "ready".into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando), fijo: false }).into_iter().collect();
     Some(json!({ "puerto": g.puerto, "motor": puerto, "escucha": app.llm.escucha.load(Ordering::Relaxed), "encendido": encendido, "cargados": cargados, "peticiones": peticiones }))
 }
 
@@ -470,7 +477,7 @@ pub fn estado(app: &App) -> Option<Value> {
         .map(|m| {
             let modelo = m["model"].as_str().unwrap_or_default().to_string();
             let ultima = peticiones.iter().find(|p| sin_variante(&p.modelo) == modelo);
-            Cargado { estado: m["state"].as_str().unwrap_or_default().into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando), modelo }
+            Cargado { estado: m["state"].as_str().unwrap_or_default().into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando), fijo: app.reposo.fijo(&modelo), modelo }
         })
         .collect();
     Some(json!({ "puerto": g.puerto, "motor": g.motor, "escucha": app.llm.escucha.load(Ordering::Relaxed), "encendido": encendido, "cargados": cargados, "peticiones": peticiones }))
@@ -488,6 +495,22 @@ pub fn descargar(app: &App, modelo: &str) -> Result<(), String> {
 }
 
 // ---------- Los modelos que sirve ----------
+
+/// Los modelos del archivo de Llama-Swap, con sus alias.
+pub fn nombres(app: &App) -> Vec<(String, Vec<String>)> {
+    let Ok((_, ruta, _)) = archivo_modelos(app) else { return Vec::new() };
+    let l = std::fs::read_to_string(ruta).ok().and_then(|s| klab_core::llamaswap::leer(&s.replace("\r\n", "\n")).ok()).unwrap_or_default();
+    l.into_iter().map(|m| (m.id, m.alias)).collect()
+}
+
+/// Los modelos que tiene cargados Llama-Swap.
+pub fn cargados(motor: u16) -> Vec<String> {
+    if !puertos_en_escucha().contains(&motor) {
+        return Vec::new();
+    }
+    let v = gpu::leer_de(&format!("http://127.0.0.1:{motor}/running")).unwrap_or_default();
+    v["running"].as_array().into_iter().flatten().filter(|m| m["state"] != "stopped").filter_map(|m| m["model"].as_str().map(str::to_string)).collect()
+}
 
 /// El archivo de modelos de Llama-Swap: de quién es, dónde está y dónde van sus copias.
 fn archivo_modelos(app: &App) -> anyhow::Result<(Programa, std::path::PathBuf, std::path::PathBuf)> {

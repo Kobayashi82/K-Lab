@@ -344,6 +344,11 @@ fn toast(app: &AppHandle, a: &Aviso) -> Result<()> {
     Ok(())
 }
 
+/// La respuesta a un comando, que no tiene ventana en la que decirla: sale siempre.
+pub fn decir(app: &AppHandle, titulo: &str, texto: &str) {
+    enviar(app, Aviso { titulo: titulo.into(), texto: texto.into(), destino: "#/resumen".into() });
+}
+
 /// Una de prueba, desde Ajustes.
 pub fn probar(app: &AppHandle) -> Result<()> {
     let a = Aviso { titulo: "Así avisa K-Lab".into(), texto: "Pulsa aquí para volver a los ajustes.".into(), destino: "#/ajustes".into() };

@@ -16,7 +16,12 @@ pub fn leer_de(direccion: &str) -> Option<Value> {
 
 /// Un POST; falla si no responde bien.
 pub fn enviar_a(direccion: &str, cuerpo: Option<Value>) -> Result<()> {
-    let p = agente(15).post(direccion);
+    enviar_a_en(direccion, cuerpo, 15)
+}
+
+/// Lo mismo, esperando como mucho estos segundos.
+pub fn enviar_a_en(direccion: &str, cuerpo: Option<Value>, segundos: u64) -> Result<()> {
+    let p = agente(segundos).post(direccion);
     let r = match cuerpo {
         Some(c) => p.send_json(c)?,
         None => p.send_empty()?,

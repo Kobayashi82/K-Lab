@@ -59,7 +59,7 @@ export default function Llm({ p }: { p: Ficha }) {
             <li key={m.modelo}>
               <span>
                 <strong>{m.modelo}</strong>
-                <small>{[CARGA[m.estado] ?? m.estado, m.quien && `último: ${m.quien}, hace ${hace(m.cuando)}`].filter(Boolean).join(" · ")}</small>
+                <small>{[CARGA[m.estado] ?? m.estado, m.fijo && "fijo: no se descarga solo", m.quien && `último: ${m.quien}, hace ${hace(m.cuando)}`].filter(Boolean).join(" · ")}</small>
               </span>
               {p.voz && !p.voz.recurso && <span className="tenue">en la CPU</span>}
                 <button type="button" className="btn btn-fantasma btn-icono btn-peq" title={p.voz && !p.voz.recurso ? "Descargarlo de la memoria" : "Descargarlo de la gráfica"} aria-label={`Descargar ${m.modelo}`} onClick={() => hacer("No se pudo descargar", () => (voz ? api.vozDescargar(p.id) : api.llmDescargar(m.modelo))).then(cargar)}>

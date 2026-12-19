@@ -1,7 +1,7 @@
 import * as api from "../api";
 import type { Ficha, Reposo } from "../api";
 import { useKLab } from "../estado";
-import Rato from "./Rato";
+import Rato, { rato } from "./Rato";
 
 /** Cuándo suelta su modelo y cuándo se cierra un motor: lo general, o lo suyo. */
 export default function SinUso({ p, reposo }: { p: Ficha; reposo: Reposo }) {
@@ -26,7 +26,7 @@ export default function SinUso({ p, reposo }: { p: Ficha; reposo: Reposo }) {
       )}
       <div className="ajuste-fila campo">
         <span>
-          Cerrarlo<small>{!p.ahora.encendido ? "Solo si lo abre K-Lab porque lo pide un programa." : reposo.de_klab ? "Lo ha abierto K-Lab: se cerrará solo." : "Esta vez no lo ha abierto K-Lab: no se cerrará solo."}</small>
+          Cerrarlo<small>{!p.ahora.encendido ? "Solo si lo abre K-Lab porque lo pide un programa." : reposo.de_klab ? (reposo.esta_vez ? `Esta vez, tras ${rato(reposo.esta_vez)} sin uso: se pidió al abrirlo.` : "Se cerrará solo.") : "Lo has abierto tú: no se cerrará solo."}</small>
         </span>
         <Rato valor={reposo.cerrar_min} general={foto.sin_uso.cerrar_min} poner={(v) => cambiar({ cerrar_min: v })} titulo="Cerrarlo" />
       </div>

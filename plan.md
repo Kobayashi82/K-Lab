@@ -303,9 +303,10 @@ música de Radio Slop. Sin hacer: los horarios de 5.4. Lo que cambió al hacerlo
 
 ### Fase 6: pasarela de voz
 
-**Hecha (2026-12-19).** El servicio está en `voz/servicio_voz.py` (Libra en la gráfica, Parakeet en la CPU; puerto 8084, solo en
-este PC) y se le habla por el 8082 de K-Lab, en `/v1/audio/`: una sola dirección para modelos y voz (`app/src/llm.rs`,
-`[voz]` en su manifiesto). Recurso `voz` en los turnos: compartido y de un programa cada vez, así Echo corta a Radio
+**Hecha (2026-12-19).** Cada motor es un programa aparte (usuario, 2026-12-19): Libra en la gráfica (`voz/libra`,
+puerto 8084) y Parakeet en la CPU (`voz/parakeet`, 8087), los dos solo en este PC. Se les habla por el
+8082 de K-Lab, en `/v1/audio/`: una sola dirección para modelos y voz (`app/src/llm.rs`,
+`[voz]` en sus manifiestos). Recurso `voz` en los turnos: compartido y de un programa cada vez, así Echo corta a Radio
 Slop aunque quepan los dos. Echo, Radio Slop y `voz.py` de K-Fitness ya lo usan. Medido: el audio es idéntico al de antes;
 una frase de 30 letras, 320 ms dentro de Echo y 340 por K-Lab; oír 4 s, 258 y 158 ms. Libra dice frases enteras: «en
 streaming» es frase a frase.

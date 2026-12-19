@@ -30,7 +30,7 @@ pub const RECURSOS: &[(&str, u32, bool)] = &[
     ("acemusic", 8200, false),
     ("comfyui", 10900, true),
     ("letras", 6600, false),
-    // Libra en el servicio de voz de K-Lab («libra» es el de un programa que lleva el suyo).
+    // La Libra de K-Lab, la de todos («libra» es el de un programa que lleva el suyo).
     ("voz", 2200, true),
 ];
 

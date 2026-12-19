@@ -280,9 +280,9 @@ impl App {
         self.programas.read().unwrap().iter().find_map(|p| p.pasarela.as_ref().map(|g| g.motor))
     }
 
-    /// El servicio de voz: dónde escucha y su recurso.
-    pub fn voz(&self) -> Option<(u16, String)> {
-        self.programas.read().unwrap().iter().find_map(|p| p.voz.as_ref().map(|v| (v.motor, v.recurso.clone())))
+    /// Los motores de voz que usan la gráfica: dónde escucha cada uno y su recurso.
+    pub fn voces(&self) -> Vec<(u16, String)> {
+        self.programas.read().unwrap().iter().filter_map(|p| p.voz.as_ref()).filter_map(|v| Some((v.motor, v.recurso.clone()?))).collect()
     }
 
     pub fn puerto_comfyui(&self) -> Option<u16> {

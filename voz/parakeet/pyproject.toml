@@ -1,0 +1,16 @@
+[project]
+name = "klab-parakeet"
+version = "0.1.0"
+description = "Parakeet (voz a texto) para K-Lab, con la API de audio de OpenAI"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.10",
+    "numpy>=2.5.5",
+    "onnx-asr[hub]>=0.12.0,<0.13",
+    "onnxruntime==1.32.0",
+    "soundfile>=0.14.0",
+    "soxr>=1.2.0",
+]
+
+[tool.uv]
+package = false

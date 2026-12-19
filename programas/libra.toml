@@ -1,0 +1,24 @@
+nombre = "Libra"
+categoria = "Voz"
+propio = true
+descripcion = "Texto a voz para todos los programas"
+notas = ["Una sola Libra para Echo, Radio Slop y los demás, en la gráfica.", "Se le habla por K-Lab, con la API de audio de OpenAI: http://127.0.0.1:8082/v1/audio/speech. Se abre sola con la primera petición."]
+carpeta = '{raiz}\K-Lab\voz\libra'
+gpu = ["voz"]
+suelta = "voz"
+version = { tipo = "paquete", nombre = "libra-tts" }
+python = [".venv"]
+modelos = ['{raiz}\Modelos\Voz\Libra']
+
+[voz]
+hace = "hablar"
+motor = 8084
+recurso = "voz"
+normal = true
+
+[[arrancar]]
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["servicio_libra.py", "--puerto", "8084", "--modelo", '..\..\..\Modelos\Voz\Libra'], entorno = { HF_HUB_OFFLINE = "1" } }
+
+[estado]
+puertos = [8084]
+procesos = [{ exe = "python.exe", contiene = "servicio_libra.py --puerto 8084" }]

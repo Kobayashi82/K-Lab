@@ -355,12 +355,18 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         }
         // Los modelos de lenguaje: lo cargado y quién pide qué (llm.rs).
         "llm" => serde_json::to_value(crate::llm::estado(&app)).map_err(|e| e.to_string()),
-        "voz" => serde_json::to_value(crate::llm::estado_voz(&app)).map_err(|e| e.to_string()),
-        // Libra, fuera de la gráfica (Parakeet va en la CPU), si nadie la está usando.
+        "voz" => serde_json::to_value(crate::llm::estado_voz(&app, a.get("id").and_then(Value::as_str).ok_or("falta el programa")?)).map_err(|e| e.to_string()),
+        // Un motor de voz, fuera de la memoria. El que usa la gráfica, solo si ningún turno lo está usando.
         "voz_descargar" => {
-            let (_, r) = app.voz().ok_or("no hay servicio de voz")?;
-            if tauri::async_runtime::block_on(app.reparto.liberar(&app, Some(&[r]))).is_empty() {
-                return Err("la está usando un programa".into());
+            let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
+            let v = app.manifiestos().into_iter().find(|p| p.id == id).and_then(|p| p.voz).ok_or("no es un motor de voz")?;
+            match v.recurso {
+                Some(r) => {
+                    if tauri::async_runtime::block_on(app.reparto.liberar(&app, Some(&[r]))).is_empty() {
+                        return Err("lo está usando un programa".into());
+                    }
+                }
+                None => crate::gpu::enviar_a(&format!("http://127.0.0.1:{}/descargar", v.motor), None).map_err(|e| format!("no se ha podido descargar: {e:#}"))?,
             }
             Ok(Value::Null)
         }

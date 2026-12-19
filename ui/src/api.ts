@@ -73,8 +73,8 @@ export interface Ficha {
   paquetes_sueltos: boolean;
   /** Si es el motor de los modelos de lenguaje. */
   pasarela: { puerto: number; motor: number } | null;
-  /** Si es el servicio de voz. */
-  voz: { motor: number; recurso: string } | null;
+  /** Si es un motor de voz. */
+  voz: { hace: "hablar" | "oir"; motor: number; recurso: string | null; normal: boolean } | null;
   nuevo: { cuando: number; ultima: string; hay: boolean; avisar: boolean; bytes: number | null; nodos: number; paquetes: number } | null;
   /** Se está mirando ahora si hay versiones nuevas. */
   mirando: boolean;
@@ -191,8 +191,8 @@ export const actualizar = (id: string, p: Pedido) => orden("actualizar", { id, c
 export const actualizarParar = (id: string) => orden("actualizar_parar", { id });
 export const actualizarVisto = (id: string) => orden("actualizar_visto", { id });
 export const llm = () => orden<EstadoLlm | null>("llm");
-export const voz = () => orden<EstadoLlm | null>("voz");
-export const vozDescargar = () => orden("voz_descargar");
+export const voz = (id: string) => orden<EstadoLlm | null>("voz", { id });
+export const vozDescargar = (id: string) => orden("voz_descargar", { id });
 export const llmDescargar = (modelo: string) => orden("llm_descargar", { modelo });
 export const elegir = (id: string, indice: number) => orden("elegir", { id, indice });
 export const imagen = (id: string) => orden<string | null>("imagen", { id });

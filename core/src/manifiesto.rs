@@ -83,7 +83,7 @@ pub struct Programa {
     /// Si es el motor de los modelos de lenguaje: los programas le hablan a través de K-Lab.
     #[serde(default)]
     pub pasarela: Option<Pasarela>,
-    /// Si es el servicio de voz: le llega lo de `/v1/audio/` por el puerto de la pasarela.
+    /// Si es un motor de voz: le llega su parte de `/v1/audio/` por el puerto de la pasarela.
     #[serde(default)]
     pub voz: Option<Voz>,
     /// Sus recursos en los turnos de la gráfica.
@@ -122,10 +122,24 @@ pub struct Pasarela {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Voz {
+    pub hace: HaceVoz,
     /// Donde escucha, en este PC.
     pub motor: u16,
-    /// El recurso de la gráfica del que habla (el que oye va en la CPU).
-    pub recurso: String,
+    /// Su recurso en los turnos de la gráfica. Sin él (va en la CPU), no se pide turno.
+    #[serde(default)]
+    pub recurso: Option<String>,
+    /// El que atiende cuando la petición no dice cuál (`model` = el id de su programa).
+    #[serde(default)]
+    pub normal: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HaceVoz {
+    /// Texto a voz.
+    Hablar,
+    /// Voz a texto.
+    Oir,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

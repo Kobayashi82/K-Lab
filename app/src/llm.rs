@@ -4,8 +4,9 @@
 //! - pide el turno de la gráfica (reparto.rs) por los programas que no lo piden, como Open WebUI;
 //! - apunta quién pide qué modelo y lo que tarda, para enseñarlo en la ficha.
 //!
-//! Lo de `/v1/audio/` va al servicio de voz (`[voz]` en su manifiesto), con el mismo trato: los programas tienen una sola
-//! dirección para todo. Hablar pide turno; oír, que va en la CPU, no.
+//! Lo de `/v1/audio/` va a los motores de voz (`[voz]` en su manifiesto), con el mismo trato: los programas tienen una sola
+//! dirección para todo. Cada motor es un programa; cuál atiende lo dice `model` (su id) o, si no, es el normal de los que
+//! hablan o de los que oyen. El que usa la gráfica pide turno; el que va en la CPU, no.
 //!
 //! Qué puerto, qué motor y qué recurso usa cada modelo lo dice el manifiesto (`[pasarela]`). Si el puerto está ocupado
 //! (Llama-Swap abierto a mano sin K-Lab lo coge él), se espera a que quede libre.
@@ -25,7 +26,7 @@ use axum::{
     http::{HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use klab_core::{Programa, estado::puertos_en_escucha, manifiesto::Pasarela, red};
+use klab_core::{Programa, estado::puertos_en_escucha, manifiesto::{HaceVoz, Pasarela, Voz}, red};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -53,8 +54,8 @@ pub struct Peticion {
     /// Quién la hace: el programa, el ejecutable o la dirección desde la que llega.
     quien: String,
     modelo: String,
-    /// Es del servicio de voz.
-    voz: bool,
+    /// El motor de voz que la atiende, si es de voz.
+    voz: Option<String>,
     /// `turno` (espera la gráfica), `motor` (el modelo carga o piensa), `responde`, `bien`, `mal` o `cortada`.
     estado: &'static str,
     codigo: Option<u16>,
@@ -87,6 +88,29 @@ impl Llm {
 /// El programa que hace de motor de la pasarela (Llama-Swap).
 fn motor(app: &App) -> Option<(Programa, Pasarela)> {
     app.manifiestos().into_iter().find_map(|p| p.pasarela.clone().map(|g| (p, g)))
+}
+
+/// El motor de voz al que le toca una petición de `/v1/audio/`.
+fn motor_de_voz(lista: Vec<Programa>, ruta: &str, modelo: &str) -> Option<(Programa, Voz)> {
+    let mut de_voz: Vec<(Programa, Voz)> = lista.into_iter().filter_map(|p| p.voz.clone().map(|v| (p, v))).collect();
+    // Cargar vale para cualquiera, pero solo por su nombre.
+    if ruta == "/v1/audio/load" {
+        return de_voz.into_iter().find(|(p, _)| p.id == modelo);
+    }
+    let hace = if ruta == "/v1/audio/transcriptions" { HaceVoz::Oir } else { HaceVoz::Hablar };
+    de_voz.retain(|(_, v)| v.hace == hace);
+    // Los nombres de OpenAI (tts-1, whisper-1) no son de ninguno: el normal.
+    let i = de_voz.iter().position(|(p, _)| p.id == modelo).or_else(|| de_voz.iter().position(|(_, v)| v.normal)).unwrap_or(0);
+    (i < de_voz.len()).then(|| de_voz.swap_remove(i))
+}
+
+/// El `model` de una petición: en JSON o, si lleva un archivo, en su campo del formulario.
+fn modelo_de(ruta: &str, cuerpo: &[u8]) -> String {
+    static RE: std::sync::LazyLock<regex::bytes::Regex> = std::sync::LazyLock::new(|| regex::bytes::Regex::new(r#"(?-u)name="?model"?[^\r\n]*\r\n(?:[^\r\n]+\r\n)*\r\n([^\r\n]*)\r\n"#).unwrap());
+    if ruta == "/v1/audio/transcriptions" {
+        return RE.captures(cuerpo).map(|m| String::from_utf8_lossy(&m[1]).into_owned()).unwrap_or_default();
+    }
+    serde_json::from_slice::<Value>(cuerpo).ok().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default()
 }
 
 // ---------- Escuchar ----------
@@ -126,17 +150,16 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
     let ruta = req.uri().path().to_string();
     let puerto = g.puerto;
     let audio = ruta.starts_with("/v1/audio/");
-    // Lo de voz, a su servicio; lo demás, a Llama-Swap.
-    let (p, motor, voz) = if audio {
-        let Some((p, v)) = app.state::<App>().manifiestos().into_iter().find_map(|p| p.voz.clone().map(|v| (p, v))) else { return fallo(StatusCode::SERVICE_UNAVAILABLE, "K-Lab no tiene servicio de voz") };
-        (p, v.motor, Some(v.recurso))
-    } else {
-        (p, g.motor, None)
+    let voz_para = |modelo: &str| {
+        motor_de_voz(app.state::<App>().manifiestos(), &ruta, modelo).ok_or_else(|| match ruta.as_str() {
+            "/v1/audio/load" => fallo(StatusCode::BAD_REQUEST, &format!("no hay ningún motor de voz «{modelo}»")),
+            _ => fallo(StatusCode::SERVICE_UNAVAILABLE, "K-Lab no tiene ningún motor de voz para eso"),
+        })
     };
     // Preguntar qué hay cargado no arranca nada.
     let arranca = ruta.starts_with("/v1/") || ruta.starts_with("/upstream/");
     if !arranca {
-        if !puertos_en_escucha().contains(&motor) {
+        if !puertos_en_escucha().contains(&g.motor) {
             return match ruta.as_str() {
                 "/running" => axum::Json(json!({ "running": [] })).into_response(),
                 "/health" | "/unload" => "OK".into_response(),
@@ -144,9 +167,19 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
                 _ => (StatusCode::SERVICE_UNAVAILABLE, format!("{} está cerrado. Se abre solo cuando un programa pide un modelo.", p.nombre)).into_response(),
             };
         }
-        return crate::pasarela::pasar(req, "", motor).await;
+        return crate::pasarela::pasar(req, "", g.motor).await;
     }
     if req.method() != Method::POST {
+        // Las voces que hay: `?model=` dice de cuál.
+        let (p, motor) = if audio {
+            let modelo = req.uri().query().unwrap_or_default().split('&').find_map(|x| x.strip_prefix("model=")).unwrap_or_default().to_string();
+            match voz_para(&modelo) {
+                Ok((p, v)) => (p, v.motor),
+                Err(r) => return r,
+            }
+        } else {
+            (p, g.motor)
+        };
         return match asegurar(&app, &p, motor).await {
             Ok(()) => crate::pasarela::pasar(req, "", motor).await,
             Err(e) => fallo(StatusCode::SERVICE_UNAVAILABLE, &e),
@@ -159,16 +192,22 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
     partes.headers.remove(header::TRANSFER_ENCODING);
     partes.headers.remove(header::EXPECT);
     partes.headers.insert(header::CONTENT_LENGTH, HeaderValue::from(cuerpo.len()));
-    let modelo = match ruta.as_str() {
-        "/v1/audio/speech" => "Hablar".into(),
-        "/v1/audio/transcriptions" => "Oír".into(),
-        "/v1/audio/load" => "Cargar".into(),
-        _ => serde_json::from_slice::<Value>(&cuerpo).ok().and_then(|v| v["model"].as_str().map(str::to_string)).unwrap_or_default(),
-    };
-    // Parakeet va en la CPU: ni oír ni cargarlo necesitan la gráfica.
-    let recurso = match &voz {
-        Some(r) => (ruta == "/v1/audio/speech" || (ruta == "/v1/audio/load" && !cuerpo.windows(8).any(|w| w == b"parakeet"))).then(|| r.clone()),
-        None => g.recurso(&modelo).map(str::to_string),
+    let pedido = modelo_de(&ruta, &cuerpo);
+    // Lo de voz, a su motor; lo demás, a Llama-Swap.
+    let (p, motor, voz, recurso, modelo) = if audio {
+        let (p, v) = match voz_para(&pedido) {
+            Ok(x) => x,
+            Err(r) => return r,
+        };
+        let que = match ruta.as_str() {
+            "/v1/audio/load" => "Cargar",
+            "/v1/audio/transcriptions" => "Oír",
+            _ => "Hablar",
+        };
+        let id = p.id.clone();
+        (p, v.motor, Some(id), v.recurso, que.to_string())
+    } else {
+        (p, g.motor, None, g.recurso(&pedido).map(str::to_string), pedido)
     };
     let req = Request::from_parts(partes, Body::from(cuerpo));
 
@@ -180,12 +219,12 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
     let id = llm.siguiente.fetch_add(1, Ordering::Relaxed);
     {
         let mut l = llm.peticiones.lock().unwrap();
-        l.push_front(Peticion { id, cuando: ahora(), programa, quien: quien.clone(), modelo, voz: audio, estado: "turno", codigo: None, turno_s: None, primera_s: None, total_s: None, tokens: None });
+        l.push_front(Peticion { id, cuando: ahora(), programa, quien: quien.clone(), modelo, voz: voz.clone(), estado: "turno", codigo: None, turno_s: None, primera_s: None, total_s: None, tokens: None });
         // Echo pide mucha voz: que no se lleve por delante las de los modelos.
         let mut quedan = RECORDADAS;
         l.retain(|p| {
-            let sobra = p.voz == audio && quedan == 0;
-            quedan = quedan.saturating_sub(usize::from(p.voz == audio));
+            let sobra = p.voz == voz && quedan == 0;
+            quedan = quedan.saturating_sub(usize::from(p.voz == voz));
             !sobra
         });
     }
@@ -363,21 +402,18 @@ fn sin_variante(modelo: &str) -> &str {
     modelo.split(':').next().unwrap_or(modelo)
 }
 
-/// Lo mismo, del servicio de voz.
-pub fn estado_voz(app: &App) -> Option<Value> {
+/// Lo mismo, de un motor de voz.
+pub fn estado_voz(app: &App, id: &str) -> Option<Value> {
     let (_, g) = motor(app)?;
-    let (puerto, _) = app.voz()?;
+    let p = app.manifiestos().into_iter().find(|p| p.id == id)?;
+    let puerto = p.voz?.motor;
     let encendido = puertos_en_escucha().contains(&puerto);
-    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| p.voz).cloned().collect();
+    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| p.voz.as_deref() == Some(id)).cloned().collect();
     let dicho = encendido.then(|| gpu::leer_de(&format!("http://127.0.0.1:{puerto}/estado"))).flatten().unwrap_or_default();
-    let cargados: Vec<Cargado> = [("libra", "Libra", "Hablar"), ("parakeet", "Parakeet v3", "Oír")]
-        .into_iter()
-        .filter(|m| dicho[m.0] == true)
-        .map(|(_, nombre, que)| {
-            let ultima = peticiones.iter().find(|p| p.modelo == que);
-            Cargado { modelo: nombre.into(), estado: "ready".into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando) }
-        })
-        .collect();
+    // El modelo, por el nombre de su carpeta.
+    let modelo = p.modelos.first().and_then(|m| m.rsplit('\\').next()).unwrap_or(&p.nombre).to_string();
+    let ultima = peticiones.first();
+    let cargados: Vec<Cargado> = (dicho["cargado"] == true).then(|| Cargado { modelo, estado: "ready".into(), quien: ultima.map(|p| p.quien.clone()), cuando: ultima.map(|p| p.cuando) }).into_iter().collect();
     Some(json!({ "puerto": g.puerto, "motor": puerto, "escucha": app.llm.escucha.load(Ordering::Relaxed), "encendido": encendido, "cargados": cargados, "peticiones": peticiones }))
 }
 
@@ -385,7 +421,7 @@ pub fn estado_voz(app: &App) -> Option<Value> {
 pub fn estado(app: &App) -> Option<Value> {
     let (_, g) = motor(app)?;
     let encendido = puertos_en_escucha().contains(&g.motor);
-    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| !p.voz).cloned().collect();
+    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| p.voz.is_none()).cloned().collect();
     let dicho = encendido.then(|| gpu::leer_de(&format!("http://127.0.0.1:{}/running", g.motor))).flatten();
     let cargados: Vec<Cargado> = dicho
         .as_ref()
@@ -416,6 +452,31 @@ pub fn descargar(app: &App, modelo: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_modelo_de_una_peticion() {
+        let form = b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\n\xff\x00\r\n--x\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nparakeet\r\n--x--\r\n";
+        assert_eq!(modelo_de("/v1/audio/transcriptions", form), "parakeet");
+        assert_eq!(modelo_de("/v1/audio/transcriptions", b"--x--\r\n"), "");
+        assert_eq!(modelo_de("/v1/audio/speech", br#"{"model":"tts-1"}"#), "tts-1");
+    }
+
+    #[test]
+    fn cada_peticion_de_voz_a_su_motor() {
+        let p = |id: &str, hace: &str, normal: bool| {
+            let mut p: Programa = toml::from_str(&format!("nombre = \"{id}\"\ncategoria = \"Voz\"\ncarpeta = \"x\"\n[voz]\nhace = \"{hace}\"\nmotor = 1\nnormal = {normal}")).unwrap();
+            p.id = id.into();
+            p
+        };
+        let lista = || vec![p("a-otra", "hablar", false), p("libra", "hablar", true), p("parakeet", "oir", true)];
+        let toca = |ruta: &str, modelo: &str| motor_de_voz(lista(), ruta, modelo).map(|x| x.0.id);
+        assert_eq!(toca("/v1/audio/speech", "tts-1").as_deref(), Some("libra"));
+        assert_eq!(toca("/v1/audio/speech", "a-otra").as_deref(), Some("a-otra"));
+        assert_eq!(toca("/v1/audio/speech", "parakeet").as_deref(), Some("libra"));
+        assert_eq!(toca("/v1/audio/transcriptions", "whisper-1").as_deref(), Some("parakeet"));
+        assert_eq!(toca("/v1/audio/load", "parakeet").as_deref(), Some("parakeet"));
+        assert_eq!(toca("/v1/audio/load", "nada"), None);
+    }
 
     #[test]
     fn lee_los_tokens_del_final() {

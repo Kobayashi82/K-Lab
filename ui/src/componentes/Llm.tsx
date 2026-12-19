@@ -38,7 +38,7 @@ export default function Llm({ p }: { p: Ficha }) {
   const { hacer } = useKLab();
   const [d, setD] = useState<EstadoLlm | null>(null);
   const voz = !!p.voz;
-  const cargar = useCallback(() => (voz ? api.voz() : api.llm()).then(setD, () => {}), [voz]);
+  const cargar = useCallback(() => (voz ? api.voz(p.id) : api.llm()).then(setD, () => {}), [voz, p.id]);
   useEffect(() => {
     cargar();
     const t = setInterval(cargar, CADA);
@@ -61,18 +61,15 @@ export default function Llm({ p }: { p: Ficha }) {
                 <strong>{m.modelo}</strong>
                 <small>{[CARGA[m.estado] ?? m.estado, m.quien && `último: ${m.quien}, hace ${hace(m.cuando)}`].filter(Boolean).join(" · ")}</small>
               </span>
-              {voz && m.modelo !== "Libra" ? (
-                <span className="tenue">en la CPU</span>
-              ) : (
-                <button type="button" className="btn btn-fantasma btn-icono btn-peq" title="Descargarlo de la gráfica" aria-label={`Descargar ${m.modelo} de la gráfica`} onClick={() => hacer("No se pudo descargar", () => (voz ? api.vozDescargar() : api.llmDescargar(m.modelo))).then(cargar)}>
+              {p.voz && !p.voz.recurso && <span className="tenue">en la CPU</span>}
+                <button type="button" className="btn btn-fantasma btn-icono btn-peq" title={p.voz && !p.voz.recurso ? "Descargarlo de la memoria" : "Descargarlo de la gráfica"} aria-label={`Descargar ${m.modelo}`} onClick={() => hacer("No se pudo descargar", () => (voz ? api.vozDescargar(p.id) : api.llmDescargar(m.modelo))).then(cargar)}>
                   <LogOut size={14} />
                 </button>
-              )}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="tenue act-nota">{d.encendido ? "Ninguno cargado." : `${p.nombre} está cerrado: se abre solo cuando un programa ${voz ? "quiere hablar u oír" : "pide un modelo"}.`}</p>
+        <p className="tenue act-nota">{d.encendido ? "Ninguno cargado." : `${p.nombre} está cerrado: se abre solo cuando un programa ${voz ? "lo necesita" : "pide un modelo"}.`}</p>
       )}
       {d.peticiones.length > 0 && (
         <div className="llm-tabla">

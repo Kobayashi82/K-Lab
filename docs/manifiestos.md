@@ -108,16 +108,23 @@ motor = 8083
 turnos = [{ modelo = "code64k" }, { modelo = "qwen4", recurso = "qwen4" }, { recurso = "bonsai" }]
 ```
 
-## Servicio de voz
+## Motores de voz
 
-Solo en uno (`voz.toml`). Lo que llega a `/v1/audio/` por el puerto de la pasarela va a `motor`; hablar pide turno de
-`recurso`, y oír no, que va en la CPU. Se arranca solo con la primera petición. La API, en `voz/servicio_voz.py`.
+Cada motor es un programa (`libra.toml`, `parakeet.toml`), con su carpeta, su entorno y su proceso. Lo que llega a
+`/v1/audio/` por el puerto de la pasarela va al que diga `model` (el id del programa) y, si no dice ninguno, al `normal`
+de los que hablan o de los que oyen. Se arranca solo con la primera petición. Con `recurso`, pide turno de la gráfica;
+sin él (en la CPU), no.
 
 ```toml
 [voz]
+hace = "hablar"   # o "oir"
 motor = 8084
 recurso = "voz"
+normal = true
 ```
+
+Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manifiesto y, si usa la gráfica, su recurso en
+`core/src/turnos.rs`.
 
 ## Lanzadores
 

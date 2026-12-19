@@ -136,7 +136,38 @@ pub struct Voz {
     pub normal: bool,
     /// Las voces que tiene, para compararlas en el Sandbox.
     #[serde(default)]
-    pub voces: Vec<String>,
+    pub voces: Voces,
+    /// Los idiomas que sabe (es, en...). Sin ellos, no se sabe.
+    #[serde(default)]
+    pub idiomas: Vec<String>,
+    /// Si puede hablar con la voz de una muestra.
+    #[serde(default)]
+    pub clona: bool,
+}
+
+/// Las voces de un motor: una lista, si valen para todos sus idiomas, o las de cada idioma.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Voces {
+    Todas(Vec<String>),
+    PorIdioma(std::collections::BTreeMap<String, Vec<String>>),
+}
+
+impl Default for Voces {
+    fn default() -> Self {
+        Voces::Todas(Vec::new())
+    }
+}
+
+impl Voces {
+    /// Las que hablan un idioma; sin él, todas.
+    pub fn de(&self, idioma: Option<&str>) -> Vec<String> {
+        match (self, idioma) {
+            (Voces::Todas(l), _) => l.clone(),
+            (Voces::PorIdioma(m), Some(i)) => m.get(i).cloned().unwrap_or_default(),
+            (Voces::PorIdioma(m), None) => m.values().flatten().cloned().collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail, ensure};
-use klab_core::manifiesto::{HaceVoz, Orden};
+use klab_core::manifiesto::{HaceVoz, Orden, Voces};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -31,7 +31,11 @@ struct Candidato {
     nombre: String,
     hace: HaceVoz,
     #[serde(default)]
-    voces: Vec<String>,
+    voces: Voces,
+    #[serde(default)]
+    idiomas: Vec<String>,
+    #[serde(default)]
+    clona: bool,
     /// Si va en la gráfica.
     #[serde(default)]
     grafica: bool,
@@ -49,7 +53,9 @@ pub struct Motor {
     id: String,
     nombre: String,
     hace: HaceVoz,
-    voces: Vec<String>,
+    voces: Voces,
+    idiomas: Vec<String>,
+    clona: bool,
     grafica: bool,
     pub mib: u32,
     carpeta: PathBuf,
@@ -66,7 +72,7 @@ fn de_klab(app: &App) -> Vec<Motor> {
             let suyo = v.motor.to_string();
             consola.argumentos.iter_mut().filter(|a| **a == suyo).for_each(|a| *a = PUERTO.into());
             let carpeta = p.carpeta(&app.raiz);
-            Some(Motor { grafica: v.recurso.is_some(), mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, carpeta, consola })
+            Some(Motor { grafica: v.recurso.is_some(), mib: MIB, modelos: p.modelos.iter().map(|m| carpeta.join(app.raiz.expandir(m))).collect(), id: p.id, nombre: p.nombre, hace: v.hace, voces: v.voces, idiomas: v.idiomas, clona: v.clona, carpeta, consola })
         })
         .collect()
 }
@@ -90,21 +96,21 @@ fn leer(t: &str, id: &str, carpeta: PathBuf, expandir: &dyn Fn(&str) -> String) 
     ensure!(c.consola.argumentos.iter().any(|a| a.contains(PUERTO)), "a sus argumentos les falta {PUERTO}");
     let modelos = c.modelos.iter().map(|m| carpeta.join(expandir(m))).collect();
     let consola = Orden { ejecutar: expandir(&c.consola.ejecutar), ..c.consola };
-    Ok(Motor { id: limpio(id), nombre: c.nombre, hace: c.hace, voces: c.voces, grafica: c.grafica, mib: c.mib.unwrap_or(MIB), carpeta, consola, modelos })
+    Ok(Motor { id: limpio(id), nombre: c.nombre, hace: c.hace, voces: c.voces, idiomas: c.idiomas, clona: c.clona, grafica: c.grafica, mib: c.mib.unwrap_or(MIB), carpeta, consola, modelos })
 }
 
 fn le_toca(tipo: Tipo, hace: HaceVoz) -> bool {
     matches!((tipo, hace), (Tipo::Hablar, HaceVoz::Hablar) | (Tipo::Oir, HaceVoz::Oir))
 }
 
-/// Cada voz de un motor es uno que comparar.
-pub fn modelos(app: &App, tipo: Tipo) -> Vec<Modelo> {
+/// Los motores que hay para una prueba, cada uno con las voces que puede usar en ella. Los que no valen, con el motivo.
+pub fn modelos(app: &App, tipo: Tipo, idioma: Option<&str>, clonar: bool) -> Vec<Modelo> {
     let mut v = Vec::new();
     for m in de_klab(app).into_iter().map(Ok).chain(candidatos(app)) {
         match m {
-            Ok(m) if le_toca(tipo, m.hace) => v.extend(m.como_modelos()),
+            Ok(m) if le_toca(tipo, m.hace) => v.push(m.como_modelo(idioma, clonar)),
             Ok(_) => {}
-            Err((nombre, motivo)) => v.push(Modelo { clave: format!("voz:{}", limpio(&nombre)), nombre, variante: None, bytes: None, motivo: Some(motivo), donde: None }),
+            Err((nombre, motivo)) => v.push(Modelo { clave: format!("voz:{}", limpio(&nombre)), nombre, variante: None, bytes: None, motivo: Some(motivo), donde: None, voces: Vec::new() }),
         }
     }
     v
@@ -119,16 +125,22 @@ impl Motor {
         Ok((m, voz))
     }
 
-    fn como_modelos(&self) -> Vec<Modelo> {
-        let uno = |clave: String, nombre: String| {
-            let donde = Some(if self.grafica { Donde::Grafica } else { Donde::Cpu });
-            let exe = self.carpeta.join(&self.consola.ejecutar);
-            Modelo { clave, nombre, variante: None, bytes: None, motivo: (!exe.is_file()).then(|| format!("falta {}", exe.display())), donde }
+    fn como_modelo(&self, idioma: Option<&str>, clonar: bool) -> Modelo {
+        let voces = if clonar { Vec::new() } else { self.voces.de(idioma) };
+        let exe = self.carpeta.join(&self.consola.ejecutar);
+        let hace = if self.hace == HaceVoz::Oir { "entiende" } else { "habla" };
+        let motivo = if !exe.is_file() {
+            Some(format!("falta {}", exe.display()))
+        } else if let Some(i) = idioma.filter(|i| !self.idiomas.is_empty() && !self.idiomas.iter().any(|x| x == i)) {
+            Some(if let [solo] = &self.idiomas[..] { format!("solo {hace} {}", nombre_de(solo)) } else { format!("no {hace} {}", nombre_de(i)) })
+        } else if clonar && !self.clona {
+            Some("no clona voces".into())
+        } else if !clonar && voces.is_empty() && self.voces != Voces::default() {
+            Some("no tiene voces en ese idioma".into())
+        } else {
+            None
         };
-        if self.voces.is_empty() {
-            return vec![uno(format!("voz:{}", self.id), self.nombre.clone())];
-        }
-        self.voces.iter().map(|v| uno(format!("voz:{}:{v}", self.id), format!("{} · {}", self.nombre, con_mayuscula(v)))).collect()
+        Modelo { clave: format!("voz:{}", self.id), nombre: self.nombre.clone(), variante: None, bytes: None, motivo, donde: Some(if self.grafica { Donde::Grafica } else { Donde::Cpu }), voces }
     }
 
     /// La orden que lo lanza en ese puerto, con sus archivos fuera de la caché de Windows.
@@ -144,6 +156,26 @@ impl Motor {
         c.envs(self.consola.entorno.iter().map(|(k, v)| (k, app.raiz.expandir(v))));
         Ok(c)
     }
+}
+
+/// Un motor con una de sus voces, que es lo que se compara.
+pub fn con_voz(m: &Modelo, voz: &str) -> Modelo {
+    Modelo { clave: format!("{}:{voz}", m.clave), nombre: format!("{} · {}", m.nombre, con_mayuscula(voz)), voces: Vec::new(), ..m.clone() }
+}
+
+/// El modelo que pide una clave (`voz:<motor>` o `voz:<motor>:<voz>`) entre los que hay para la prueba.
+pub fn elegido(hay: &[Modelo], clave: &str) -> Option<Modelo> {
+    if let Some(m) = hay.iter().find(|m| m.clave == clave) {
+        return Some(m.voces.first().map_or_else(|| m.clone(), |v| con_voz(m, v)));
+    }
+    let (motor, voz) = clave.rsplit_once(':')?;
+    let m = hay.iter().find(|m| m.clave == motor)?;
+    m.voces.iter().any(|v| v == voz).then(|| con_voz(m, voz))
+}
+
+fn nombre_de(idioma: &str) -> &str {
+    const NOMBRES: [(&str, &str); 10] = [("es", "español"), ("en", "inglés"), ("fr", "francés"), ("de", "alemán"), ("it", "italiano"), ("pt", "portugués"), ("ru", "ruso"), ("ja", "japonés"), ("ko", "coreano"), ("zh", "chino")];
+    NOMBRES.iter().find(|(i, _)| *i == idioma).map_or(idioma, |(_, n)| n)
 }
 
 fn enfriar(p: &Path, hondo: u8) {
@@ -169,9 +201,15 @@ pub struct Hecho {
     pub respuestas: Vec<Respuesta>,
 }
 
-/// Lo deja con el modelo cargado.
-pub fn cargar(base: &str) -> Result<()> {
-    let r = agente().post(format!("{base}/v1/audio/load")).send_empty().context("no responde")?;
+/// La voz que hay que clonar, como se le dice a un motor: su archivo, que está en este PC, y lo que dice.
+fn muestra(app: &App, p: &Prueba) -> Result<Value> {
+    let Some(m) = &p.muestra else { return Ok(json!({})) };
+    Ok(json!({ "muestra": Carpetas::de(app).audio(&m.audio)?, "muestra_texto": m.texto }))
+}
+
+/// Lo deja con el modelo cargado. La voz que haya que clonar se le da ya: algunos la preparan antes de cargar lo demás.
+pub fn cargar(app: &App, base: &str, p: &Prueba) -> Result<()> {
+    let r = agente().post(format!("{base}/v1/audio/load")).send_json(muestra(app, p)?).context("no responde")?;
     leida(r).map(|_| ()).context("no ha cargado su modelo")
 }
 
@@ -179,7 +217,7 @@ pub fn cargar(base: &str) -> Result<()> {
 pub fn pasar(app: &App, base: &str, voz: Option<&str>, p: &Prueba, inicio: Instant, carpeta: &Path, sigue: &dyn Fn() -> bool, hechos: &dyn Fn(usize)) -> Result<Hecho> {
     let uno = |n: usize| -> Respuesta {
         let mut r = Respuesta::default();
-        let x = if p.tipo == Tipo::Oir { oir(app, base, p, n, &mut r) } else { hablar(base, voz, p, n, carpeta, &mut r) };
+        let x = if p.tipo == Tipo::Oir { oir(app, base, p, n, &mut r) } else { hablar(app, base, voz, p, n, carpeta, &mut r) };
         if let Err(e) = x {
             r.error = Some(format!("{e:#}"));
         }
@@ -209,8 +247,11 @@ pub fn pasar(app: &App, base: &str, voz: Option<&str>, p: &Prueba, inicio: Insta
     Ok(Hecho { frio_s, caliente_s, tps: if trabajo > 0.0 { audio / trabajo } else { 0.0 }, respuestas })
 }
 
-fn hablar(base: &str, voz: Option<&str>, p: &Prueba, n: usize, carpeta: &Path, r: &mut Respuesta) -> Result<()> {
-    let mut cuerpo = json!({ "input": p.textos[n].texto, "response_format": "wav", "seed": p.ajustes.semilla });
+fn hablar(app: &App, base: &str, voz: Option<&str>, p: &Prueba, n: usize, carpeta: &Path, r: &mut Respuesta) -> Result<()> {
+    let mut cuerpo = muestra(app, p)?;
+    cuerpo["input"] = json!(p.textos[n].texto);
+    cuerpo["response_format"] = json!("wav");
+    cuerpo["seed"] = json!(p.ajustes.semilla);
     if let Some(v) = voz {
         cuerpo["voice"] = json!(v);
     }
@@ -330,11 +371,15 @@ fn nivel(muestras: &[f64], trozo: usize) -> f64 {
     (100.0 * (voz.iter().sum::<f64>() / voz.len() as f64).log10()).round() / 10.0
 }
 
-/// Que un audio para las pruebas de oír sea como los deja la interfaz: 16 kHz, un canal y 16 bits.
-pub fn comprobar_audio(b: &[u8]) -> Result<()> {
+/// Que un audio sea como los deja la interfaz: un canal, 16 bits y 16 kHz; la muestra de una voz, 44,1 kHz, para no perderla.
+pub fn comprobar_audio(b: &[u8], muestra: bool) -> Result<()> {
     let w = Wav::leer(b).context("no es un audio WAV")?;
-    ensure!((w.hz, w.canales, w.bits) == (16_000, 1, 16), "el audio tiene que ir a 16 kHz, en un canal y con 16 bits");
-    ensure!((0.2..=300.0).contains(&w.segundos), "el audio tiene que durar entre 0,2 segundos y 5 minutos");
+    ensure!((w.hz, w.canales, w.bits) == (if muestra { 44_100 } else { 16_000 }, 1, 16), "el audio no está como tiene que estar");
+    if muestra {
+        ensure!((3.0..=30.5).contains(&w.segundos), "la muestra de una voz tiene que durar entre 3 y 30 segundos");
+    } else {
+        ensure!((0.2..=300.0).contains(&w.segundos), "el audio tiene que durar entre 0,2 segundos y 5 minutos");
+    }
     ensure!(w.nivel > -90.0, "en el audio no se oye nada");
     Ok(())
 }
@@ -367,18 +412,30 @@ pub mod tests {
 
     #[test]
     fn que_audios_valen() {
-        comprobar_audio(&wav(16_000, 1.0, 0.5)).unwrap();
+        comprobar_audio(&wav(16_000, 1.0, 0.5), false).unwrap();
+        comprobar_audio(&wav(44_100, 5.0, 0.5), true).unwrap();
+        assert!(comprobar_audio(&wav(44_100, 1.0, 0.5), true).is_err() && comprobar_audio(&wav(16_000, 5.0, 0.5), true).is_err());
         for malo in [wav(44_100, 1.0, 0.5), wav(16_000, 0.1, 0.5), wav(16_000, 1.0, 0.0), b"OggS".to_vec()] {
-            assert!(comprobar_audio(&malo).is_err());
+            assert!(comprobar_audio(&malo, false).is_err());
         }
     }
 
     #[test]
     fn lee_un_candidato() {
-        let t = "nombre = \"Otro\"\nhace = \"hablar\"\nvoces = [\"ana\", \"luis\"]\ngrafica = true\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"--port\", \"{puerto}\"]";
-        let m = leer(t, "Otro Motor", "c".into(), &str::to_string).unwrap();
-        let l: Vec<_> = m.como_modelos().into_iter().map(|m| (m.clave, m.nombre, m.motivo.is_some())).collect();
-        assert_eq!(l, [("voz:otro-motor:ana".into(), "Otro · Ana".into(), true), ("voz:otro-motor:luis".into(), "Otro · Luis".into(), true)]);
+        let t = "nombre = \"Otro\"\nhace = \"hablar\"\nidiomas = [\"es\", \"en\"]\ngrafica = true\n[voces]\nes = [\"ana\", \"luis\"]\nen = [\"tom\"]\n[consola]\nejecutar = \"x.exe\"\nargumentos = [\"--port\", \"{puerto}\"]";
+        let dir = tempfile::tempdir().unwrap();
+        let m = leer(t, "Otro Motor", dir.path().into(), &str::to_string).unwrap();
+        assert!(m.como_modelo(None, false).motivo.unwrap().starts_with("falta"));
+        std::fs::write(dir.path().join("x.exe"), "").unwrap();
+        let por_que = |i, c| m.como_modelo(i, c).motivo;
+        assert_eq!((por_que(Some("es"), false), por_que(Some("fr"), false), por_que(Some("es"), true)), (None, Some("no habla francés".into()), Some("no clona voces".into())));
+        let (es, todas) = (m.como_modelo(Some("es"), false), m.como_modelo(None, false));
+        assert_eq!((es.clave.as_str(), es.voces.len(), todas.voces.len()), ("voz:otro-motor", 2, 3));
+        let pide = |c| elegido(std::slice::from_ref(&es), c).map(|m| (m.clave, m.nombre, m.voces.len()));
+        assert_eq!(pide("voz:otro-motor:luis"), Some(("voz:otro-motor:luis".into(), "Otro · Luis".into(), 0)));
+        // Sin decir cuál, la primera; la de otro idioma, no.
+        assert_eq!(pide("voz:otro-motor").unwrap().0, "voz:otro-motor:ana");
+        assert!(pide("voz:otro-motor:tom").is_none() && pide("voz:nada").is_none());
         assert!(leer(&t.replace("{puerto}", "80"), "x", "c".into(), &str::to_string).is_err() && leer("nombre = 1", "x", "c".into(), &str::to_string).is_err());
     }
 

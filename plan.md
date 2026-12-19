@@ -371,12 +371,13 @@ se ven aparte. Los GGUF los carga un `llama-server` del Sandbox (gráfica o CPU)
 
 **Voz: hecho, en los dos sentidos** (`sandbox/voz.rs`). Se habla directamente con cada motor, sin pasar por Echo ni por ningún otro
 programa: el Sandbox abre uno propio en un puerto libre, y el que usan los programas no se toca.
-- **Hablar**: cada voz de cada motor (`voces` en `[voz]` de su manifiesto) lee los mismos textos. Se juzga de oído, a ciegas si se
-  quiere, y todas suenan al mismo volumen.
-- **Oír**: audios (elegidos o grabados con el micrófono) y lo que dicen. Se puntúa solo, por las palabras falladas, con cada fallo
+- **Hablar**: una fila por modelo, y en ella se elige su voz entre las del idioma de la prueba, o varias (usuario, 2026-12-19: la
+  lista de todas las voces no se sostiene con muchos modelos). Una prueba también puede pedir que todos clonen la misma
+  muestra. Se juzga de oído, a ciegas si se quiere, y todas suenan al mismo volumen. Los que no valen, en gris y con el motivo.
+- **Transcribir**: audios (elegidos o grabados con el micrófono) y lo que dicen. Se puntúa solo, por las palabras falladas, con cada fallo
   señalado. La interfaz deja los audios en WAV de 16 kHz, en `Sandbox\Pruebas\Audios`.
 - **Candidatos**: un motor que se está probando solo necesita `Sandbox\Candidatos\<nombre>\motor.toml` (ver
-  `docs/manifiestos.md`). El primero, ZONOS3 Mini.
+  `docs/manifiestos.md`). Los primeros, ZONOS3 Mini y VelvetVoice.
 
 **Imagen: hecho** (`sandbox/comfy.rs`). K-Lab lanza en ComfyUI los flujos de texto a imagen que ya hay, cambiando el prompt, la
 semilla y el tamaño, que encuentra solo; la imagen va a los resultados y no a la carpeta de salida. Los flujos los convierte la

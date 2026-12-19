@@ -7,8 +7,8 @@ import Sonido from "./Sonido";
 
 export const esAudio = (f: File) => f.type.startsWith("audio/") || f.type.startsWith("video/");
 
-/** El audio de un caso de oír: se elige, se arrastra o se graba. */
-export default function AudioCaso({ audio, onAudio }: { audio?: string; onAudio: (nombre?: string) => void }) {
+/** El audio de un caso de transcribir, o la muestra de una voz: se elige, se arrastra o se graba. */
+export default function AudioCaso({ audio, muestra = false, onAudio }: { audio?: string; muestra?: boolean; onAudio: (nombre?: string) => void }) {
   const { hacer } = useKLab();
   const archivo = useRef<HTMLInputElement>(null);
   const parar = useRef<(() => Promise<Blob>) | null>(null);
@@ -18,7 +18,7 @@ export default function AudioCaso({ audio, onAudio }: { audio?: string; onAudio:
 
   const subir = async (f: () => Promise<Blob>) => {
     setEstado("subiendo");
-    await hacer("No se pudo añadir el audio", async () => onAudio(await subirAudio(await f())));
+    await hacer("No se pudo añadir el audio", async () => onAudio(await subirAudio(await f(), muestra)));
     setEstado("");
   };
   const meter = (l: Iterable<File>) => {
@@ -47,7 +47,7 @@ export default function AudioCaso({ audio, onAudio }: { audio?: string; onAudio:
     const t = window.setInterval(() => {
       const s = Math.floor((Date.now() - desde) / 1000);
       setSegundos(s);
-      if (s >= 295) acabar();
+      if (s >= (muestra ? 30 : 295)) acabar();
     }, 250);
     return () => window.clearInterval(t);
   }, [estado]);

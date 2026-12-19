@@ -100,7 +100,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
   const buenos = p.textos.filter((t) => t.texto.trim() || t.imagenes?.length || t.audio);
   const sinSusImagenes = video && buenos.some((t) => (t.imagenes?.length ?? 0) !== partida);
   const aMedias = edicion && buenos.findIndex((t) => !t.texto.trim() || !t.imagenes?.length);
-  const falta = !p.nombre.trim() ? "Ponle un nombre" : subiendo ? "Preparando los audios" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? (edicion ? "Añade algún caso" : `Escribe algún ${uno}`) : typeof aMedias === "number" && aMedias >= 0 ? (buenos[aMedias].texto.trim() ? "Hay un caso sin imagen" : "Hay un caso sin instrucción") : oir && buenos.some((t) => !t.audio) ? "Hay un caso sin audio" : oir && buenos.some((t) => !t.texto.trim()) ? "Falta lo que dice algún audio" : sinSusImagenes ? (partida > 1 ? "Faltan imágenes del principio o del final" : "Falta alguna imagen") : video && buenos.some((t) => !t.texto.trim()) ? "Hay un vídeo sin prompt" : video && img && (img.ancho % 64 || img.alto % 64) ? "El tamaño va de 64 en 64" : !documentos ? null : documentos.length < 2 ? "Hacen falta dos documentos" : documentos.some((d) => !d.trim()) ? "Hay un documento vacío" : buenos.some((t) => !t.buenos?.length) ? "Falta decir qué documento responde" : null;
+  const falta = !p.nombre.trim() ? "Ponle un nombre" : subiendo ? "Preparando los audios" : !p.prompt.includes("{texto}") ? "Al prompt le falta {texto}" : !buenos.length ? (edicion ? "Añade algún caso" : `Escribe algún ${uno}`) : typeof aMedias === "number" && aMedias >= 0 ? (buenos[aMedias].texto.trim() ? "Hay un caso sin imagen" : "Hay un caso sin instrucción") : p.muestra && !p.muestra.audio ? "Falta la voz que hay que clonar" : oir && buenos.some((t) => !t.audio) ? "Hay un caso sin audio" : oir && buenos.some((t) => !t.texto.trim()) ? "Falta lo que dice algún audio" : sinSusImagenes ? (partida > 1 ? "Faltan imágenes del principio o del final" : "Falta alguna imagen") : video && buenos.some((t) => !t.texto.trim()) ? "Hay un vídeo sin prompt" : video && img && (img.ancho % 64 || img.alto % 64) ? "El tamaño va de 64 en 64" : !documentos ? null : documentos.length < 2 ? "Hacen falta dos documentos" : documentos.some((d) => !d.trim()) ? "Hay un documento vacío" : buenos.some((t) => !t.buenos?.length) ? "Falta decir qué documento responde" : null;
   const varios = (pegar ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 
   const guardar = async () => {
@@ -147,7 +147,30 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
                   ))}
                 </span>
               </div>
+              {!oir && (
+                <div className="campo">
+                  <span>Voz</span>
+                  <span className="segmentos">
+                    <button type="button" aria-pressed={!p.muestra} className={p.muestra ? undefined : "activo"} onClick={() => poner({ muestra: undefined })}>
+                      La de cada modelo
+                    </button>
+                    <button type="button" aria-pressed={!!p.muestra} className={p.muestra ? "activo" : undefined} onClick={() => poner({ muestra: p.muestra ?? { audio: "", texto: "" } })}>
+                      Clonar una
+                    </button>
+                  </span>
+                </div>
+              )}
               {!oir && semilla}
+            </div>
+          )}
+          {p.muestra && (
+            <div className="campo">
+              <span>La voz que hay que clonar</span>
+              <div className="sb-muestra">
+                <AudioCaso muestra audio={p.muestra.audio || undefined} onAudio={(audio) => setP((x) => (x.muestra ? { ...x, muestra: { ...x.muestra, audio: audio ?? "" } } : x))} />
+                <textarea rows={2} aria-label="Lo que dice la muestra" placeholder="Lo que dice (opcional: algunos modelos clonan mejor si lo saben)" value={p.muestra.texto} onChange={(e) => setP((x) => (x.muestra ? { ...x, muestra: { ...x.muestra, texto: e.target.value } } : x))} />
+              </div>
+              <small>De 3 a 30 segundos de una sola persona, sin música ni ruido. Entre 10 y 15 suele ser lo mejor.</small>
             </div>
           )}
 
@@ -278,7 +301,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             </div>
           </details>}
         </div>
-        {conResultados && <p className="tenue act-nota">{oir ? "Si cambias los audios o el idioma" : voz ? "Si cambias los textos, el idioma o la semilla" : edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : video ? "Si cambias los prompts, las imágenes, el tamaño, la duración o la semilla" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {oir ? "El nombre, la descripción y lo que dice cada audio" : documentos ? "El nombre, la descripción y qué documento responde" : voz ? "El nombre y la descripción" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
+        {conResultados && <p className="tenue act-nota">{oir ? "Si cambias los audios o el idioma" : voz ? "Si cambias los textos, el idioma, la voz que se clona o la semilla" : edicion ? "Si cambias las imágenes, las instrucciones o la semilla" : documentos ? "Si cambias los documentos o las preguntas" : video ? "Si cambias los prompts, las imágenes, el tamaño, la duración o la semilla" : visual ? "Si cambias los prompts, el tamaño o la semilla" : "Si cambias el prompt, los textos o los ajustes"}, los resultados de antes se guardan aparte. {oir ? "El nombre, la descripción y lo que dice cada audio" : documentos ? "El nombre, la descripción y qué documento responde" : voz ? "El nombre y la descripción" : "El nombre, la descripción y las referencias"} se pueden cambiar sin más.</p>}
         <div className="dialogo-botones">
           <Boton tipo="fantasma" onClick={onCerrar}>
             Cancelar

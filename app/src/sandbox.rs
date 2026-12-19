@@ -11,7 +11,6 @@ mod embeddings;
 mod pasar;
 mod voz;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -96,6 +95,14 @@ pub struct Tamano {
     alto: u32,
 }
 
+/// La voz que hay que clonar: su archivo en `Pruebas\Audios` y, si se quiere, lo que dice, que algunos motores lo piden.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Muestra {
+    audio: String,
+    #[serde(default)]
+    texto: String,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Prueba {
     #[serde(default)]
@@ -111,6 +118,9 @@ pub struct Prueba {
     /// El idioma que se le dice al motor, en las de voz. Sin él, lo reconoce solo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     idioma: Option<String>,
+    /// En las de hablar, si todos tienen que hablar con la misma voz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    muestra: Option<Muestra>,
     nombre: String,
     /// Para qué es, en la lista de pruebas.
     #[serde(default)]
@@ -136,7 +146,10 @@ impl Prueba {
             Tipo::Imagen => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, t)),
             Tipo::Video => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, self.imagen, self.segundos, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Embeddings => serde_json::to_vec(&(&self.prompt, self.ajustes.contexto, t, &self.documentos)),
-            Tipo::Hablar => serde_json::to_vec(&(self.ajustes.semilla, &self.idioma, t)),
+            Tipo::Hablar => match &self.muestra {
+                None => serde_json::to_vec(&(self.ajustes.semilla, &self.idioma, t)),
+                Some(m) => serde_json::to_vec(&(self.ajustes.semilla, &self.idioma, t, m)),
+            },
             Tipo::Oir => serde_json::to_vec(&(&self.idioma, self.textos.iter().map(|t| &t.audio).collect::<Vec<_>>())),
             Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
         }
@@ -159,6 +172,7 @@ impl Prueba {
         ensure!(matches!(self.tipo, Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "solo las de edición y las de vídeo parten de una imagen");
         let de_voz = matches!(self.tipo, Tipo::Hablar | Tipo::Oir);
         ensure!(de_voz || self.idioma.is_none(), "solo las de voz llevan idioma");
+        ensure!(self.tipo == Tipo::Hablar || self.muestra.is_none(), "solo las de hablar clonan una voz");
         ensure!(self.idioma.as_deref().is_none_or(|i| i.len() == 2 && i.bytes().all(|b| b.is_ascii_lowercase())), "el idioma son dos letras: es, en...");
         ensure!(self.textos.iter().all(|t| t.audio.is_some() == (self.tipo == Tipo::Oir)), "{}", if self.tipo == Tipo::Oir { "hay un caso sin audio" } else { "solo las de oír parten de un audio" });
         if de_voz {
@@ -223,6 +237,9 @@ pub struct Modelo {
     /// Dónde va, si no se puede elegir.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     donde: Option<Donde>,
+    /// Las voces entre las que se puede elegir. La elegida va en la clave.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    voces: Vec<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -379,7 +396,7 @@ struct Carpetas {
     flujos: PathBuf,
     /// Las imágenes de las que parten las pruebas de edición.
     imagenes: PathBuf,
-    /// Los audios de las de oír.
+    /// Los audios de las de transcribir y las voces que hay que clonar.
     audios: PathBuf,
     /// Los motores de voz que se están probando.
     candidatos: PathBuf,
@@ -399,9 +416,9 @@ impl Carpetas {
         guardar_una(&self.imagenes, b, "png")
     }
 
-    fn guardar_audio(&self, b: &[u8]) -> Result<String> {
+    fn guardar_audio(&self, b: &[u8], muestra: bool) -> Result<String> {
         ensure!(b.len() <= MAX_BYTES_AUDIO, "el audio es demasiado largo");
-        voz::comprobar_audio(b)?;
+        voz::comprobar_audio(b, muestra)?;
         guardar_una(&self.audios, b, "wav")
     }
 
@@ -426,7 +443,9 @@ impl Carpetas {
         let mut usadas = std::collections::HashSet::new();
         for f in jsons(&self.pruebas).into_iter().chain(resultados.flat_map(|d| jsons(&d))).filter(|f| !APARTE.iter().any(|a| f.ends_with(format!("{a}.json")))) {
             let v: Value = serde_json::from_slice(&std::fs::read(&f)?)?;
-            let textos = v["textos"].as_array().or(v["prueba"]["textos"].as_array()).context("sin textos")?;
+            let p = if v["textos"].is_array() { &v } else { &v["prueba"] };
+            let textos = p["textos"].as_array().context("sin textos")?;
+            usadas.extend(p["muestra"]["audio"].as_str().map(str::to_string));
             usadas.extend(textos.iter().flat_map(|t| t["imagenes"].as_array().into_iter().flatten().chain([&t["audio"]])).filter_map(|i| i.as_str().map(str::to_string)));
         }
         for e in [&self.imagenes, &self.audios].into_iter().flat_map(std::fs::read_dir).flatten().flatten() {
@@ -537,13 +556,13 @@ fn sin_pensar(app: &App, modelo: &str) -> bool {
     de_llama_swap(app).iter().any(|(m, si)| m == modelo && *si)
 }
 
-/// `imagenes`: las que lleva cada caso, en las de edición.
-fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
+/// `imagenes`: las que lleva cada caso, en las de edición. `idioma` y `clonar`, en las de voz.
+fn modelos(app: &App, tipo: Tipo, imagenes: usize, idioma: Option<&str>, clonar: bool) -> Vec<Modelo> {
     if matches!(tipo, Tipo::Imagen | Tipo::Edicion | Tipo::Video) {
         return comfy::modelos(app, tipo, imagenes);
     }
     if matches!(tipo, Tipo::Hablar | Tipo::Oir) {
-        return voz::modelos(app, tipo);
+        return voz::modelos(app, tipo, idioma, clonar);
     }
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
     let motores: Vec<&str> = manifiestos.iter().filter(|p| p.categoria == "Motores").map(|p| p.id.as_str()).collect();
@@ -560,13 +579,13 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize) -> Vec<Modelo> {
                 (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
                 _ => return None,
             };
-            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None })
+            Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None, voces: Vec::new() })
         })
         .collect();
     if tipo == Tipo::Embeddings {
         return v;
     }
-    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None }));
+    v.extend(de_llama_swap(app).into_iter().map(|(m, _)| Modelo { clave: format!("swap:{m}"), nombre: m, variante: None, bytes: None, motivo: None, donde: None, voces: Vec::new() }));
     v
 }
 
@@ -603,18 +622,18 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             Ok(json!({ "pruebas": lista, "marcha": s.ver() }))
         }
         "sandbox_marcha" => Ok(json!(s.ver())),
-        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(1) as usize))),
+        "sandbox_modelos" => Ok(json!(modelos(&app, args(a, "tipo")?, a["imagenes"].as_u64().unwrap_or(1) as usize, a["idioma"].as_str(), a["clonar"] == true))),
         // Una imagen de partida, en base64. Devuelve el nombre con el que la nombra la prueba.
         "sandbox_imagen" => {
             c.estrenar()?;
             let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("la imagen ha llegado mal")?;
             Ok(json!(c.guardar_imagen(&b)?))
         }
-        // Un audio para las de oír, igual.
+        // Un audio para las de transcribir o la muestra de una voz, igual.
         "sandbox_audio" => {
             c.estrenar()?;
             let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, texto(a, "datos")?).context("el audio ha llegado mal")?;
-            Ok(json!(c.guardar_audio(&b)?))
+            Ok(json!(c.guardar_audio(&b, a["muestra"] == true)?))
         }
         "sandbox_prueba" => {
             let p = c.leer(texto(a, "id")?)?;
@@ -627,7 +646,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             for i in p.textos.iter().flat_map(|t| &t.imagenes) {
                 c.imagen(i)?;
             }
-            for i in p.textos.iter().filter_map(|t| t.audio.as_deref()) {
+            for i in p.textos.iter().filter_map(|t| t.audio.as_deref()).chain(p.muestra.as_ref().map(|m| m.audio.as_str())) {
                 c.audio(i)?;
             }
             std::fs::create_dir_all(&c.pruebas)?;
@@ -691,16 +710,16 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
             }
             let p = c.leer(texto(a, "id")?)?;
             p.comprobar()?;
-            let hay: BTreeMap<String, Modelo> = modelos(&app, p.tipo, p.imagenes()).into_iter().map(|m| (m.clave.clone(), m)).collect();
+            let hay = modelos(&app, p.tipo, p.imagenes(), p.idioma.as_deref(), p.muestra.is_some());
             let mut l: Vec<(Modelo, Donde)> = Vec::new();
             for e in args::<Vec<Elegido>>(a, "modelos")? {
-                let m = hay.get(&e.clave).with_context(|| format!("no existe el modelo {}", e.clave))?;
+                let m = voz::elegido(&hay, &e.clave).with_context(|| format!("no existe el modelo {}", e.clave))?;
                 if let Some(x) = &m.motivo {
                     bail!("{} no se puede usar: {x}", m.nombre);
                 }
                 let donde = m.donde.unwrap_or(e.donde);
-                if !l.iter().any(|(x, d)| x == m && *d == donde) {
-                    l.push((m.clone(), donde));
+                if !l.iter().any(|(x, d)| *x == m && *d == donde) {
+                    l.push((m, donde));
                 }
             }
             ensure!(!l.is_empty(), "elige algún modelo");
@@ -827,7 +846,9 @@ mod tests {
         assert_eq!(oir("hola", "a.wav").huella(), oir("ola", "a.wav").huella());
         assert_ne!(oir("hola", "a.wav").huella(), oir("hola", "b.wav").huella());
         let mut q = p("hablar", json!({ "texto": "hola" }));
-        q.idioma = None;
+        q.muestra = Some(Muestra { audio: "a.wav".into(), texto: String::new() });
+        assert_ne!(q.huella(), p("hablar", json!({ "texto": "hola" })).huella());
+        (q.idioma, q.muestra) = (None, None);
         assert_ne!(q.huella(), p("hablar", json!({ "texto": "hola" })).huella());
     }
 
@@ -849,12 +870,15 @@ mod tests {
         escribir(&c.resultados.join(r"a\marcas.json"), &json!([])).unwrap();
         let ayer = std::time::SystemTime::now() - std::time::Duration::from_secs(90_000);
         l[..3].iter().for_each(|i| std::fs::File::options().write(true).open(c.imagenes.join(i)).unwrap().set_modified(ayer).unwrap());
-        let a: Vec<String> = [0.3, 0.5].iter().map(|f| c.guardar_audio(&voz::tests::wav(16_000, 1.0, *f)).unwrap()).collect();
-        assert!(c.guardar_audio(b"RIFF").is_err() && c.audio(r"..\x.wav").is_err());
+        let a: Vec<String> = [0.3, 0.5].iter().map(|f| c.guardar_audio(&voz::tests::wav(16_000, 1.0, *f), false).unwrap()).collect();
+        let m = c.guardar_audio(&voz::tests::wav(44_100, 4.0, 0.5), true).unwrap();
+        escribir(&c.pruebas.join("c.json"), &json!({ "textos": [{ "texto": "x" }], "muestra": { "audio": m } })).unwrap();
+        std::fs::File::options().write(true).open(c.audios.join(&m)).unwrap().set_modified(ayer).unwrap();
+        assert!(c.guardar_audio(b"RIFF", false).is_err() && c.audio(r"..\x.wav").is_err());
         escribir(&c.pruebas.join("b.json"), &json!({ "textos": [{ "texto": "x", "audio": a[0] }] })).unwrap();
         a.iter().for_each(|i| std::fs::File::options().write(true).open(c.audios.join(i)).unwrap().set_modified(ayer).unwrap());
         c.limpiar_partidas().unwrap();
-        assert!(c.audio(&a[0]).is_ok() && c.audio(&a[1]).is_err());
+        assert!(c.audio(&m).is_ok() && c.audio(&a[0]).is_ok() && c.audio(&a[1]).is_err());
         assert_eq!(l.iter().map(|i| c.imagen(i).is_ok()).collect::<Vec<_>>(), [true, true, false, true]);
     }
 

@@ -13,6 +13,7 @@ import { useKLab } from "../estado";
 import { hora, memoria, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import TablaModelos, { claveDe, type Columna } from "../componentes/TablaModelos";
+import { urlAudio } from "../audioPartida";
 import { iguales } from "../iguales";
 import { urlPartida } from "../imagenPartida";
 import { ORDEN, TIPOS } from "../tiposPrueba";
@@ -216,6 +217,14 @@ function Comparacion({ datos, pasadas, ocultos, setOcultos, ciegas, setCiegas, c
                   <img className="sb-imagen" src={o.url} alt={o.nombre} loading="lazy" draggable={false} />
                 </article>
               ))}
+              {prueba.muestra && (
+                <article className="sb-original">
+                  <div className="sb-quien">
+                    <strong>La voz de muestra</strong>
+                  </div>
+                  <Sonido src={urlAudio(prueba.muestra.audio)} />
+                </article>
+              )}
               {orden.map((p, k) => {
                 const r = p.respuestas[i];
                 if (!r) return null;
@@ -385,6 +394,8 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
         <ElegirModelos
           id={id}
           tipo={datos.prueba.tipo}
+          idioma={datos.prueba.idioma}
+          clonar={!!datos.prueba.muestra}
           imagenes={Math.max(...datos.prueba.textos.map((t) => t.imagenes?.length ?? 0))}
           hechas={datos.pasadas}
           huella={datos.huella}

@@ -414,7 +414,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
         }
         esperar_carga(&motor.0, &base, swap, if de_voz.is_some() { "/estado" } else { "/health" }, &vigia)?;
         if de_voz.is_some() {
-            voz::cargar(&base)?;
+            voz::cargar(app, &base, prueba)?;
         }
         let carga_s = inicio.elapsed().as_secs_f64();
         app.sandbox.paso(i, |p| p.estado = "responde");

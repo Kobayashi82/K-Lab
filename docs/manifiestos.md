@@ -128,7 +128,9 @@ hace = "hablar"   # o "oir"
 motor = 8084
 recurso = "voz"
 normal = true
-voces = ["nina", "jon"]   # las que se comparan en el Sandbox
+voces = ["nina", "jon"]   # las que se comparan en el Sandbox; si cada una es de un idioma: { es = ["ana"], en = ["tom"] }
+idiomas = ["es", "en"]   # los que sabe; sin ellos, se prueba con cualquiera
+clona = true             # si puede hablar con la voz de una muestra
 ```
 
 Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manifiesto y, si usa la gráfica, su recurso en
@@ -137,13 +139,17 @@ Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py`), su manif
 ### Un candidato, solo para el Sandbox
 
 Para comparar un motor antes de instalarlo basta con `Sandbox\Candidatos\<nombre>\motor.toml`: sale en «Probar modelos» y solo
-se abre mientras dura la prueba. Tiene que hablar como los demás (`voz/comun.py`): `GET /estado`, `POST /v1/audio/load` y
-`/v1/audio/speech` (devuelve un WAV de 16 bits o de 32 en coma flotante) o `/v1/audio/transcriptions`.
+se abre mientras dura la prueba. Tiene que hablar como los demás: `GET /estado`, `POST /v1/audio/load` y
+`/v1/audio/speech` (devuelve un WAV de 16 bits o de 32 en coma flotante) o `/v1/audio/transcriptions`. De eso se encarga
+`voz/conector.py`, que solo usa lo que trae Python: hay que escribirle `cargar` y `hablar` o `transcribir`. Al clonar, los dos
+primeros reciben `muestra`, la ruta del audio (WAV de 44,1 kHz), y `muestra_texto`, lo que dice, si se sabe.
 
 ```toml
 nombre = "Otro"
 hace = "hablar"                  # o "oir"
 voces = ["ana", "luis"]
+idiomas = ["es"]
+clona = true
 grafica = true                   # con turno; sin ella, en la CPU
 mib = 4000                       # la VRAM que ocupa
 modelos = ['modelo.gguf']        # sus archivos, para medirlo en frío

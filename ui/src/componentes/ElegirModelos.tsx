@@ -1,4 +1,4 @@
-import { Eye, Play, Search } from "lucide-react";
+import { Eye, Play, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import type { ModeloSandbox, Pasada, TipoPrueba } from "../api";
@@ -19,6 +19,9 @@ interface Props {
   tipo: TipoPrueba;
   /** Las imágenes que lleva cada caso, en las de edición. */
   imagenes: number;
+  /** En las de voz: el idioma y si todos clonan la misma. */
+  idioma?: string;
+  clonar: boolean;
   /** Todos los resultados de la prueba, del más nuevo al más viejo, y la huella de como está ahora. */
   hechas: Pasada[];
   huella: string;
@@ -32,7 +35,7 @@ interface Props {
 const claveEn = (clave: string, donde: Donde) => `${clave}|${donde === "cpu" && !clave.startsWith("swap:") ? "CPU" : "gráfica"}`;
 
 /** Qué modelos se comparan: los que ya tienen resultado se mantienen o se repiten; los demás se generan. */
-export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
+export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, hechas, huella, ciegas: antes, onCerrar, onEmpezada }: Props) {
   const { hacer } = useKLab();
   const [lista, setLista] = useState<ModeloSandbox[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +51,8 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
   const [ciegas, setCiegas] = useState(antes || (tipo === "hablar" && !hechas.length));
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
-    api.sandboxModelos(tipo, imagenes).then(setLista, (e) => setError(String((e as Error).message ?? e)));
-  }, [tipo, imagenes]);
+    api.sandboxModelos(tipo, imagenes, idioma, clonar).then(setLista, (e) => setError(String((e as Error).message ?? e)));
+  }, [tipo, imagenes, idioma, clonar]);
   useEffect(() => {
     const t = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
     document.addEventListener("keydown", t);
@@ -59,7 +62,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
   const conResultado = new Set(hechas.filter((p) => p.huella === huella).map((p) => claveEn(p.modelo.clave, p.donde)));
   const tiene = (clave: string, donde: Donde) => conResultado.has(claveEn(clave, donde));
   // Un modelo que ya no está en el disco puede seguir en la comparación, pero no repetirse.
-  const hay = new Set(lista?.filter((m) => !m.motivo).map((m) => m.clave));
+  const hay = new Set(lista?.filter((m) => !m.motivo).flatMap((m) => (m.voces ? m.voces.map((v) => `${m.clave}:${v}`) : [m.clave])));
   const todos = Object.entries(elegidos).filter(([c, e]) => hay.has(c) || tiene(c, e.donde));
   const generar = todos.filter(([c, e]) => hay.has(c) && (e.repetir || !tiene(c, e.donde)));
   const cambiar = (c: string, e: Partial<Elegido>) => setElegidos((x) => ({ ...x, [c]: { ...x[c], ...e } }));
@@ -74,6 +77,12 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
     setEnviando(false);
     if (bien) onEmpezada([...conResultado].filter((c) => !elegidos[c.slice(0, c.lastIndexOf("|"))]), ciegas);
   };
+
+  // Un motor con varias voces: cada una que se elige es un modelo más que comparar.
+  const deMotor = (m: ModeloSandbox) => Object.keys(elegidos).filter((c) => c.startsWith(`${m.clave}:`));
+  const anadirVoz = (m: ModeloSandbox, voz: string) => setElegidos((x) => ({ ...x, [`${m.clave}:${voz}`]: { donde: m.donde ?? "grafica", repetir: false } }));
+  const cambiarVoz = (m: ModeloSandbox, de: string, voz: string) => setElegidos((x) => Object.fromEntries(Object.entries(x).map(([c, e]) => (c === de ? [`${m.clave}:${voz}`, { ...e, repetir: false }] : [c, e]))));
+  const quitarVoces = (l: string[]) => setElegidos((x) => Object.fromEntries(Object.entries(x).filter(([c]) => !l.includes(c))));
 
   const opciones = <T extends string>(valor: T, l: readonly (readonly [T, string])[], poner: (v: T) => void) => (
     <span className="segmentos">
@@ -92,6 +101,43 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
         </h4>
         <ul className="desc-lista">
           {l.map((m) => {
+            if (m.voces && !m.motivo) {
+              const suyas = deMotor(m);
+              const vozDe = (c: string) => c.slice(m.clave.length + 1);
+              const libres = m.voces.filter((v) => !suyas.includes(`${m.clave}:${v}`));
+              return (
+                <li key={m.clave} className="sb-elegir sb-con-voces">
+                  <label>
+                    <input type="checkbox" checked={suyas.length > 0} onChange={() => (suyas.length ? quitarVoces(suyas) : anadirVoz(m, m.voces!.find((v) => tiene(`${m.clave}:${v}`, m.donde ?? "grafica")) ?? m.voces![0]))} />
+                    <span className="desc-nombre">{m.nombre}</span>
+                    {!suyas.length && m.voces.some((v) => tiene(`${m.clave}:${v}`, m.donde ?? "grafica")) && <span className="chip chip-verde">ya probado</span>}
+                    <span className="num">{plural(m.voces.length, "voz", "voces")} · {m.donde === "cpu" ? "CPU" : "gráfica"}</span>
+                  </label>
+                  {suyas.length > 0 && (
+                    <div className="sb-voces">
+                      {suyas.map((c) => (
+                        <div key={c}>
+                          <select aria-label={`Voz de ${m.nombre}`} value={vozDe(c)} onChange={(x) => cambiarVoz(m, c, x.target.value)}>
+                            {[...new Set([vozDe(c), ...m.voces!])].filter((v) => v === vozDe(c) || libres.includes(v)).sort((a, b) => a.localeCompare(b, "es")).map((v) => (
+                              <option key={v} value={v}>
+                                {v[0].toUpperCase() + v.slice(1)}
+                              </option>
+                            ))}
+                          </select>
+                          {hay.has(c) && tiene(c, elegidos[c].donde) && opciones(elegidos[c].repetir ? "si" : "no", [["no", "Mantener"], ["si", "Repetir"]] as const, (v) => cambiar(c, { repetir: v === "si" }))}
+                          {suyas.length > 1 && <Boton icono={X} tipo="fantasma" pequeno title="Quitar esta voz" onClick={() => quitarVoces([c])} />}
+                        </div>
+                      ))}
+                      {libres.length > 0 && (
+                        <Boton icono={Plus} tipo="fantasma" pequeno onClick={() => anadirVoz(m, libres[0])}>
+                          Otra voz
+                        </Boton>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            }
             const e = elegidos[m.clave];
             // El que ya tiene resultado se puede comparar aunque ahora no se pueda repetir.
             if (m.motivo && !tiene(m.clave, m.donde ?? "grafica"))
@@ -138,7 +184,7 @@ export default function ElegirModelos({ id, tipo, imagenes, hechas, huella, cieg
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
           {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
-          {grupo(tipo === "oir" ? "Motores" : "Voces", "el Sandbox abre un motor aparte: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
+          {grupo("Modelos", "el Sandbox abre el suyo: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
         {lista?.length === 0 && <p className="tenue act-nota">{tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}

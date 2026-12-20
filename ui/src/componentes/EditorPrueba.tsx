@@ -33,8 +33,14 @@ const IDIOMAS = [
   { nombre: "Español", id: "es" },
   { nombre: "Inglés", id: "en" },
 ];
-/** De qué puede partir una imagen: de nada, de una o de varias. */
-const REFERENCIAS = ["Solo crear", "Una referencia", "Varias referencias"];
+/** Qué se puede hacer con una imagen, y de qué tipo es la prueba. Las dos de editar se distinguen por las imágenes de cada caso. */
+const QUE_HACER = [
+  { id: "crear", nombre: "Solo crear", tipo: "imagen" },
+  { id: "una", nombre: "Una referencia", tipo: "edicion" },
+  { id: "varias", nombre: "Varias referencias", tipo: "edicion" },
+  { id: "fondo", nombre: "Quitar el fondo", tipo: "fondo" },
+  { id: "ampliar", nombre: "Ampliar", tipo: "ampliar" },
+] as const;
 /** De qué puede partir un vídeo: el número de imágenes de cada caso. */
 const PARTIDAS = [
   { nombre: "Solo el prompt", imagenes: [] },
@@ -44,7 +50,7 @@ const PARTIDAS = [
 
 export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResultados, copia, onCerrar, onGuardada }: { prueba?: Prueba; tipo?: TipoPrueba; conResultados?: boolean; /** Es una copia de otra: se guarda como nueva. */ copia?: boolean; onCerrar: () => void; onGuardada: (id: string) => void }) {
   const { hacer } = useKLab();
-  const [p, setP] = useState<Prueba>(() => structuredClone(copia && prueba ? { ...prueba, id: "", nombre: `${prueba.nombre.slice(0, 70)} (copia)` } : prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "ampliar" ? { aumento: 4 } : {}), ...(deTipo === "fondo" || deTipo === "ampliar" ? { textos: [] } : {}), ...(deTipo === "musica" ? { idioma: "es", segundos: 60, textos: [{ texto: "", letra: "" }] } : {}), ...(deTipo === "hablar" || deTipo === "oir" ? { idioma: "es" } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
+  const [p, setP] = useState<Prueba>(() => structuredClone(copia && prueba ? { ...prueba, id: "", nombre: `${prueba.nombre.slice(0, 70)} (copia)` } : prueba ?? { ...VACIA, tipo: deTipo, ...(deTipo === "imagen" ? { imagen: { ancho: 1024, alto: 1024 } } : {}), ...(deTipo === "video" ? { imagen: { ancho: 1344, alto: 768 }, segundos: 5 } : {}), ...(deTipo === "musica" ? { idioma: "es", segundos: 60, textos: [{ texto: "", letra: "" }] } : {}), ...(deTipo === "hablar" || deTipo === "oir" ? { idioma: "es" } : {}), ...(deTipo === "embeddings" ? { documentos: ["", ""], ajustes: { ...VACIA.ajustes, contexto: 2048 } } : {}) }));
   const { uno, varios: losTextos, nombre: suTipo } = TIPOS[p.tipo];
   const img = p.imagen;
   const edicion = p.tipo === "edicion";
@@ -71,11 +77,19 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
     setMira(si);
     if (!si) setP((x) => ({ ...x, textos: x.textos.map((t) => ({ ...t, imagenes: undefined })) }));
   };
-  const [refs, setRefs] = useState(() => (edicion ? (p.textos.some((t) => (t.imagenes?.length ?? 0) > 1) ? 2 : 1) : 0));
-  const conReferencias = (n: number) => {
-    setRefs(n);
-    // Sin referencia, el tamaño lo dice la prueba; con ella, lo da la primera imagen.
-    setP((x) => ({ ...x, tipo: n ? "edicion" : "imagen", imagen: n ? undefined : (x.imagen ?? { ancho: 1024, alto: 1024 }), textos: x.textos.map((t) => ({ ...t, imagenes: n ? t.imagenes?.slice(0, n === 1 ? 1 : undefined) : undefined })) }));
+  const [que, setQue] = useState<(typeof QUE_HACER)[number]["id"]>(() => (edicion ? (p.textos.some((t) => (t.imagenes?.length ?? 0) > 1) ? "varias" : "una") : sola ? (p.tipo as "fondo" | "ampliar") : "crear"));
+  const hacerCon = (h: (typeof QUE_HACER)[number]) => {
+    setQue(h.id);
+    const crear = h.tipo === "imagen";
+    // Sin referencia, el tamaño lo dice la prueba; con ella, lo da la imagen.
+    setP((x) => ({
+      ...x,
+      tipo: h.tipo,
+      imagen: crear ? (x.imagen ?? { ancho: 1024, alto: 1024 }) : undefined,
+      aumento: h.tipo === "ampliar" ? (x.aumento ?? 4) : undefined,
+      prompt: h.tipo === "fondo" || h.tipo === "ampliar" ? "{texto}" : x.prompt,
+      textos: x.textos.map((t) => ({ ...t, imagenes: crear ? undefined : t.imagenes?.slice(0, h.id === "varias" ? undefined : 1) })),
+    }));
   };
   const semilla = (
     <label className="campo">
@@ -146,7 +160,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
   return (
     <div className="velo">
       <div className="dialogo ancho sb-editor" role="dialog" aria-modal aria-label={copia ? "Duplicar la prueba" : prueba ? "Editar la prueba" : "Nueva prueba"}>
-        <h3>{copia ? "Duplicar la prueba" : prueba ? "Editar la prueba" : `Nueva prueba de ${edicion ? "imagen" : suTipo.toLowerCase()}`}</h3>
+        <h3>{copia ? "Duplicar la prueba" : prueba ? "Editar la prueba" : `Nueva prueba de ${edicion || sola ? "imagen" : suTipo.toLowerCase()}`}</h3>
         <div className="sb-editor-cuerpo">
           <label className="campo">
             <span>Nombre</span>
@@ -168,16 +182,16 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
               </span>
             </div>
           )}
-          {(edicion || p.tipo === "imagen") && (
+          {(edicion || sola || p.tipo === "imagen") && (
             <div className="campo">
               <span>Qué se hace</span>
               <span className="segmentos">
-                {REFERENCIAS.map((x, n) => {
+                {QUE_HACER.map((h) => {
                   // Guardada, sus resultados son de ese tipo: no se cambia.
-                  const no = !!p.id && !n !== !refs;
+                  const no = !!p.id && h.tipo !== p.tipo;
                   return (
-                    <button key={x} type="button" aria-pressed={refs === n} disabled={no} title={no ? "En una prueba guardada esto no se cambia: clónala y cámbialo en la copia" : undefined} className={refs === n ? "activo" : undefined} onClick={() => conReferencias(n)}>
-                      {x}
+                    <button key={h.id} type="button" aria-pressed={que === h.id} disabled={no} title={no ? "En una prueba guardada esto no se cambia: clónala y cámbialo en la copia" : undefined} className={que === h.id ? "activo" : undefined} onClick={() => hacerCon(h)}>
+                      {h.nombre}
                     </button>
                   );
                 })}
@@ -338,7 +352,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
               </Boton>
             </div>
           )}
-          {edicion && <p className="tenue act-nota">{refs > 1 ? "Cada caso son varias imágenes y qué hacer con ellas. La instrucción puede nombrarlas por su número (image 1, image 2), y el resultado toma el tamaño de la primera." : "Cada caso es una imagen y qué hacer con ella."} Las imágenes se reducen a un megapíxel.</p>}
+          {edicion && <p className="tenue act-nota">{que === "varias" ? "Cada caso son varias imágenes y qué hacer con ellas. La instrucción puede nombrarlas por su número (image 1, image 2), y el resultado toma el tamaño de la primera." : "Cada caso es una imagen y qué hacer con ella."} Las imágenes se reducen a un megapíxel.</p>}
           {sola && <p className="tenue act-nota">Cada caso es una imagen, y todas se reducen a un megapíxel. {p.tipo === "fondo" ? "Las difíciles dicen más: pelo suelto, cristal, algo del mismo color que el fondo." : "Mejor si son pequeñas o les falta detalle: caras, texto, telas, hojas."} La nota es para ti, al comparar.</p>}
           {mira && <p className="tenue act-nota">Cada pregunta lleva su imagen, o hasta cuatro, que el modelo ve en ese orden. Se reducen a un megapíxel.</p>}
           {musica && <p className="tenue act-nota">Cada canción es un estilo y su letra. El estilo se entiende mejor en inglés, y en la letra se marcan las partes: [Verse], [Chorus], [Outro]. Con una letra larga, dale más duración.</p>}
@@ -348,7 +362,7 @@ export default function EditorPrueba({ prueba, tipo: deTipo = "texto", conResult
             {p.textos.map((t, i) => (
               <li key={claves[i]} className={oir || mira ? "con-audio" : edicion || partida || sola ? "con-imagenes" : visual || (voz && !musica) ? "sin-referencia" : undefined}>
                 <span className="sb-numero">{i + 1}</span>
-                {edicion && <ImagenesCaso imagenes={t.imagenes ?? []} maximo={refs > 1 ? undefined : 1} onImagenes={(f) => imagenes(claves[i], f)} />}
+                {edicion && <ImagenesCaso imagenes={t.imagenes ?? []} maximo={que === "varias" ? undefined : 1} onImagenes={(f) => imagenes(claves[i], f)} />}
                 {sola && <ImagenesCaso imagenes={t.imagenes ?? []} maximo={1} onImagenes={(f) => imagenes(claves[i], f)} />}
                 {mira && <ImagenesCaso imagenes={t.imagenes ?? []} maximo={4} onImagenes={(f) => imagenes(claves[i], f)} />}
                 {partida > 0 && <ImagenesCaso imagenes={t.imagenes ?? []} onImagenes={(f) => imagenes(claves[i], f)} nombres={PARTIDAS[partida].imagenes} multiplo={64} />}

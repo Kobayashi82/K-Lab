@@ -117,6 +117,8 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva, mirar }: { pruebas: Resu
               <span className="sb-prompt">{queEs(p)}</span>
               <small>
                 {p.tipo === "texto" && p.imagenes > 0 && "Sobre imágenes · "}
+                {p.tipo === "fondo" && "Quitar el fondo · "}
+                {p.tipo === "ampliar" && "Ampliar · "}
                 {p.tipo === "edicion" && `${p.imagenes > 1 ? "Varias referencias" : "Una referencia"} · `}
                 {plural(p.textos, TIPOS[p.tipo].uno, TIPOS[p.tipo].varios)} · {p.modelos.length ? plural(p.modelos.length, "modelo probado", "modelos probados") : p.ultima ? "cambiada, sin probar" : "sin probar"}
               </small>

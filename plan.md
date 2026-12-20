@@ -423,7 +423,7 @@ principio, o de la del principio y la del final; la misma duración y el mismo t
 las medidas van en las casillas con título `Width`, `Height` y `Duration`. En MiniMax todo va dentro del nodo Extender, y se le
 cambia el número para no pisar el proyecto del usuario. «Regenerate 1080p» no entra: parte de un vídeo ya hecho.
 
-**Quitar el fondo y ampliar: hecho (2026-12-20)** (`sandbox/comfy/variantes.rs`). Cada caso es una imagen, sin instrucción. Los flujos
+**Quitar el fondo y ampliar: hecho (2026-12-20)** (`sandbox/comfy/variantes.rs`), dentro de la pestaña Imagen (usuario, 2026-12-20). Cada caso es una imagen, sin instrucción. Los flujos
 que hacen esto llevan varios modelos dentro, y cada uno sale como uno más: los que se eligen con un interruptor del flujo (Steppe o
 SeedVR2, RMBG 3.0) y cada BiRefNet que haya en el disco. Ampliar es 2 o 4 veces, igual para todos. La semilla es la de cada flujo. Al
 comparar, la lupa enseña el mismo trozo en todos, y un recorte se ve sobre cuadros, blanco, negro o verde.

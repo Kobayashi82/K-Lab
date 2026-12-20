@@ -1,6 +1,6 @@
 import { Activity, AlertTriangle, ArrowRight, CircleCheck, Gauge, PauseCircle, Power, RefreshCw } from "lucide-react";
 import Actividad from "../componentes/Actividad";
-import { Avatar, Barra, Boton, Panel, Vacio } from "../componentes/comunes";
+import { Avatar, Barra, Panel, Vacio } from "../componentes/comunes";
 import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModelos";
 import { conFallos, conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
 import ListaProgramas from "../componentes/ListaProgramas";
@@ -31,7 +31,11 @@ export default function Resumen() {
 
         <Panel
           titulo="La gráfica ahora"
-          accion={<Boton pequeno tipo="fantasma" icono={ArrowRight} onClick={() => ir({ pagina: "rendimiento" })} title="Ver más en Rendimiento" />}
+          accion={
+            <button type="button" className="btn btn-fantasma btn-icono btn-peq nov-mirar" onClick={() => ir({ pagina: "rendimiento" })} title="Ver más en Rendimiento">
+              <ArrowRight size={14} />
+            </button>
+          }
         >
           {foto.gpu?.bloqueo && (
             <div className="banda-aviso">

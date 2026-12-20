@@ -8,6 +8,7 @@ import { useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Barra } from "./comunes";
+import { PausaLateral } from "./Pausa";
 import UsaGrafica from "./UsaGrafica";
 
 function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta, lista, progreso }: { activo: boolean; onClick: () => void; icono: React.ComponentType<{ size?: number }>; color?: string; children: React.ReactNode; cuenta?: string; alerta?: boolean; /** Ha acabado algo y está por ver. */ lista?: boolean; /** De 0 a 100, en una barra al pie. */ progreso?: number | null }) {
@@ -85,13 +86,16 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
 
   return (
     <aside className={abierto ? "lateral abierto" : "lateral"}>
-      <button type="button" className="marca" onClick={() => ve({ pagina: "resumen" })}>
-        <img src="/icono.png" alt="" />
-        <div>
-          <strong>K-Lab</strong>
-          <small>Laboratorio de IA</small>
-        </div>
-      </button>
+      <div className="marca-fila">
+        <button type="button" className="marca" onClick={() => ve({ pagina: "resumen" })}>
+          <img src="/icono.png" alt="" />
+          <div>
+            <strong>K-Lab</strong>
+            <small>Laboratorio de IA</small>
+          </div>
+        </button>
+        {foto?.gpu && <PausaLateral gpu={foto.gpu} />}
+      </div>
 
       <nav className="nav-lista">
         <Enlace activo={ruta.pagina === "resumen"} onClick={() => ve({ pagina: "resumen" })} icono={LayoutDashboard} cuenta={nuevas ? `${nuevas} ↓` : undefined}>

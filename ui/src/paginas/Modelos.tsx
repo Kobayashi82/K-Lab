@@ -2,7 +2,7 @@ import { Boxes, Download, FlaskConical, FolderOpen, Globe, HardDrive, RefreshCw,
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type { Modelo } from "../api";
-import { categoria } from "../categorias";
+import { categoria, iconoPrograma } from "../categorias";
 import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModelos";
 import CajaTexto from "../componentes/CajaTexto";
 import DescargarModelo from "../componentes/DescargarModelo";
@@ -106,7 +106,11 @@ export default function Modelos({ ruta }: { ruta: Extract<Ruta, { pagina: "model
     </button>
   );
   const usos = (m: Modelo) => [...m.usan.map((id) => foto.programas.find((p) => p.id === id)?.nombre ?? id), ...m.candidatos.map((c) => `${c} (en el Sandbox)`)];
-  const iconoDe = (g: string) => (g === "Hugging Face" ? { icono: HardDrive, color: "#facc15" } : categoria(foto.programas.find((p) => p.nombre === g)?.categoria ?? g));
+  const iconoDe = (g: string) => {
+    if (g === "Hugging Face") return { icono: HardDrive, color: "#facc15" };
+    const p = foto.programas.find((x) => x.nombre === g);
+    return p ? iconoPrograma(p) : categoria(g);
+  };
   const sueltos = lista.filter(sinDueno);
 
   return (

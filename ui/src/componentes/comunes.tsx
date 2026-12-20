@@ -2,7 +2,7 @@ import { Check, ChevronDown, Loader2, Play, Square, type LucideIcon } from "luci
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Accion, Modelo, Ficha, Pid } from "../api";
-import { categoria } from "../categorias";
+import { iconoPrograma } from "../categorias";
 import { estadoVisible, useKLab } from "../estado";
 import { memoria, porcentaje } from "../formato";
 
@@ -18,10 +18,10 @@ export function EstadoPill({ p, compacto = false }: { p: Ficha; compacto?: boole
   );
 }
 
-/** La imagen del programa; sin ella, el icono de su categoría. */
+/** La imagen del programa; sin ella, el icono de su categoría (o de su apartado, en Voz). */
 export function Avatar({ p, grande = false }: { p: Ficha; grande?: boolean }) {
   const { imagenes } = useKLab();
-  const c = categoria(p.categoria);
+  const c = iconoPrograma(p);
   const Icono = c.icono;
   const img = imagenes[p.id];
   return (

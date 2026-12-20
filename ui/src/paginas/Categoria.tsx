@@ -1,18 +1,12 @@
-import { AudioLines, CirclePlay, CircleStop, Ear, LayoutGrid, PackageOpen, SearchX } from "lucide-react";
+import { CirclePlay, CircleStop, LayoutGrid, PackageOpen, SearchX } from "lucide-react";
 import { useState } from "react";
-import { categoria } from "../categorias";
+import { categoria, DE_VOZ } from "../categorias";
 import * as api from "../api";
 import { Filtro as BotonFiltro, Vacio } from "../componentes/comunes";
 import Editable from "../componentes/Editable";
 import ListaProgramas from "../componentes/ListaProgramas";
 import { useKLab } from "../estado";
 import type { Ruta } from "../ruta";
-
-/** Los de voz, en dos apartados: unos hablan y otros escriben lo que oyen. */
-const DE_VOZ = [
-  { hace: "hablar", titulo: "Texto a voz", icono: AudioLines, color: "#38bdf8" },
-  { hace: "oir", titulo: "Voz a texto", icono: Ear, color: "#22d3ee" },
-] as const;
 
 type Filtro = "todos" | "encendidos" | "apagados";
 

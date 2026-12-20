@@ -2,7 +2,7 @@ import { AlertTriangle, AppWindow, Copy, ExternalLink, FileCode2, FolderOpen, Im
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { enVentana, urlWeb, type Carpeta, type Ficha } from "../api";
-import { categoria } from "../categorias";
+import { iconoPrograma } from "../categorias";
 import { useKLab } from "../estado";
 import { hace, memoria, porcentaje } from "../formato";
 import { ir, type Ruta } from "../ruta";
@@ -138,7 +138,7 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
     );
 
   const a = p.ahora;
-  const meta = categoria(p.categoria);
+  const meta = iconoPrograma(p);
   const web = urlWeb(p);
   const cargados = foto.gpu?.cargados.filter((c) => p.gpu.includes(c.recurso)) ?? [];
   const turnos = [...(foto.gpu?.activos ?? []), ...(foto.gpu?.cola ?? [])].filter((t) => t.necesita.some((n) => p.gpu.includes(n)));

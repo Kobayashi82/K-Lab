@@ -1,4 +1,5 @@
-import { AudioLines, Cpu, Image, MessageSquareText, Music, type LucideIcon } from "lucide-react";
+import { AudioLines, Cpu, Ear, Image, MessageSquareText, Music, type LucideIcon } from "lucide-react";
+import type { Ficha } from "./api";
 
 export interface Categoria { icono: LucideIcon; color: string; texto: string }
 
@@ -12,4 +13,15 @@ const META: Record<string, Categoria> = {
 
 export function categoria(nombre: string): Categoria {
   return META[nombre] ?? { icono: Music, color: "#94a3b8", texto: "" };
+}
+
+/** Los dos apartados de Voz: unos hablan y otros escriben lo que oyen. */
+export const DE_VOZ = [
+  { hace: "hablar", titulo: "Texto a voz", icono: AudioLines, color: "#38bdf8" },
+  { hace: "oir", titulo: "Voz a texto", icono: Ear, color: "#22d3ee" },
+] as const;
+
+/** El icono y el color de un programa sin imagen: los de su categoría o, en Voz, los de su apartado. */
+export function iconoPrograma(p: Pick<Ficha, "categoria" | "voz">): Pick<Categoria, "icono" | "color"> {
+  return DE_VOZ.find((x) => x.hace === p.voz?.hace) ?? categoria(p.categoria);
 }

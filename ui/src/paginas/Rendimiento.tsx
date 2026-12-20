@@ -1,9 +1,10 @@
-import { Cpu, Fan, Gamepad2, Gauge, MemoryStick, Pause, Play, RotateCcw, Thermometer, Zap } from "lucide-react";
+import { Cpu, Fan, Gamepad2, Gauge, MemoryStick, Pause, RotateCcw, Thermometer, Zap } from "lucide-react";
 import * as api from "../api";
-import type { Ficha, Gpu } from "../api";
+import type { Ficha } from "../api";
 import Actividad from "../componentes/Actividad";
 import { GraficaApilada, MiniLinea, useHistoria } from "../componentes/Historia";
-import { Avatar, Barra, Boton, Menu, OpcionMenu, Panel, Vacio } from "../componentes/comunes";
+import { Avatar, Barra, Boton, Panel, Vacio } from "../componentes/comunes";
+import { BotonPausa } from "../componentes/Pausa";
 import { useKLab } from "../estado";
 import { duracion, hora, memoria, porcentaje } from "../formato";
 import { ir } from "../ruta";
@@ -46,49 +47,6 @@ function Reparto({ usada, total, programas, valor, unidad, resto }: { usada: num
         </span>
       </div>
     </div>
-  );
-}
-
-function BotonPausa({ gpu }: { gpu: Gpu }) {
-  const { hacer } = useKLab();
-  if (gpu.bloqueo === "juego") {
-    const exe = gpu.juego_exe;
-    return exe ? (
-      <Boton icono={Gamepad2} pequeno title={`Los turnos no se volverán a parar con ${exe}`} onClick={() => hacer("No se pudo cambiar", () => api.noEsJuego(exe), `${exe} ya no cuenta como juego`)}>
-        No es un juego
-      </Boton>
-    ) : null;
-  }
-  if (gpu.bloqueo)
-    return (
-      <Boton icono={Play} tipo="primario" pequeno onClick={() => hacer("No se pudo reanudar", () => api.gpuPausa(false), "Turnos reanudados")}>
-        Reanudar
-      </Boton>
-    );
-  return (
-    <Menu
-      derecha
-      boton={(abrir) => (
-        <Boton icono={Pause} pequeno onClick={abrir}>
-          Pausar turnos
-        </Boton>
-      )}
-    >
-      {(cerrar) =>
-        [15, 30, 60, 0].map((min) => (
-          <OpcionMenu
-            key={min}
-            icono={Pause}
-            onClick={() => {
-              cerrar();
-              hacer("No se pudo pausar", () => api.gpuPausa(true, min || undefined), "Turnos en pausa");
-            }}
-          >
-            {min ? `${min} minutos` : "Hasta reanudar"}
-          </OpcionMenu>
-        ))
-      }
-    </Menu>
   );
 }
 

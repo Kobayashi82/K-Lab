@@ -30,6 +30,8 @@ export default function Tooltips() {
   const actual = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    // Con el dedo saldrían al pulsar, encima de lo que se acaba de abrir.
+    if (matchMedia("(hover: none)").matches) return;
     const ocultar = () => {
       window.clearTimeout(reloj.current);
       actual.current = null;

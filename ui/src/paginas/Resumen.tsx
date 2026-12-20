@@ -1,9 +1,9 @@
-import { Activity, AlertTriangle, ArrowRight, CircleCheck, Gauge, PauseCircle, Power, RefreshCw } from "lucide-react";
-import Actividad from "../componentes/Actividad";
+import { ArrowRight, CircleCheck, Gauge, PauseCircle, Power, RefreshCw } from "lucide-react";
 import { Avatar, Barra, Panel, Vacio } from "../componentes/comunes";
 import FilasModelos, { hayModelos, ModelosNuevos } from "../componentes/ActModelos";
 import { conFallos, conNovedades, PanelNovedades } from "../componentes/Actualizaciones";
 import ListaProgramas from "../componentes/ListaProgramas";
+import PanelAvisos from "../componentes/PanelAvisos";
 import { useKLab } from "../estado";
 import * as api from "../api";
 import { hace, memoria, porcentaje } from "../formato";
@@ -14,7 +14,6 @@ export default function Resumen() {
   if (!foto) return null;
   const marcha = foto.programas.filter((p) => p.ahora.encendido);
   const g = foto.gpu?.medidor?.gpu;
-  const avisosProg = foto.programas.filter((p) => p.avisos.length);
   const mirando = foto.programas.some((p) => p.mirando) || foto.modelos.mirando;
   const conModelos = hayModelos(foto.modelos);
   const ultima = Math.min(...foto.programas.map((p) => p.nuevo?.cuando ?? 0));
@@ -107,34 +106,9 @@ export default function Resumen() {
           )}
         </Panel>
 
-        <Panel titulo="Actividad de la gráfica">{foto.gpu?.historial.length ? <Actividad historial={foto.gpu.historial} max={7} /> : <Vacio icono={Activity} titulo="Sin actividad" />}</Panel>
+        <PanelAvisos foto={foto} />
 
         <ModelosNuevos m={foto.modelos} siempre />
-
-        {(avisosProg.length > 0 || foto.errores.length > 0) && (
-          <Panel titulo="Avisos" className="ancho">
-            <ul className="lista-avisos">
-              {foto.errores.map((x) => (
-                <li key={x}>
-                  <AlertTriangle size={14} /> {x}
-                </li>
-              ))}
-              {avisosProg.map((p) =>
-                p.avisos.map((x) => (
-                  <li key={p.id + x}>
-                    <AlertTriangle size={14} />
-                    <span>
-                      <button type="button" className="enlace" onClick={() => ir({ pagina: "resumen" }, p.id)}>
-                        {p.nombre}
-                      </button>
-                      : {x}
-                    </span>
-                  </li>
-                )),
-              )}
-            </ul>
-          </Panel>
-        )}
       </div>
     </div>
   );

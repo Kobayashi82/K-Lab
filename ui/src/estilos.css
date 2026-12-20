@@ -33,7 +33,8 @@
   -webkit-font-smoothing: antialiased;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+button, .btn { -webkit-user-select: none; user-select: none; }
 html, body, #root { height: 100%; }
 body { margin: 0; overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
@@ -383,6 +384,16 @@ button.pestana-arriba { padding-right: 12px; }
 .lista-avisos, .lista-notas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
 .lista-avisos li, .lista-notas li { display: flex; align-items: flex-start; gap: 8px; color: var(--texto-2); word-break: break-word; }
 .lista-avisos svg { color: var(--ambar); flex: none; margin-top: 2px; }
+.avisos { list-style: none; margin: 0; padding: 0; }
+.avisos li { display: flex; align-items: center; gap: 4px; }
+.avisos li + li { border-top: 1px solid var(--borde); }
+.aviso-fila { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 9px 6px; border: none; border-radius: var(--radio-peq); background: none; color: inherit; font: inherit; text-align: left; }
+button.aviso-fila { cursor: pointer; }
+button.aviso-fila:hover { background: var(--superficie-2); }
+.aviso-fila svg { flex: none; margin-top: 2px; }
+.aviso-fila span { min-width: 0; display: grid; gap: 1px; }
+.aviso-fila strong { font-weight: 550; }
+.aviso-fila small { color: var(--texto-2); font-size: 12.5px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .lista-notas svg { color: var(--tenue); flex: none; margin-top: 2px; }
 /* ---------- Lista de programas ---------- */
 .filtros { display: flex; gap: 6px; margin-bottom: 14px; }
@@ -1140,6 +1151,8 @@ div.sb-imagen.con-lupa { cursor: crosshair; touch-action: none; }
   .nav-cerrar, .editable-lapiz, .avatar-editar, .comp-acciones { opacity: 1; }
 }
 @media (pointer: coarse) {
+  /* Al pulsar se nota un instante, y al soltar no queda nada (el :hover, solo con ratón: vite.config.ts) */
+  button:active:not(:disabled), a.btn:active { filter: brightness(1.25); }
   ::-webkit-scrollbar { width: 4px; height: 4px; }
   ::-webkit-scrollbar-thumb { border-width: 0; }
   .btn { height: 38px; }

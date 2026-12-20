@@ -154,6 +154,27 @@ static CERRADOS: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 /// Lo que espera a que lo recoja `vigilar`, con el programa de cada uno.
 static NO_ARRANCAN: Mutex<Vec<(String, Aviso)>> = Mutex::new(Vec::new());
 
+/// Uno que no arrancó la última vez, para los avisos del Resumen: hasta que arranque o se quite.
+#[derive(Clone, serde::Serialize)]
+pub struct Caido {
+    pub id: String,
+    pub texto: String,
+    pub cuando: f64,
+}
+
+static CAIDOS: Mutex<Vec<Caido>> = Mutex::new(Vec::new());
+
+/// Los que siguen sin arrancar. `encendido`: los que están en marcha ya no cuentan.
+pub fn caidos(encendido: impl Fn(&str) -> bool) -> Vec<Caido> {
+    let mut l = CAIDOS.lock().unwrap();
+    l.retain(|c| !encendido(&c.id));
+    l.clone()
+}
+
+pub fn olvidar_caido(id: &str) {
+    CAIDOS.lock().unwrap().retain(|c| c.id != id);
+}
+
 pub fn se_cierra(id: &str) {
     CERRADOS.lock().unwrap().get_or_insert_default().insert(id.into(), Instant::now());
 }
@@ -190,12 +211,14 @@ pub fn ver_si_arranca(app: &AppHandle, p: &klab_core::Programa) {
 }
 
 pub fn no_arranca(st: &App, p: &klab_core::Programa, motivo: String) {
+    let ultima = st.registros(p).into_iter().find(|r| r.consola && r.existe).and_then(|r| std::fs::read(r.ruta).ok()).and_then(|b| ultima_linea(&String::from_utf8_lossy(&b)));
+    let texto = ultima.map_or(motivo.clone(), |u| format!("{motivo}\n{u}"));
+    olvidar_caido(&p.id);
+    CAIDOS.lock().unwrap().push(Caido { id: p.id.clone(), texto: texto.clone(), cuando: ahora() });
     let mut l = NO_ARRANCAN.lock().unwrap();
     if l.iter().any(|x| x.0 == p.id) {
         return;
     }
-    let ultima = st.registros(p).into_iter().find(|r| r.consola && r.existe).and_then(|r| std::fs::read(r.ruta).ok()).and_then(|b| ultima_linea(&String::from_utf8_lossy(&b)));
-    let texto = ultima.map_or(motivo.clone(), |u| format!("{motivo}\n{u}"));
     l.push((p.id.clone(), Aviso { titulo: format!("{} no ha arrancado", p.nombre), texto, destino: format!("#/resumen?p={}", p.id) }));
 }
 
@@ -208,7 +231,7 @@ fn ultima_linea(log: &str) -> Option<String> {
 // ---------- Vigilar ----------
 
 /// Lo que se espera la gráfica antes de decirlo.
-const ESPERA_LARGA_S: f64 = 180.0;
+pub const ESPERA_LARGA_S: f64 = 180.0;
 
 pub fn vigilar(app: AppHandle) {
     if !crate::copia_de_pruebas()

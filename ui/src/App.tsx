@@ -114,7 +114,8 @@ function Contenido() {
             ))}
           </details>
         ) : null}
-        {ruta.pagina !== "web" && ruta.pagina !== "entorno" && <AvisoEntorno />}
+        {/* En Entorno y en el Resumen ya se ve, en la propia página. */}
+        {ruta.pagina !== "web" && ruta.pagina !== "entorno" && ruta.pagina !== "resumen" && <AvisoEntorno />}
         <Pestanas activa={ruta.pagina === "web" ? ruta.id : null} />
         <main className="contenido" hidden={ruta.pagina === "web"}>
           {!foto ? (

@@ -120,6 +120,11 @@ pub struct Foto {
     sistema: Sistema,
     programas: Vec<Ficha>,
     errores: Vec<String>,
+    /// Los programas que no arrancaron la última vez.
+    caidos: Vec<notificar::Caido>,
+    /// Los que llevan un rato esperando la gráfica, y por qué.
+    esperas: Vec<Espera>,
+    disco: Disco,
     entorno: Vec<Comprobacion>,
     /// Los turnos y lo medido de la gráfica. Nada si el reparto lo lleva otro programa.
     gpu: Option<Value>,
@@ -132,6 +137,22 @@ pub struct Foto {
     /// Los minutos sin uso generales: para descargar un modelo y para cerrar lo que ha abierto K-Lab.
     sin_uso: SinUso,
 }
+
+#[derive(Serialize)]
+struct Espera {
+    cliente: String,
+    motivo: String,
+}
+
+/// El disco donde está K-Lab. `poco`: no queda sitio para bajar un modelo grande con holgura.
+#[derive(Serialize)]
+struct Disco {
+    unidad: String,
+    libre: u64,
+    poco: bool,
+}
+
+const DISCO_POCO: u64 = 50 << 30;
 
 #[derive(Serialize)]
 struct SinUso {
@@ -246,7 +267,7 @@ impl App {
             self.programas.read().unwrap().iter().map(|p| pref.programas.get(&p.id).map_or_else(|| p.clone(), |c| c.aplicar(p.clone()))).collect();
         let estados = s.estados(&lista, &self.raiz);
         let mirando = self.novedades.mirando();
-        let programas = lista
+        let programas: Vec<Ficha> = lista
             .iter()
             .zip(estados)
             .map(|(p, ahora)| Ficha {
@@ -280,7 +301,18 @@ impl App {
         if let Some(r) = pref.remota.filter(|r| !r.is_empty()) {
             direcciones.push(Direccion { nombre: "Desde fuera".into(), url: r });
         }
+        let caidos = notificar::caidos(|id| programas.iter().any(|p| p.programa.id == id && p.ahora.encendido));
+        let libre = klab_core::disco::libre(&self.raiz.raiz).unwrap_or(u64::MAX);
+        let esperas = self
+            .reparto
+            .con_leer(|a| a.llevan_esperando(notificar::ESPERA_LARGA_S))
+            .into_iter()
+            .map(|(_, cliente)| Espera { motivo: self.reparto.por_que_espera(&cliente), cliente })
+            .collect();
         let f = Foto {
+            caidos,
+            esperas,
+            disco: Disco { unidad: self.raiz.raiz.display().to_string().chars().take(2).collect(), libre, poco: libre < DISCO_POCO },
             version: env!("CARGO_PKG_VERSION"),
             raiz: self.raiz.raiz.display().to_string(),
             repo: self.raiz.repo.display().to_string(),

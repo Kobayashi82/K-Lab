@@ -409,6 +409,11 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 .map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
+        // Quitar el aviso de un programa que no arrancó.
+        "caido_visto" => {
+            crate::notificar::olvidar_caido(a.get("id").and_then(Value::as_str).ok_or("falta el programa")?);
+            Ok(Value::Null)
+        }
         // La app de Android, que deja aquí `android/compilar.ps1 -Publicar`; la sirve web.rs en /app/K-Lab.apk.
         "app_android" => {
             let dir = app.datos.dir().join("android");

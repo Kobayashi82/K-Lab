@@ -152,6 +152,11 @@ export interface Foto {
   sistema: Sistema;
   programas: Ficha[];
   errores: string[];
+  /** Los que no arrancaron la última vez. */
+  caidos: { id: string; texto: string; cuando: number }[];
+  /** Los que llevan un rato esperando la gráfica. */
+  esperas: { cliente: string; motivo: string }[];
+  disco: { unidad: string; libre: number; poco: boolean };
   entorno: Comprobacion[];
   gpu: Gpu | null;
   huecos: Hueco[];
@@ -327,6 +332,8 @@ export const entornoGuardar = (seccion: string, indice: number | null, entrada: 
 export const recargar = () => orden("recargar");
 export const historia = (desde: number) => orden<Punto[]>("historia", { desde });
 export const autostart = (poner?: boolean) => orden<boolean>("autostart", poner === undefined ? {} : { poner });
+/** Quita el aviso de un programa que no arrancó. */
+export const caidoVisto = (id: string) => orden("caido_visto", { id });
 /** La app de Android que se puede descargar, si está compilada. */
 export const appAndroid = () => orden<{ version: string; bytes: number } | null>("app_android");
 export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa", minutos ? { poner, minutos } : { poner });

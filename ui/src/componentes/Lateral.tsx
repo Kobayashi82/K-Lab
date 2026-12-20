@@ -28,9 +28,9 @@ function Enlace({ activo, onClick, icono: Icono, color, children, cuenta, alerta
 }
 
 /** Un medidor del pie: título, cifra principal y barras. */
-function Medidor({ titulo, cifra, subtitulo, children, onClick }: { titulo: string; cifra: string; subtitulo?: string; children: React.ReactNode; onClick?: () => void }) {
+function Medidor({ titulo, cifra, children, onClick }: { titulo: string; cifra: string; children: React.ReactNode; onClick?: () => void }) {
   return (
-    <button type="button" className="medidor" onClick={onClick} title={subtitulo}>
+    <button type="button" className="medidor" onClick={onClick}>
       <div className="medidor-cabeza">
         <strong>{titulo}</strong>
         <span>{cifra}</span>
@@ -128,7 +128,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
 
       <div className="lateral-pie">
         {sis && (
-          <Medidor titulo="CPU" cifra={porcentaje(sis.cpu_suave)} subtitulo={`${sis.cpu_nombre} · ${sis.nucleos} hilos`} onClick={() => ve({ pagina: "rendimiento" })}>
+          <Medidor titulo="CPU" cifra={porcentaje(sis.cpu_suave)} onClick={() => ve({ pagina: "rendimiento" })}>
             <Barra valor={sis.cpu_suave} total={100} alto={4} />
             <Linea texto="RAM" valor={sis.ram_usada_mb} total={sis.ram_total_mb} detalle={`${memoria(sis.ram_usada_mb)} / ${memoria(sis.ram_total_mb)}`} />
             <div className="medidor-fila tenue">
@@ -138,7 +138,7 @@ export default function Lateral({ ruta, abierto, cerrar }: { ruta: Ruta; abierto
           </Medidor>
         )}
         {g ? (
-          <Medidor titulo="GPU" cifra={porcentaje(g.uso_suave)} subtitulo={g.nombre} onClick={() => ve({ pagina: "rendimiento" })}>
+          <Medidor titulo="GPU" cifra={porcentaje(g.uso_suave)} onClick={() => ve({ pagina: "rendimiento" })}>
             <Barra valor={g.uso_suave} total={100} alto={4} />
             <Linea texto="VRAM" valor={g.usada} total={g.total} detalle={`${memoria(g.usada)} / ${memoria(g.total)}`} />
             <div className="medidor-fila tenue">

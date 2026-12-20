@@ -18,3 +18,8 @@ dist/
 # Python
 .venv/
 __pycache__/
+
+# La app de Android: lo compilado, la firma y las direcciones de cada uno
+/android/build/
+/android/keystore/
+/android/direcciones.json

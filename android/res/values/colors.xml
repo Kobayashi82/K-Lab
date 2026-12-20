@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El fondo y el acento de la web (ui/src/estilos.css) -->
+    <color name="window">#0B0D12</color>
+    <color name="accent">#8B7CF6</color>
+</resources>

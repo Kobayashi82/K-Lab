@@ -1,3 +1,4 @@
+import "./movil";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { enVentana } from "./api";

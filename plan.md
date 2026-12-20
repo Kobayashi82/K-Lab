@@ -358,7 +358,9 @@ Va después del Sandbox, y lo del móvil, lo último (usuario, 2026-12-19).
 - 8.7 Lo que abre K-Lab por una petición se cierra solo tras un rato sin uso (`app/src/reposo.rs`); lo que abre el usuario, no.
   Un valor general en Ajustes y, si se quiere, uno de cada programa y de cada modelo. **Hecho (2026-12-20).**
 - 8.5 La web en el móvil: repasar todas las páginas (textos solapados, columnas estrechas, nombres cortados).
-- 8.6 App de Android como la de KobaNet: la propia web dentro de una app.
+  **Hecho (2026-12-20).**
+- 8.6 App de Android como la de KobaNet: la propia web dentro de una app (`android/`). En casa entra directa y fuera, por
+  el VPS; se descarga desde Ajustes. **Hecho (2026-12-20).**
 
 **Hecho cuando:** K-Lab se usa a diario desde su ventana sin abrir el navegador.
 

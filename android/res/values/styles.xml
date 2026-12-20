@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Oscuro, como la web: se ve el logo (splash.xml) hasta que la página se pinta. -->
+    <style name="KTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:statusBarColor">@color/window</item>
+        <item name="android:navigationBarColor">@color/window</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+</resources>

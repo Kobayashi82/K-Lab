@@ -87,7 +87,8 @@ code, kbd { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.88em
 .marca:hover { background: var(--superficie); }
 .marca-fila { display: flex; align-items: center; gap: 4px; margin: 10px 10px 4px; }
 .marca-fila .marca { flex: 1; min-width: 0; margin: 0; }
-.marca-fila .marca small { white-space: nowrap; }
+.marca-fila .marca > div { min-width: 0; }
+.marca-fila .marca small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pausa-lateral { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-width: 28px; justify-content: center; padding: 0 7px; border: 1px solid transparent; border-radius: 14px; background: none; color: var(--tenue); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .pausa-lateral:hover { background: var(--superficie-2); color: var(--texto); }
 .pausa-lateral.puesta { background: var(--ambar-suave); color: var(--ambar); }
@@ -135,7 +136,7 @@ code, kbd { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.88em
 .punto-apagado { width: 6px; height: 6px; border-radius: 50%; background: #566074; flex: none; }
 .lateral-pie { padding: 12px; border-top: 1px solid var(--borde); display: flex; flex-direction: column; gap: 8px; }
 .medidor {
-  display: flex; flex-direction: column; gap: 7px; padding: 10px 11px; border-radius: var(--radio-peq); width: 100%;
+  display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 10px 11px; border-radius: var(--radio-peq); width: 100%;
   background: var(--superficie); border: 1px solid var(--borde); text-align: left; font-size: 12px; color: var(--texto-2);
 }
 button.medidor { cursor: pointer; }

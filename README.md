@@ -31,7 +31,8 @@ laboratorio para decidir con datos qué modelo se queda.
 - **Laboratorio.** La misma entrada a varios motores (TTS, música, imagen, LLM…), resultados guardados con tiempos y
   VRAM, y comparación lado a lado, a ciegas si se quiere.
 - **Modelos nuevos.** Se prueban aislados, se comparan con los instalados y se adoptan o se borran sin dejar restos.
-- **Desde fuera.** La misma interfaz como web, en la red local y a través de KobaNet.
+- **Desde fuera.** La misma interfaz como web, en la red local y a través de KobaNet, también en el móvil: con el
+  navegador o con su [app de Android](android/README.md).
 
 ## Tecnología
 

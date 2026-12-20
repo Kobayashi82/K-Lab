@@ -327,6 +327,8 @@ export const entornoGuardar = (seccion: string, indice: number | null, entrada: 
 export const recargar = () => orden("recargar");
 export const historia = (desde: number) => orden<Punto[]>("historia", { desde });
 export const autostart = (poner?: boolean) => orden<boolean>("autostart", poner === undefined ? {} : { poner });
+/** La app de Android que se puede descargar, si está compilada. */
+export const appAndroid = () => orden<{ version: string; bytes: number } | null>("app_android");
 export const gpuPausa = (poner: boolean, minutos?: number) => orden("gpu_pausa", minutos ? { poner, minutos } : { poner });
 
 /** Los programas abiertos en el PC; antes los que usan la gráfica. */

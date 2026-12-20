@@ -108,6 +108,14 @@ async fn audio_de_partida(State(app): State<AppHandle>, Path(nombre): Path<Strin
     }
 }
 
+/// La app de Android, para instalarla desde el móvil.
+async fn app_android(State(app): State<AppHandle>) -> Response {
+    match tokio::task::spawn_blocking(move || std::fs::read(app.state::<crate::App>().datos.dir().join("android").join("K-Lab.apk"))).await {
+        Ok(Ok(b)) => ([(header::CONTENT_TYPE, "application/vnd.android.package-archive"), (header::CONTENT_DISPOSITION, "attachment; filename=\"K-Lab.apk\""), (header::CACHE_CONTROL, "no-cache"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn archivo(State(app): State<AppHandle>, partes: axum::http::request::Parts) -> Response {
     let csp = format!("{CSP}; {}", marcos(&crate::pasarela::host_de(&partes)));
     let uri = partes.uri;
@@ -139,6 +147,7 @@ pub fn router(app: AppHandle) -> Router {
     Router::new()
         .route("/api/foto", get(foto).post(foto))
         .route("/api/{orden}", post(orden).layer(DefaultBodyLimit::max(MAX_ORDEN)))
+        .route("/app/K-Lab.apk", get(app_android))
         .route("/sandbox/imagenes/{nombre}", get(de_partida))
         .route("/sandbox/audios/{nombre}", get(audio_de_partida))
         .route("/sandbox/{prueba}/{pasada}/{nombre}", get(del_sandbox))

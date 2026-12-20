@@ -32,7 +32,8 @@ shared properly and a lab to decide with data which model stays.
 - **Lab.** The same input to several engines (TTS, music, image, LLM…), results saved with times and VRAM, and
   side-by-side comparison, blind if you want.
 - **New models.** Tried in isolation, compared with the installed ones, then adopted or deleted without leftovers.
-- **From outside.** The same interface as a web page, on the local network and through KobaNet.
+- **From outside.** The same interface as a web page, on the local network and through KobaNet, also on the phone: in the
+  browser or with its [Android app](android/README.md).
 
 ## Technology
 

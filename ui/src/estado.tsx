@@ -227,7 +227,8 @@ export function Proveedor({ children }: { children: ReactNode }) {
     async (p: Ficha) => {
       if (!api.enVentana) {
         const url = api.urlWeb(p);
-        if (url) window.open(url, "_blank", "noopener");
+        // En la app, al navegador del móvil: window.open la abriría en su lugar.
+        if (url) window.KLabApp ? window.KLabApp.openOutside(url) : window.open(url, "_blank", "noopener");
         else avisar("mal", `${p.nombre} no tiene dirección desde fuera`, "Su web solo se ve desde casa.");
         return;
       }

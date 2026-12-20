@@ -409,6 +409,12 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 .map_err(|e| format!("{e:#}"))?;
             Ok(Value::Null)
         }
+        // La app de Android, que deja aquí `android/compilar.ps1 -Publicar`; la sirve web.rs en /app/K-Lab.apk.
+        "app_android" => {
+            let dir = app.datos.dir().join("android");
+            let version = std::fs::read(dir.join("version.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| v["version"].as_str().map(str::to_string));
+            Ok(version.zip(std::fs::metadata(dir.join("K-Lab.apk")).ok()).map_or(Value::Null, |(v, m)| json!({ "version": v, "bytes": m.len() })))
+        }
         "remota" => {
             let url = a.get("url").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_string();
             if !url.is_empty() && !url.starts_with("https://") && !url.starts_with("http://") {

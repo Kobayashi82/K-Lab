@@ -1,4 +1,5 @@
 import { Boxes, Copy, Download, ExternalLink, FlaskConical, Gauge, LayoutDashboard, Newspaper, PanelRight, RotateCw, Search, Settings, ShieldCheck, X } from "lucide-react";
+import * as api from "./api";
 import { urlWeb } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { categoria } from "./categorias";
@@ -15,6 +16,7 @@ import Pestanas, { recargarPestana } from "./componentes/Pestanas";
 import Tooltips from "./componentes/Tooltips";
 import { idDePestana, Proveedor, useKLab } from "./estado";
 import { plural } from "./formato";
+import { masNueva, versionApp } from "./movil";
 import Ajustes from "./paginas/Ajustes";
 import Aviso from "./paginas/Aviso";
 import Categoria from "./paginas/Categoria";
@@ -80,8 +82,12 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
 
 function Contenido() {
   const { ruta, programa } = useRuta();
-  const { foto, error } = useKLab();
+  const { foto, error, avisar } = useKLab();
   const [lateral, setLateral] = useState(false);
+  // Dentro de la app de Android: si en el PC hay una más nueva, lo dice al abrirla.
+  useEffect(() => {
+    if (versionApp) api.appAndroid().then((a) => a && masNueva(a.version, versionApp!) && avisar("info", `Hay una app nueva, la ${a.version}`, "Se descarga en Ajustes, en Acceso."), () => {});
+  }, [avisar]);
   // La última página de K-Lab (no de una pestaña), para volver a ella desde la barra de pestañas.
   const volver = useRef<Ruta>({ pagina: "resumen" });
   if (ruta.pagina !== "web") volver.current = ruta;

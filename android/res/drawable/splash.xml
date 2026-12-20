@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lo que hay detrás de la página: el logo desde el primer momento, antes de que se pinte nada. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/window" />
+    <item android:gravity="center" android:width="88dp" android:height="88dp" android:drawable="@drawable/ic_klab_tile" />
+</layer-list>

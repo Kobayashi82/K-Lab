@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El logo entero, para la pantalla de inicio. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="88dp" android:height="88dp" android:viewportWidth="128" android:viewportHeight="128">
+    <path android:pathData="M33,5h62a28,28 0,0 1,28 28v62a28,28 0,0 1,-28 28h-62a28,28 0,0 1,-28 -28v-62a28,28 0,0 1,28 -28z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="38" android:endY="128" android:startColor="#FF232A3B" android:endColor="#FF0E1118"/>
+        </aapt:attr>
+    </path>
+    <group android:pivotX="68" android:pivotY="64" android:scaleX="1.06" android:scaleY="1.06" android:translateX="-4">
+        <path android:pathData="M40,30h5a6,6 0,0 1,6 6v56a6,6 0,0 1,-6 6h-5a6,6 0,0 1,-6 -6v-56a6,6 0,0 1,6 -6z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="34" android:startY="30" android:endX="34" android:endY="98" android:startColor="#FFA78BFA" android:endColor="#FF6D4FF0"/>
+        </aapt:attr>
+        </path>
+        <path android:pathData="M60,64L84.5,32.4A6,6 0,0 1,89.2 30H97a4.5,4.5 0,0 1,3.5 7.3L80,64l20.5,26.7A4.5,4.5 0,0 1,97 98h-7.8a6,6 0,0 1,-4.7 -2.4Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="60" android:startY="30" android:endX="101" android:endY="98" android:startColor="#FF2DD4BF" android:endColor="#FF38BDF8"/>
+        </aapt:attr>
+        </path>
+    </group>
+</vector>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Las direcciones (casa y fuera) no están aquí: las pone compilar.ps1 desde direcciones.json -->
+    <string name="no_app">No hay ninguna app para abrir eso</string>
+    <string name="downloading">Descargando %1$s</string>
+    <string name="saved">Guardado en Descargas: %1$s</string>
+</resources>

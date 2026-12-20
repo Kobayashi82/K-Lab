@@ -1,4 +1,4 @@
-import { Bell, Check, CircleAlert, Hourglass, Copy, Download, PowerOff, Unplug, FileCode2, FlaskConical, Globe, Monitor, Network, Pencil, Power, RefreshCcw, Sparkles } from "lucide-react";
+import { Bell, Check, CircleAlert, Hourglass, Copy, Download, PowerOff, Unplug, FileCode2, FlaskConical, Globe, Monitor, Network, Pencil, Power, RefreshCcw, Smartphone, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import AjustesGrafica from "../componentes/AjustesGrafica";
@@ -7,6 +7,8 @@ import Cuentas from "../componentes/Cuentas";
 import CajaTexto from "../componentes/CajaTexto";
 import { Interruptor, Boton, Panel } from "../componentes/comunes";
 import { useKLab } from "../estado";
+import { bytes } from "../formato";
+import { masNueva, versionApp } from "../movil";
 
 function Linea({ icono: Icono, titulo, texto, children }: { icono: React.ComponentType<{ size?: number }>; titulo: string; texto: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -49,6 +51,25 @@ function Remota({ actual }: { actual: string }) {
         <Check size={14} />
       </button>
     </form>
+  );
+}
+
+/** La app de Android, para descargarla desde el móvil. */
+function AppAndroid() {
+  const [app, setApp] = useState<Awaited<ReturnType<typeof api.appAndroid>>>(null);
+  useEffect(() => {
+    api.appAndroid().then(setApp, () => {});
+  }, []);
+  if (!app) return null;
+  const alDia = versionApp !== null && !masNueva(app.version, versionApp);
+  return (
+    <Linea icono={Smartphone} titulo="App de Android" texto={alDia ? `Tienes la última, la ${versionApp}.` : `Versión ${app.version}, ${bytes(app.bytes)}. En casa entra directa; fuera, por KobaNet.`}>
+      {!alDia && (
+        <a className="btn" href="/app/K-Lab.apk" download="K-Lab.apk">
+          <Download size={15} /> {versionApp ? "Actualizar" : "Descargar"}
+        </a>
+      )}
+    </Linea>
   );
 }
 
@@ -126,6 +147,7 @@ export default function Ajustes() {
         <Linea icono={Globe} titulo="Dirección desde fuera" texto={foto.direcciones.some((d) => d.nombre === "Desde fuera") ? "Se enseña arriba. Cámbiala si cambia en KobaNet." : "Su dirección en KobaNet, para tenerla a mano."}>
           <Remota actual={foto.direcciones.find((d) => d.nombre === "Desde fuera")?.url ?? ""} />
         </Linea>
+        {!api.enVentana && <AppAndroid />}
       </Panel>
 
       <Panel titulo="Cuentas">

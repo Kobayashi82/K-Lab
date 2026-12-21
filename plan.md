@@ -430,6 +430,13 @@ que hacen esto llevan varios modelos dentro, y cada uno sale como uno más: los 
 SeedVR2, RMBG 3.0) y cada BiRefNet que haya en el disco. Ampliar es 2 o 4 veces, igual para todos. La semilla es la de cada flujo. Al
 comparar, la lupa enseña el mismo trozo en todos, y un recorte se ve sobre cuadros, blanco, negro o verde.
 
+**Decidir: hecho (2026-12-21)** (`sandbox/decidir.rs`, `decidir/`). Modelos «System One», como Jev de TypeSafe AI pero en
+local: un documento y unas preguntas cerradas (sí o no, una opción, un nivel), las mismas para todos los documentos, y la
+probabilidad de cada respuesta. Se puntúa solo con la respuesta buena de cada documento (corregirla no repite nada): aciertos,
+«seguro y mal», la parte que se podría dejar decidir sola acertando el 95 % y la calibración. Candidatos: Beveridge-Large-C y
+Laya (multilingual y typed-decisions), en `Modelos\Texto\Decisiones`; los modelos de lenguaje entran respondiendo en JSON
+con la forma obligada, para compararlos.
+
 El Sandbox va por categorías, una pestaña cada una (usuario, 2026-12-19). Todas hechas.
 
 **Candidatos de voz (usuario, 2026-12-19).** Adoptados, cada uno como su programa en Voz: **ZONOS3** (gráfica; clona voces en español

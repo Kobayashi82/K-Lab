@@ -196,11 +196,11 @@ export default function ElegirModelos({ id, tipo, imagenes, idioma, clonar, aume
         <div className="sb-modelos">
           {grupo("Archivos", "los carga el Sandbox con llama.cpp", vistos.filter((m) => m.clave.startsWith("gguf:")))}
           {grupo("Flujos de ComfyUI", tipo === "video" ? "los que hacen un vídeo" : tipo === "fondo" ? "cada modelo de los que quitan el fondo" : tipo === "ampliar" ? "cada modelo de los que amplían" : tipo === "edicion" ? "los que editan una imagen con una instrucción" : "los que hacen una imagen con un prompt", vistos.filter((m) => m.clave.startsWith("flujo:")))}
-          {grupo("Modelos", tipo === "musica" ? "el Sandbox abre el suyo: las canciones no van a tus carpetas" : "el Sandbox abre el suyo: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
+          {grupo("Modelos", tipo === "decidir" ? "los de decidir: el Sandbox abre el suyo" : tipo === "musica" ? "el Sandbox abre el suyo: las canciones no van a tus carpetas" : "el Sandbox abre el suyo: el que usan los programas no se toca", vistos.filter((m) => m.clave.startsWith("voz:")))}
           {grupo("Llama-Swap", "con la configuración que usan los programas", vistos.filter((m) => m.clave.startsWith("swap:")))}
         </div>
-        {lista?.length === 0 && <p className="tenue act-nota">{tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}
-        {tipo !== "embeddings" && tipo !== "oir" && (
+        {lista?.length === 0 && <p className="tenue act-nota">{tipo === "decidir" ? "No hay ninguno. Los de decidir se conectan en Sandbox\\Candidatos, con su motor.toml." : tipo === "embeddings" ? "No hay ninguno de embeddings en formato GGUF. Se bajan en Modelos, a la carpeta Texto." : "No hay ninguno."}</p>}
+        {tipo !== "embeddings" && tipo !== "oir" && tipo !== "decidir" && (
           <div className="sb-opciones">
             <Interruptor encendido={ciegas} onClick={() => setCiegas(!ciegas)} />
             <span>

@@ -185,6 +185,8 @@ pub enum HaceVoz {
     Oir,
     /// Un estilo y una letra, a canción. Solo en el Sandbox.
     Componer,
+    /// Un documento y unas preguntas cerradas, a la respuesta de cada una con su probabilidad. Solo en el Sandbox.
+    Decidir,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

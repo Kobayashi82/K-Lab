@@ -1040,6 +1040,27 @@ div.sb-imagen.con-lupa { cursor: crosshair; touch-action: none; }
 .sb-responden input { font: inherit; font-size: 13px; color: var(--texto); width: 100%; background: var(--fondo); border: 1px solid var(--borde); border-radius: var(--radio-peq); padding: 5px 10px; }
 .sb-responden input:focus { outline: none; border-color: var(--acento); }
 .sb-responden small { color: var(--tenue); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Decidir: las preguntas, la respuesta buena de cada documento y lo que ha elegido cada modelo */
+.sb-preguntas li { grid-template-columns: auto 1fr auto; }
+.sb-pregunta { display: grid; gap: 8px; min-width: 0; }
+.sb-pregunta .segmentos { justify-self: start; }
+.sb-opciones-pregunta { display: grid; gap: 6px; padding-left: 12px; border-left: 2px solid var(--borde); }
+.sb-opciones-pregunta > .boton { justify-self: start; }
+.sb-opcion { display: grid; grid-template-columns: minmax(110px, 0.6fr) 1fr auto; gap: 6px; align-items: center; }
+.sb-opcion input, .sb-correctas select { font: inherit; font-size: 13px; color: var(--texto); min-width: 0; height: 32px; background: var(--fondo); border: 1px solid var(--borde); border-radius: var(--radio-peq); padding: 0 10px; }
+.sb-opcion input:focus, .sb-correctas select:focus { outline: none; border-color: var(--acento); }
+.sb-textos li.con-correctas { grid-template-columns: auto 1.3fr 1fr auto; }
+.sb-correctas { display: grid; gap: 6px; align-content: start; font-size: 12.5px; color: var(--texto-2); }
+.sb-correctas label { display: grid; gap: 3px; min-width: 0; }
+.sb-correctas label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-documento { max-height: 9.5em; overflow: auto; }
+.sb-decisiones { width: 100%; padding: 0; }
+.sb-decisiones td { vertical-align: top; }
+.sb-decisiones td.verde { color: var(--verde); }
+.sb-decisiones td.ambar { color: var(--ambar); }
+.sb-decisiones td.rojo { color: var(--rojo); }
+.sb-decision-pregunta { min-width: 200px; max-width: 360px; color: var(--texto-2); }
+.sb-seguridad { color: var(--tenue); font-variant-numeric: tabular-nums; }
 .sb-orden { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .sb-orden li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: baseline; color: var(--texto-2); font-size: 12.5px; }
 .sb-orden li > span { color: var(--tenue); text-align: center; font-variant-numeric: tabular-nums; }

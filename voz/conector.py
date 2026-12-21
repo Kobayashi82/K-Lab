@@ -9,8 +9,11 @@
     componer(d)      devuelve el WAV de una canción. `d`: input (el estilo), lyrics (vacía si es instrumental), duration,
                      lang y seed
     transcribir(audio, idioma)   devuelve el texto de un WAV
+    decidir(d)       devuelve {"respuestas": [{"probabilidades": [...]}, ...]}, una por pregunta, en el orden de sus opciones
+                     (en las de sí o no, primero sí). `d`: documento, preguntas ({tipo, texto, opciones}) e idioma
 
-La API es la de los motores de K-Lab (`comun.py`). Se llama a todo en el mismo hilo, y de uno en uno.
+La API es la de los motores de K-Lab (`comun.py`), y `/v1/decide` para los modelos de decidir. Se llama a todo en el mismo
+hilo, y de uno en uno.
 """
 import json
 import subprocess
@@ -33,7 +36,7 @@ def a_wav(audio: bytes) -> bytes:
     return r.stdout
 
 
-def servir(puerto: int, cargar, hablar=None, transcribir=None, componer=None):
+def servir(puerto: int, cargar, hablar=None, transcribir=None, componer=None, decidir=None):
     class Manejador(BaseHTTPRequestHandler):
         cargado = False
 
@@ -63,6 +66,10 @@ def servir(puerto: int, cargar, hablar=None, transcribir=None, componer=None):
                     d = json.loads(cuerpo)
                     self.asegurar(d)
                     self.responder(200, hace(d), "audio/wav")
+                elif self.path == "/v1/decide" and decidir:
+                    d = json.loads(cuerpo)
+                    self.asegurar({})
+                    self.responder(200, decidir(d))
                 elif self.path == "/v1/audio/transcriptions" and transcribir:
                     f = formulario(self.headers["Content-Type"], cuerpo)
                     self.asegurar({})

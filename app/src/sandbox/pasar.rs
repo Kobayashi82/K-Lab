@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, Tipo, comfy, embeddings, id_de_pasada, voz};
+use super::{Carpetas, Donde, HUECO, Modelo, Pasada, Prueba, Respuesta, Sandbox, Tipo, comfy, decidir, embeddings, id_de_pasada, voz};
 use crate::{
     App, gpu, llm,
     novedades::ahora,
@@ -442,6 +442,11 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
             Motor::Propio { registro, .. } if donde == Donde::Grafica => en_grafica(&leer_registro(registro)),
             _ => None,
         };
+        if prueba.tipo == Tipo::Decidir {
+            let como = if de_voz.is_some() { decidir::Como::Motor } else { decidir::Como::Lenguaje { modelo: &nombre } };
+            let x = decidir::pasar(&base, &como, prueba, inicio, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
+            return Ok(Pasada { tps: x.tps, en_grafica: en_grafica(), ..pasada(carga_s, x.frio_s, x.caliente_s, x.respuestas) });
+        }
         if let Some((_, v)) = &de_voz {
             let x = voz::pasar(app, &base, v.as_deref(), prueba, inicio, &carpeta, &sigue, &|n| app.sandbox.paso(i, |p| p.hechos = n))?;
             return Ok(Pasada { tps: x.tps, ..pasada(carga_s, x.frio_s, x.caliente_s, x.respuestas) });
@@ -651,6 +656,11 @@ fn pedir(base: &str, modelo: &str, p: &Prueba, texto: &str, imagenes: &[Vec<u8>]
         "cache_prompt": false,
         "chat_template_kwargs": { "enable_thinking": a.pensar },
     });
+    conversar(base, &cuerpo, r)
+}
+
+/// Pide una respuesta de chat, que llega por trozos, y apunta lo que tarda.
+pub fn conversar(base: &str, cuerpo: &Value, r: &mut Respuesta) -> Result<()> {
     let desde = Instant::now();
     let mut resp = agente().post(format!("{base}/v1/chat/completions")).send_json(cuerpo).context("no responde")?;
     if !resp.status().is_success() {

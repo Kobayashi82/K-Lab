@@ -4,6 +4,7 @@ import * as api from "../api";
 import type { MarchaSandbox, Pasada, Prueba, PruebaSandbox, ResumenPrueba, TipoPrueba } from "../api";
 import { Boton, Confirmar, Panel, Vacio } from "../componentes/comunes";
 import ComparacionBusqueda from "../componentes/ComparacionBusqueda";
+import ComparacionDecisiones from "../componentes/ComparacionDecisiones";
 import ComparacionOido from "../componentes/ComparacionOido";
 import EditorPrueba from "../componentes/EditorPrueba";
 import ElegirModelos from "../componentes/ElegirModelos";
@@ -85,7 +86,7 @@ function Lista({ pruebas, marcha, tipo, setTipo, nueva, mirar }: { pruebas: Resu
   // Primero la última que se ha pasado; las que no, al final, por su nombre.
   const suyas = pruebas.filter((p) => pestanaDe(p.tipo) === tipo).sort((a, b) => (b.ultima ?? 0) - (a.ultima ?? 0) || a.nombre.localeCompare(b.nombre, "es"));
   const t = TIPOS[tipo];
-  const solas = tipo === "oir" || tipo === "embeddings";
+  const solas = tipo === "oir" || tipo === "embeddings" || tipo === "decidir";
   return (
     <div className="pagina">
       {marcha && !marcha.fin && <EnMarcha m={marcha} fuera />}
@@ -498,6 +499,8 @@ function Una({ id, marcha, mirar }: { id: string; marcha: MarchaSandbox | null; 
       ) : pasadas.length ? (
         datos.prueba.tipo === "oir" ? (
           <ComparacionOido key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} cambiar={cargar} />
+        ) : datos.prueba.tipo === "decidir" ? (
+          <ComparacionDecisiones key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} cambiar={cargar} />
         ) : datos.prueba.tipo === "embeddings" ? (
           <ComparacionBusqueda key={actual} datos={datos} pasadas={pasadas} ocultos={ocultos} setOcultos={setOcultos} cambiar={cargar} />
         ) : (

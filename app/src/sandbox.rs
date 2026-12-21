@@ -7,6 +7,7 @@
 //! cambia, los de antes se siguen viendo, pero aparte.
 
 mod comfy;
+mod decidir;
 mod embeddings;
 mod partidas;
 mod pasar;
@@ -60,6 +61,47 @@ pub struct Texto {
     /// antes siguen valiendo y solo cambia su nota.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     buenos: Vec<usize>,
+    /// La respuesta buena a cada pregunta, en las de decidir: `si`, `no` o la clave de una opción; vacía, la que no se
+    /// puntúa. Como la referencia: corregirla solo cambia la nota.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    correctas: Vec<String>,
+}
+
+/// Una pregunta cerrada de las de decidir: la misma para todos los documentos.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pregunta {
+    tipo: TipoPregunta,
+    texto: String,
+    /// Entre las que se elige, o los niveles, de menos a más. Las de sí o no no llevan.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    opciones: Vec<Opcion>,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TipoPregunta {
+    Sino,
+    Elegir,
+    /// Uno de unos niveles en orden: la nota cuenta también lo lejos que se queda.
+    Nivel,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Opcion {
+    clave: String,
+    /// Lo que quiere decir, si el nombre no basta.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    descripcion: String,
+}
+
+/// Lo que ha decidido un modelo en una pregunta.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Decision {
+    /// `si`, `no` o la clave de una opción. Vacía, si no ha respondido a esa.
+    eleccion: String,
+    /// Cuánto cree en cada opción, en su orden (en las de sí o no, primero sí). Los modelos de lenguaje no lo dicen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    probabilidades: Vec<f64>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -104,6 +146,8 @@ pub enum Tipo {
     Fondo,
     /// Una imagen, y que la haga más grande.
     Ampliar,
+    /// Un documento y unas preguntas cerradas: qué responde a cada una y con qué seguridad.
+    Decidir,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -154,6 +198,9 @@ pub struct Prueba {
     /// Entre los que se busca, en las de embeddings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     documentos: Vec<String>,
+    /// Lo que se pregunta de cada documento, en las de decidir.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    preguntas: Vec<Pregunta>,
 }
 
 impl Prueba {
@@ -176,6 +223,8 @@ impl Prueba {
             // El texto es solo una nota para el que mira.
             Tipo::Fondo | Tipo::Ampliar => serde_json::to_vec(&(self.aumento, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
             Tipo::Edicion => serde_json::to_vec(&(&self.prompt, self.ajustes.semilla, t, self.textos.iter().map(|t| &t.imagenes).collect::<Vec<_>>())),
+            // Las respuestas buenas no: corregirlas solo cambia la nota.
+            Tipo::Decidir => serde_json::to_vec(&("decidir", &self.idioma, &self.preguntas, t)),
         }
         .unwrap_or_default();
         ring::digest::digest(&ring::digest::SHA256, &v).as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect()
@@ -196,6 +245,10 @@ impl Prueba {
         ensure!(sin_instruccion || self.textos.iter().all(|t| !t.texto.trim().is_empty()), "hay un texto vacío");
         ensure!(if self.tipo == Tipo::Ampliar { matches!(self.aumento, Some(2 | 4)) } else { self.aumento.is_none() }, "ampliar es 2 o 4 veces, y solo en las de ampliar");
         ensure!(sin_instruccion || matches!(self.tipo, Tipo::Texto | Tipo::Edicion | Tipo::Video) || self.imagenes() == 0, "esas pruebas no llevan imágenes");
+        ensure!(self.tipo == Tipo::Decidir || (self.preguntas.is_empty() && self.textos.iter().all(|t| t.correctas.is_empty())), "solo las de decidir llevan preguntas cerradas");
+        if self.tipo == Tipo::Decidir {
+            return decidir::comprobar(self);
+        }
         if self.tipo == Tipo::Texto && self.imagenes() > 0 {
             ensure!(self.imagenes() <= MAX_PARA_VER && self.textos.iter().all(|t| !t.imagenes.is_empty()), "si se pregunta sobre imágenes, cada pregunta lleva entre 1 y {MAX_PARA_VER}");
         }
@@ -320,6 +373,9 @@ pub struct Respuesta {
     /// Cómo de fuerte suena, en decibelios, en las de hablar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     nivel: Option<f64>,
+    /// Lo que ha decidido en cada pregunta, en las de decidir.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    decisiones: Vec<Decision>,
 }
 
 /// Un modelo que ha pasado una prueba entera.
@@ -599,11 +655,13 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, aumento: u32, idioma: Option<
     if matches!(tipo, Tipo::Hablar | Tipo::Oir | Tipo::Musica) {
         return voz::modelos(app, tipo, idioma, clonar);
     }
+    // Los de decidir, y los de lenguaje para tener con qué compararlos.
+    let mut v = if tipo == Tipo::Decidir { voz::modelos(app, tipo, idioma, false) } else { Vec::new() };
     const NO_VE: &str = "no ve imágenes";
     let ver = tipo == Tipo::Texto && imagenes > 0;
     let (raiz, manifiestos) = (app.raiz.raiz.join("Modelos"), app.manifiestos());
     let motores: Vec<&str> = manifiestos.iter().filter(|p| p.categoria == "Motores").map(|p| p.id.as_str()).collect();
-    let mut v: Vec<Modelo> = app
+    v.extend(app
         .detalles
         .modelos(&manifiestos, &app.raiz, false)
         .into_iter()
@@ -613,13 +671,12 @@ fn modelos(app: &App, tipo: Tipo, imagenes: usize, aumento: u32, idioma: Option<
             let r = Path::new(&m.ruta).strip_prefix(&raiz).ok()?.display().to_string();
             let motivo = match (tipo, embeddings::clase(Path::new(&m.ruta))) {
                 (Tipo::Texto, embeddings::Clase::Otra) if ver && klab_core::modelos::mmproj_de(Path::new(&m.ruta)).is_none() => Some(NO_VE.into()),
-                (Tipo::Embeddings, embeddings::Clase::Embeddings) | (Tipo::Texto, embeddings::Clase::Otra) => None,
+                (Tipo::Embeddings, embeddings::Clase::Embeddings) | (Tipo::Texto | Tipo::Decidir, embeddings::Clase::Otra) => None,
                 (Tipo::Embeddings, embeddings::Clase::Reordenador) => Some("reordena lo ya encontrado, no busca".into()),
                 _ => return None,
             };
             Some(Modelo { clave: format!("gguf:{r}"), nombre: m.nombre, variante: m.variante, bytes: Some(m.bytes), motivo, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false })
-        })
-        .collect();
+        }));
     if tipo == Tipo::Embeddings {
         return v;
     }

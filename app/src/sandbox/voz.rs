@@ -5,7 +5,8 @@
 //! programas no se toca, y en frío es en frío. Sirven los motores de voz de K-Lab (`[voz]` en su manifiesto) los que se
 //! estén probando, que solo necesitan un `Sandbox\Candidatos\<nombre>\motor.toml`, y los programas de música, conectados en
 //! `conectores\` del repo. Todos hablan igual (`voz/comun.py`):
-//! `/estado`, `/v1/audio/load` y `/v1/audio/speech` o `/v1/audio/transcriptions`.
+//! `/estado`, `/v1/audio/load` y `/v1/audio/speech` o `/v1/audio/transcriptions`. Los modelos de decidir se lanzan igual
+//! (`hace = "decidir"`), y responden a `/v1/decide` (`decidir.rs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -124,7 +125,7 @@ pub fn candidatos_con(app: &App) -> impl Fn(&klab_core::modelos::Modelo) -> Vec<
 }
 
 fn le_toca(tipo: Tipo, hace: HaceVoz) -> bool {
-    matches!((tipo, hace), (Tipo::Hablar, HaceVoz::Hablar) | (Tipo::Oir, HaceVoz::Oir) | (Tipo::Musica, HaceVoz::Componer))
+    matches!((tipo, hace), (Tipo::Hablar, HaceVoz::Hablar) | (Tipo::Oir, HaceVoz::Oir) | (Tipo::Musica, HaceVoz::Componer) | (Tipo::Decidir, HaceVoz::Decidir))
 }
 
 /// Los motores que hay para una prueba, cada uno con las voces que puede usar en ella. Los que no valen, con el motivo.
@@ -152,7 +153,7 @@ impl Motor {
     fn como_modelo(&self, idioma: Option<&str>, clonar: bool) -> Modelo {
         let voces = if clonar { Vec::new() } else { self.voces.de(idioma) };
         let exe = self.carpeta.join(&self.consola.ejecutar);
-        let hace = if self.hace == HaceVoz::Oir { "entiende" } else { "habla" };
+        let hace = if matches!(self.hace, HaceVoz::Oir | HaceVoz::Decidir) { "entiende" } else { "habla" };
         let motivo = if !exe.is_file() {
             Some(format!("falta {}", exe.display()))
         } else if let Some(i) = idioma.filter(|i| !self.idiomas.is_empty() && !self.idiomas.iter().any(|x| x == i)) {

@@ -23,6 +23,8 @@ export interface Columna {
   vale0?: boolean;
   /** Sin señalar cuál es el mejor. */
   sinMejor?: boolean;
+  /** Los valores que quieren decir que ese modelo no lo da: no cuentan para el mejor. */
+  falta?: (x: number) => boolean;
 }
 
 interface Props {
@@ -40,7 +42,7 @@ export default function TablaModelos({ pasadas, columnas, ocultos, setOcultos, c
   const [quitar, setQuitar] = useState<Pasada | null>(null);
   const vistas = pasadas.filter((p) => !ocultos.includes(claveDe(p)));
   const mejor = (c: Columna) => {
-    const v = vistas.map(c.de).filter((x) => x > 0 || c.vale0);
+    const v = vistas.map(c.de).filter((x) => !c.falta?.(x) && (x > 0 || c.vale0));
     return !c.sinMejor && vistas.length > 1 && v.length ? (c.mayor ? Math.max(...v) : Math.min(...v)) : null;
   };
   return (

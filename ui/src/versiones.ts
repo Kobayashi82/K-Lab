@@ -13,6 +13,7 @@ export function queCambia(antes: Prueba, ahora: Prueba): string {
     audios ? otro((p) => p.textos.map((t) => t.audio)) && "otros audios" : !["fondo", "ampliar"].includes(antes.tipo) && otro((p) => p.textos.map((t) => t.texto)) && "otros textos",
     otro((p) => p.textos.map((t) => t.letra ?? "")) && "otra letra",
     otro((p) => p.documentos) && "otros documentos",
+    otro((p) => p.preguntas) && "otras preguntas",
     otro((p) => p.idioma) && "otro idioma",
     otro((p) => p.imagen) && "otro tamaño",
     otro((p) => p.segundos) && "otra duración",

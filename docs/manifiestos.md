@@ -154,6 +154,29 @@ Para añadir otro: su carpeta en `voz/` (lo común, en `voz/comun.py` y, si habl
 de música que ya están instalados. Reciben en `/v1/audio/music` el estilo (`input`), la letra (`lyrics`, vacía si es
 instrumental), `duration`, `lang` y `seed`, y devuelven un WAV.
 
+### Los de decidir
+
+Modelos «System One» (Beveridge, Laya): un documento y unas preguntas cerradas (sí o no, una de varias opciones, un nivel) y
+la probabilidad de cada respuesta, sin escribir texto. Son candidatos con `hace = "decidir"`, y su servicio es
+`decidir/servicio_decidir.py` (`<puerto> <beveridge|laya> <carpeta del modelo> <grafica|cpu>`), con su propio entorno
+(`decidir/.venv`, `uv sync`). Reciben en `POST /v1/decide` el `documento`, las `preguntas` (`tipo`: `sino`, `elegir` o
+`nivel`; `texto`; `opciones`, cada una con `clave` y `descripcion`) y el `idioma`, y devuelven
+`{"respuestas": [{"probabilidades": [...]}]}`, una por pregunta y en el orden de sus opciones (en las de sí o no, primero sí).
+En esas pruebas entran también los modelos de lenguaje, que responden en JSON con la forma obligada, para compararlos.
+
+```toml
+nombre = "Beveridge-Large-C"
+hace = "decidir"
+idiomas = ["en"]                 # los que entiende; sin ellos, cualquiera
+va_en = ["cpu", "grafica"]
+mib = 2500
+modelos = ['{raiz}\Modelos\Texto\Decisiones\Beveridge-Large-C']
+
+[consola]
+ejecutar = '{raiz}\K-Lab\decidir\.venv\Scripts\python.exe'
+argumentos = ['{raiz}\K-Lab\decidir\servicio_decidir.py', "{puerto}", "beveridge", '{raiz}\Modelos\Texto\Decisiones\Beveridge-Large-C', "{donde}"]
+```
+
 ### Un candidato, solo para el Sandbox
 
 Para comparar un motor antes de instalarlo basta con `Sandbox\Candidatos\<nombre>\motor.toml`: sale en «Probar modelos» y solo

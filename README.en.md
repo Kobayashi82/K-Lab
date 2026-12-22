@@ -28,7 +28,7 @@ shared properly and a lab to decide with data which model stays.
 - **One door.** Programs ask K-Lab for the LLM and the voice (TTS, STT) through the OpenAI API, and K-Lab picks the
   engine, asks for a GPU turn and loads the model once for everyone.
 - **GPU.** VRAM turns between programs, priorities and real per-process measurement. It's
-  [GPU Swap](https://gitea.kobayashi82.net/Kobayashi82/GPU-Swap) inside K-Lab, with the same API.
+  GPU Swap (the old GPU turn program) built into K-Lab, with the same API.
 - **Lab.** The same input to several engines (TTS, music, image, LLM…), results saved with times and VRAM, and
   side-by-side comparison, blind if you want.
 - **New models.** Tried in isolation, compared with the installed ones, then adopted or deleted without leftovers.

@@ -27,7 +27,7 @@ laboratorio para decidir con datos qué modelo se queda.
 - **Una sola puerta.** Los programas piden el LLM y la voz (TTS, STT) a K-Lab con la API de OpenAI, y K-Lab elige el
   motor, pide turno de gráfica y carga el modelo una sola vez para todos.
 - **Gráfica.** Turnos de VRAM entre programas, prioridades y medición real por proceso. Es
-  [GPU Swap](https://gitea.kobayashi82.net/Kobayashi82/GPU-Swap) dentro de K-Lab, con la misma API.
+  GPU Swap (el antiguo programa de turnos) integrado en K-Lab, con la misma API.
 - **Laboratorio.** La misma entrada a varios motores (TTS, música, imagen, LLM…), resultados guardados con tiempos y
   VRAM, y comparación lado a lado, a ciegas si se quiere.
 - **Modelos nuevos.** Se prueban aislados, se comparan con los instalados y se adoptan o se borran sin dejar restos.

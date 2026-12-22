@@ -92,13 +92,18 @@ fn de_lora_manager(f: &Path, sha: &str) -> Option<Origen> {
     Some(origen_civitai(c["modelId"].as_u64()?, c["id"].as_u64()?, format!("{} · {}", v["model_name"].as_str().unwrap_or("?"), c["name"].as_str().unwrap_or("?")), sha, true))
 }
 
-/// Con qué palabras se busca un archivo: su nombre, sin la variante, y el de su carpeta.
+/// Con qué palabras se busca un archivo: su nombre, sin la variante, y el de su carpeta. Una carpeta como `multilingual`
+/// sola no dice nada: también se busca con la de encima (`Laya\multilingual` → `Laya-multilingual`).
 fn buscas(m: &Modelo) -> Vec<String> {
     let n = m.nombre.as_str();
     let generico = ["model", "weights", "pytorch_model", "diffusion_pytorch_model", "encoder", "decoder"].contains(&n.to_lowercase().as_str());
-    let carpeta = m.carpeta.rsplit('\\').next().unwrap_or_default().to_string();
+    let mut partes = m.carpeta.rsplit('\\').filter(|x| !x.is_empty());
+    let carpeta = partes.next().unwrap_or_default().to_string();
     let limpio = noticias::sin_envase(n);
     let mut v = if generico { vec![] } else { vec![n.to_string(), limpio.clone(), limpio.replace('_', "-"), limpio.replace(['_', '-'], " ")] };
+    if let Some(arriba) = partes.next() {
+        v.extend([format!("{arriba}-{carpeta}").replace(' ', "-"), format!("{arriba} {carpeta}")]);
+    }
     v.extend([carpeta.replace(' ', "-"), carpeta]);
     let mut vistas = BTreeSet::new();
     v.retain(|x| x.len() > 3 && vistas.insert(x.to_lowercase()));

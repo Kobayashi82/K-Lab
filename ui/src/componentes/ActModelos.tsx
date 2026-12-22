@@ -13,6 +13,13 @@ import DescargarModelo from "./DescargarModelo";
 
 const pagina = (repo: string) => `https://huggingface.co/${repo}`;
 const abrir = (url: string) => window.open(url, "_blank", "noopener");
+/** Los archivos que se llaman `model` y parecidos no dicen qué son: se nombran por sus carpetas (`Laya multilingual`). */
+const GENERICOS = ["model", "weights", "pytorch_model", "diffusion_pytorch_model", "encoder", "decoder"];
+const nombrePerdido = (p: { ruta: string; nombre: string }) => {
+  if (!GENERICOS.includes(p.nombre.toLowerCase())) return p.nombre;
+  const carpetas = p.ruta.split(/[\\/]/).slice(0, -1);
+  return carpetas.slice(-2).join(" ") || p.nombre;
+};
 const dia = (f: string) => (f ? new Date(f).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 /** Cuántos modelos tienen algo que hacer: bajarlo o decir si el nuevo funciona. */
@@ -51,7 +58,7 @@ function DeQuePagina({ p, onCerrar }: { p: EstadoModelos["perdidos"][number]; on
         onSubmit={async (e) => {
           e.preventDefault();
           setMirando(true);
-          const bien = await hacer("No se pudo apuntar", () => api.modeloOrigen(p.ruta, enlace), `${p.nombre}, apuntado`);
+          const bien = await hacer("No se pudo apuntar", () => api.modeloOrigen(p.ruta, enlace), `${nombrePerdido(p)}, apuntado`);
           setMirando(false);
           if (bien) {
             await refrescar();
@@ -59,7 +66,7 @@ function DeQuePagina({ p, onCerrar }: { p: EstadoModelos["perdidos"][number]; on
           }
         }}
       >
-        <h3>¿De dónde salió {p.nombre}?</h3>
+        <h3>¿De dónde salió {nombrePerdido(p)}?</h3>
         <div className="dialogo-texto">
           K-Lab no lo ha encontrado en Hugging Face ni en Civitai. Pega el enlace de su página: si allí está este mismo archivo, se apunta y se avisará cuando cambie.
           <span className="act-lista-nombres">{p.ruta}</span>
@@ -230,8 +237,8 @@ export default function FilasModelos({ m: todo, nuevos }: { m: EstadoModelos; nu
         fila(
           `p|${p.ruta}`,
           <CircleHelp size={15} className="tenue-icono" />,
-          p.nombre,
-          "no se sabe de dónde salió",
+          nombrePerdido(p),
+          `no se sabe de dónde salió · ${p.ruta.split(/[\\/]/).pop()}`,
           null,
           <>
             <Icono titulo="No lo sé: no preguntar más" icono={X} onClick={() => orden("No se pudo quitar", () => api.modelosDescartar(`origen:${p.ruta}`))} />

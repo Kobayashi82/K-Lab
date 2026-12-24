@@ -4,10 +4,10 @@
 
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use parking_lot::Mutex;
 use serde::Serialize;
 
 /// Cuánto se guarda y cada cuánto, como mínimo, un punto.
@@ -41,7 +41,7 @@ impl Historia {
     /// Apunta lo de esta foto, si el último punto es de hace un rato.
     pub fn apuntar(&self, f: &crate::Foto) {
         let t = ahora();
-        let mut v = self.0.lock().unwrap();
+        let mut v = self.0.lock();
         if v.back().is_some_and(|u| t - u.t < CADA_S - 0.5) {
             return;
         }
@@ -70,11 +70,11 @@ impl Historia {
 
     /// Los puntos posteriores a `t` (todos con 0).
     pub fn desde(&self, t: f64) -> Vec<Punto> {
-        self.0.lock().unwrap().iter().filter(|p| p.t > t).cloned().collect()
+        self.0.lock().iter().filter(|p| p.t > t).cloned().collect()
     }
 
     fn reciente(&self) -> bool {
-        self.0.lock().unwrap().back().is_some_and(|u| ahora() - u.t < CADA_S)
+        self.0.lock().back().is_some_and(|u| ahora() - u.t < CADA_S)
     }
 }
 
@@ -86,7 +86,7 @@ pub fn vigilar(app: tauri::AppHandle) {
             std::thread::sleep(Duration::from_secs_f64(CADA_S));
             let st = app.state::<crate::App>();
             if !st.historia.reciente() {
-                st.foto();
+                crate::aguantar(|| st.foto());
             }
         }
     });

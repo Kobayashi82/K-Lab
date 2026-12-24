@@ -16,7 +16,7 @@ transcripción, asistentes propios… Cada uno con su carpeta, su forma de arran
 y su web en un puerto distinto. K-Lab los reúne: una ficha para cada programa, una sola gráfica bien repartida y un
 laboratorio para decidir con datos qué modelo se queda.
 
-## Qué hará
+## Qué hace
 
 - **Catálogo.** Cada programa con su ficha: versión, si está encendido, qué ocupa (modelos, entorno, salida), qué
   dependencias usa (Python, torch, CUDA), sus logs y su configuración.
@@ -33,6 +33,7 @@ laboratorio para decidir con datos qué modelo se queda.
 - **Modelos nuevos.** Se prueban aislados, se comparan con los instalados y se adoptan o se borran sin dejar restos.
 - **Desde fuera.** La misma interfaz como web, en la red local y a través de KobaNet, también en el móvil: con el
   navegador o con su [app de Android](android/README.md).
+- **Se cuida solo.** Lleva su propio registro, copia sus datos a diario y se repone si un archivo se daña.
 
 ## Tecnología
 
@@ -42,4 +43,6 @@ laboratorio para decidir con datos qué modelo se queda.
 
 ## Estado
 
-En desarrollo: primera versión del programa (catálogo con estado, arrancar y cerrar, entorno). Las fases están en [plan.md](plan.md).
+En uso a diario, con todas las fases del [plan](plan.md) hechas. Cómo se describe un programa, en
+[docs/manifiestos.md](docs/manifiestos.md); los comandos, en [docs/comandos.md](docs/comandos.md); y lo que K-Lab hace consigo
+mismo (registro, copias, avisos y quién puede entrar), en [docs/por-dentro.md](docs/por-dentro.md).

@@ -9,13 +9,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use klab_core::hueco::{Nivel, Ocupa, decidir};
 use klab_core::turnos::{self, Tamanos};
-use klab_core::{Programa, grafica};
+use klab_core::{Programa, apunta, grafica};
+use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Manager};
@@ -86,22 +86,22 @@ impl Huecos {
     }
 
     pub fn preguntas(&self) -> Vec<Pregunta> {
-        self.preguntas.lock().unwrap().clone()
+        self.preguntas.lock().clone()
     }
 
     /// Cuánto hace que un programa no toca la gráfica, si tiene algo en ella.
     pub fn quieto(&self, id: &str) -> Option<Duration> {
-        self.usos.lock().unwrap().get(id).map(|u| u.ultimo.elapsed())
+        self.usos.lock().get(id).map(|u| u.ultimo.elapsed())
     }
 
     /// Los que ocupan un buen trozo de la gráfica, y si la están usando.
     pub fn ocupan(&self) -> Vec<(String, bool)> {
-        self.usos.lock().unwrap().iter().filter(|(_, u)| u.vram >= ESTORBA_MB).map(|(id, u)| (id.clone(), u.ultimo.elapsed().as_secs_f64() < USANDO_S)).collect()
+        self.usos.lock().iter().filter(|(_, u)| u.vram >= ESTORBA_MB).map(|(id, u)| (id.clone(), u.ultimo.elapsed().as_secs_f64() < USANDO_S)).collect()
     }
 
     /// Lo más que ha ocupado en sus últimas cargas.
     pub fn pico(&self, id: &str) -> Option<u32> {
-        self.picos.lock().unwrap().mib(id)
+        self.picos.lock().mib(id)
     }
 }
 
@@ -128,11 +128,11 @@ pub fn mirar(app: &AppHandle) {
     let st = app.state::<App>();
     let Some(g) = grafica::sensores() else { return };
     let ahora: Vec<(String, u64, f32, usize)> = st.con_sondeo(|_, p, e| p.iter().zip(e).map(|(p, e)| (p.id.clone(), e.vram_mb, e.gpu, e.procesos.len())).collect());
-    st.huecos.picos.lock().unwrap().observar(&ahora.iter().map(|(id, v, ..)| (id.clone(), *v as u32)).collect::<BTreeMap<_, _>>());
+    st.huecos.picos.lock().observar(&ahora.iter().map(|(id, v, ..)| (id.clone(), *v as u32)).collect::<BTreeMap<_, _>>());
     // Los que la usan, y si están cargando.
     let mut activos: Vec<(&str, bool)> = Vec::new();
     {
-        let mut usos = st.huecos.usos.lock().unwrap();
+        let mut usos = st.huecos.usos.lock();
         for (id, vram, gpu, _) in &ahora {
             if *vram == 0 {
                 usos.remove(id);
@@ -156,7 +156,6 @@ pub fn mirar(app: &AppHandle) {
         .huecos
         .preguntas
         .lock()
-        .unwrap()
         .iter()
         .filter(|q| {
             let vivo = ahora.iter().any(|a| a.0 == q.quien && a.3 > 0);
@@ -178,7 +177,7 @@ pub fn mirar(app: &AppHandle) {
     let turnos = en_turno(&st);
     for p in st.manifiestos().iter().filter(|p| p.voz.is_none() && elegible(&st, p) && !lo_usa_un_turno(p, &turnos)) {
         let min = pref.programas.get(&p.id).and_then(|c| c.liberar_min).unwrap_or(0);
-        let sobra = min > 0 && st.huecos.usos.lock().unwrap().get(&p.id).is_some_and(|u| u.vram >= ESTORBA_MB && u.ultimo.elapsed() >= Duration::from_secs(u64::from(min) * 60));
+        let sobra = min > 0 && st.huecos.usos.lock().get(&p.id).is_some_and(|u| u.vram >= ESTORBA_MB && u.ultimo.elapsed() >= Duration::from_secs(u64::from(min) * 60));
         if sobra {
             let (app, p) = (app.clone(), p.clone());
             return aparte(&app.clone(), move || soltar(&app, &p, &format!("{min} min sin uso")));
@@ -209,8 +208,8 @@ fn aparte(app: &AppHandle, f: impl FnOnce() + Send + 'static) {
     let app = app.clone();
     app.state::<App>().huecos.ocupado.store(true, Ordering::Relaxed);
     std::thread::spawn(move || {
+        let _ya = crate::al_salir(|| app.state::<App>().huecos.ocupado.store(false, Ordering::Relaxed));
         f();
-        app.state::<App>().huecos.ocupado.store(false, Ordering::Relaxed);
     });
 }
 
@@ -219,7 +218,7 @@ fn pedir_sitio(app: &AppHandle, p: &Programa, necesita: u64, libre: u64) {
     let (pref, turnos, lista) = (st.datos.preferencias(), en_turno(&st), st.manifiestos());
     let nivel = |id: &str| pref.programas.get(id).and_then(|c| c.prioridad).unwrap_or_default();
     let otros: Vec<Ocupa> = {
-        let (usos, callados) = (st.huecos.usos.lock().unwrap(), st.huecos.callados.lock().unwrap());
+        let (usos, callados) = (st.huecos.usos.lock(), st.huecos.callados.lock());
         lista
             .iter()
             .filter(|o| o.id != p.id && !cliente(o) && !lo_usa_un_turno(o, &turnos))
@@ -243,7 +242,7 @@ fn pedir_sitio(app: &AppHandle, p: &Programa, necesita: u64, libre: u64) {
         .map(|(o, u)| Estorba { id: o.id.clone(), nombre: o.nombre.clone(), vram: u.vram, usando: u.quieto_s < USANDO_S, cierra: o.suelta.is_none() })
         .collect();
     let id = {
-        let mut l = st.huecos.preguntas.lock().unwrap();
+        let mut l = st.huecos.preguntas.lock();
         if l.iter().any(|q| q.quien == p.id) {
             return;
         }
@@ -263,7 +262,7 @@ fn soltar(app: &AppHandle, p: &Programa, motivo: &str) {
         Some(_) => "libera",
         None => match ordenes::cerrar(&st, p) {
             Ok(()) => "cierra",
-            Err(e) => return eprintln!("no se ha podido cerrar {}: {e}", p.nombre),
+            Err(e) => return apunta!("no se ha podido cerrar {}: {e}", p.nombre),
         },
     };
     st.reparto.con(|a| a.historial.apuntar(json!({ "t": turnos::ahora_unix(), "evento": evento, "cliente": p.nombre, "motivo": motivo })));
@@ -278,7 +277,7 @@ fn soltar(app: &AppHandle, p: &Programa, motivo: &str) {
 fn quitar(app: &AppHandle, id: u64) -> Option<Pregunta> {
     let st = app.state::<App>();
     let q = {
-        let mut l = st.huecos.preguntas.lock().unwrap();
+        let mut l = st.huecos.preguntas.lock();
         let i = l.iter().position(|q| q.id == id)?;
         l.remove(i)
     };
@@ -292,7 +291,7 @@ pub fn contestar(app: &AppHandle, id: u64, si: bool) -> Result<(), String> {
     let st = app.state::<App>();
     let q = quitar(app, id).ok_or("esa pregunta ya no está")?;
     if !si {
-        let mut c = st.huecos.callados.lock().unwrap();
+        let mut c = st.huecos.callados.lock();
         c.extend(q.programas.iter().map(|x| ((q.quien.clone(), x.id.clone()), Instant::now())));
         return Ok(());
     }

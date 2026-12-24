@@ -1,13 +1,14 @@
 //! Las notificaciones de Windows: lo que acaba (descargas, actualizaciones y pruebas del Sandbox), los programas que no arrancan,
-//! los que llevan un rato esperando la gráfica y, una vez al día, lo que ha salido nuevo. Solo cuando no se está mirando K-Lab, que ya avisa dentro de su ventana, y nunca con un juego abierto: esperan a
-//! que se cierre. Al pulsarlas se abre K-Lab por donde toca.
+//! los que llevan un rato esperando la gráfica y, una vez al día, lo que ha salido nuevo. Solo cuando no se está mirando K-Lab, que
+//! ya avisa dentro de su ventana, y nunca con un juego abierto: esperan a que se cierre. Al pulsarlas se abre K-Lab por donde toca.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use klab_core::{apunta, guardado};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -16,7 +17,7 @@ use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 use windows::core::{HSTRING, IInspectable};
 
-use crate::{App, act_modelos::escribir, actualizar::Trabajo, novedades::ahora};
+use crate::{App, actualizar::Trabajo, novedades::ahora};
 
 /// Con lo que Windows sabe de quién es una notificación.
 const ID: &str = "Kobayashi82.K-Lab";
@@ -101,6 +102,23 @@ struct Dicho {
     que: BTreeSet<String>,
 }
 
+/// Los nodos no se nombran, se cuentan: si ahora hay menos que cuando se dijo, los que quedan ya estaban dichos. Dice si ha
+/// cambiado algo.
+fn con_menos_nodos(foto: &Value, dicho: &mut Dicho) -> bool {
+    let antes = dicho.que.clone();
+    for p in foto["programas"].as_array().into_iter().flatten() {
+        // Sin el dato no se sabe: se queda como estaba.
+        let (Some(id), Some(hay)) = (p["id"].as_str(), p["nuevo"]["nodos"].as_u64()) else { continue };
+        let suyos = format!("nodos:{id}:");
+        let Some(eran) = antes.iter().filter_map(|k| k.strip_prefix(&suyos)?.parse::<u64>().ok()).max().filter(|n| *n > hay) else { continue };
+        dicho.que.remove(&format!("{suyos}{eran}"));
+        if hay > 0 {
+            dicho.que.insert(format!("{suyos}{hay}"));
+        }
+    }
+    dicho.que != antes
+}
+
 /// La notificación de lo nuevo, con lo que no se había dicho. `dicho` queda al día si hay algo que decir.
 fn resumen(foto: &Value, dicho: &mut Dicho, hora: f64) -> Option<Aviso> {
     let (modelos, act) = nuevo(foto);
@@ -166,17 +184,17 @@ static CAIDOS: Mutex<Vec<Caido>> = Mutex::new(Vec::new());
 
 /// Los que siguen sin arrancar. `encendido`: los que están en marcha ya no cuentan.
 pub fn caidos(encendido: impl Fn(&str) -> bool) -> Vec<Caido> {
-    let mut l = CAIDOS.lock().unwrap();
+    let mut l = CAIDOS.lock();
     l.retain(|c| !encendido(&c.id));
     l.clone()
 }
 
 pub fn olvidar_caido(id: &str) {
-    CAIDOS.lock().unwrap().retain(|c| c.id != id);
+    CAIDOS.lock().retain(|c| c.id != id);
 }
 
 pub fn se_cierra(id: &str) {
-    CERRADOS.lock().unwrap().get_or_insert_default().insert(id.into(), Instant::now());
+    CERRADOS.lock().get_or_insert_default().insert(id.into(), Instant::now());
 }
 
 /// Cómo va un programa recién abierto, cada vez que se mira. `Some`: ya se sabe que no arranca.
@@ -200,7 +218,7 @@ pub fn ver_si_arranca(app: &AppHandle, p: &klab_core::Programa) {
         while inicio.elapsed() < ARRANCANDO {
             std::thread::sleep(Duration::from_secs(1));
             let vivo = st.estado_de(&p).encendido;
-            if CERRADOS.lock().unwrap().as_ref().and_then(|c| c.get(&p.id)).is_some_and(|t| *t >= inicio) {
+            if CERRADOS.lock().as_ref().and_then(|c| c.get(&p.id)).is_some_and(|t| *t >= inicio) {
                 return;
             }
             if let Some(m) = como_arranca(&mut visto, vivo, inicio.elapsed()) {
@@ -214,8 +232,8 @@ pub fn no_arranca(st: &App, p: &klab_core::Programa, motivo: String) {
     let ultima = st.registros(p).into_iter().find(|r| r.consola && r.existe).and_then(|r| std::fs::read(r.ruta).ok()).and_then(|b| ultima_linea(&String::from_utf8_lossy(&b)));
     let texto = ultima.map_or(motivo.clone(), |u| format!("{motivo}\n{u}"));
     olvidar_caido(&p.id);
-    CAIDOS.lock().unwrap().push(Caido { id: p.id.clone(), texto: texto.clone(), cuando: ahora() });
-    let mut l = NO_ARRANCAN.lock().unwrap();
+    CAIDOS.lock().push(Caido { id: p.id.clone(), texto: texto.clone(), cuando: ahora() });
+    let mut l = NO_ARRANCAN.lock();
     if l.iter().any(|x| x.0 == p.id) {
         return;
     }
@@ -237,70 +255,72 @@ pub fn vigilar(app: AppHandle) {
     if !crate::copia_de_pruebas()
         && let Err(e) = registrar(&app)
     {
-        eprintln!("no se han podido preparar las notificaciones: {e:#}");
+        apunta!("no se han podido preparar las notificaciones: {e:#}");
     }
     std::thread::spawn(move || {
         let (mut en_marcha, mut prueba, mut espera) = (BTreeSet::new(), None::<f64>, Vec::new());
         let (mut mirado, mut esperando) = (Instant::now(), BTreeSet::new());
         loop {
             std::thread::sleep(MIRAR);
-            let st = app.state::<App>();
-            let cuales = st.datos.preferencias().notificaciones;
-            for (id, t) in st.trabajos.todos() {
-                if t.fin.is_none() {
-                    en_marcha.insert(id);
-                } else if en_marcha.remove(&id) && cuales.acaban {
-                    espera.extend(de_trabajo(&id, &t));
+            crate::aguantar(|| {
+                let st = app.state::<App>();
+                let cuales = st.datos.preferencias().notificaciones;
+                for (id, t) in st.trabajos.todos() {
+                    if t.fin.is_none() {
+                        en_marcha.insert(id);
+                    } else if en_marcha.remove(&id) && cuales.acaban {
+                        espera.extend(de_trabajo(&id, &t));
+                    }
                 }
-            }
-            match st.sandbox.como_va() {
-                Some(v) if v.fin.is_none() => prueba = Some(v.inicio),
-                Some(v) if prueba.take() == Some(v.inicio) && cuales.sandbox && !v.parada && v.fin.is_some_and(|f| f - v.inicio >= PRUEBA_LARGA_S) => {
-                    let bien = if v.bien == 1 { "1 modelo probado".into() } else { format!("{} modelos probados", v.bien) };
-                    let mal = if v.mal > 0 { format!(" · {} no ha{} podido", v.mal, if v.mal == 1 { "" } else { "n" }) } else { String::new() };
-                    espera.push(Aviso { titulo: format!("«{}» ha terminado", v.nombre), texto: bien + &mal, destino: format!("#/sandbox/{}", v.prueba) });
+                match st.sandbox.como_va() {
+                    Some(v) if v.fin.is_none() => prueba = Some(v.inicio),
+                    Some(v) if prueba.take() == Some(v.inicio) && cuales.sandbox && !v.parada && v.fin.is_some_and(|f| f - v.inicio >= PRUEBA_LARGA_S) => {
+                        let bien = if v.bien == 1 { "1 modelo probado".into() } else { format!("{} modelos probados", v.bien) };
+                        let mal = if v.mal > 0 { format!(" · {} no ha{} podido", v.mal, if v.mal == 1 { "" } else { "n" }) } else { String::new() };
+                        espera.push(Aviso { titulo: format!("«{}» ha terminado", v.nombre), texto: bien + &mal, destino: format!("#/sandbox/{}", v.prueba) });
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
-            let caidos = std::mem::take(&mut *NO_ARRANCAN.lock().unwrap());
-            if cuales.arranque {
-                espera.extend(caidos.into_iter().map(|x| x.1));
-            }
-            let (juego, mira) = (st.reparto.con_leer(|a| a.bloqueo.juego), mirando(&app));
-            if mira {
-                // Dentro de K-Lab ya se ve.
-                espera.clear();
-            }
-            if !juego && !mira && mirado.elapsed() >= MIRAR_NUEVO {
-                mirado = Instant::now();
-                espera.extend(lo_nuevo(&st, cuales.nuevo));
-            }
-            // Con un juego no se guarda: cuando se cierre, ya no estará esperando.
-            let cola = if juego { Vec::new() } else { st.reparto.con_leer(|a| a.llevan_esperando(ESPERA_LARGA_S)) };
-            for (id, cliente) in cola {
-                if esperando.insert(id) && cuales.turnos && !mira {
-                    let nombre = st.programa(&cliente).map_or(cliente.clone(), |p| p.nombre);
-                    espera.push(Aviso { titulo: format!("{nombre} lleva {} minutos esperando la gráfica", (ESPERA_LARGA_S / 60.0) as u32), texto: st.reparto.por_que_espera(&cliente), destino: "#/rendimiento".into() });
+                let caidos = std::mem::take(&mut *NO_ARRANCAN.lock());
+                if cuales.arranque {
+                    espera.extend(caidos.into_iter().map(|x| x.1));
                 }
-            }
-            if !juego && let Some(a) = en_una(std::mem::take(&mut espera)) {
-                enviar(&app, a);
-            }
+                let (juego, mira) = (st.reparto.con_leer(|a| a.bloqueo.juego), mirando(&app));
+                if mira {
+                    // Dentro de K-Lab ya se ve.
+                    espera.clear();
+                }
+                if !juego && !mira && mirado.elapsed() >= MIRAR_NUEVO {
+                    mirado = Instant::now();
+                    espera.extend(lo_nuevo(&st, cuales.nuevo));
+                }
+                // Con un juego no se guarda: cuando se cierre, ya no estará esperando.
+                let cola = if juego { Vec::new() } else { st.reparto.con_leer(|a| a.llevan_esperando(ESPERA_LARGA_S)) };
+                for (id, cliente) in cola {
+                    if esperando.insert(id) && cuales.turnos && !mira {
+                        let nombre = st.programa(&cliente).map_or(cliente.clone(), |p| p.nombre);
+                        espera.push(Aviso { titulo: format!("{nombre} lleva {} minutos esperando la gráfica", (ESPERA_LARGA_S / 60.0) as u32), texto: st.reparto.por_que_espera(&cliente), destino: "#/rendimiento".into() });
+                    }
+                }
+                if !juego && let Some(a) = en_una(std::mem::take(&mut espera)) {
+                    enviar(&app, a);
+                }
+            });
         }
     });
 }
 
 fn lo_nuevo(st: &App, se_quiere: bool) -> Option<Aviso> {
     let f = st.datos.dir().join("notificaciones.json");
-    let antes = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Dicho>(&b).ok());
+    let mut dicho: Dicho = guardado::leer(&f);
     let foto = serde_json::to_value(st.foto()).ok()?;
-    let estrena = antes.is_none();
-    let mut dicho = antes.unwrap_or_default();
+    let estrena = dicho.cuando == 0.0 && dicho.que.is_empty();
+    let menos = con_menos_nodos(&foto, &mut dicho);
     let a = resumen(&foto, &mut dicho, ahora());
-    if (a.is_some() || estrena)
-        && let Err(e) = escribir(&f, &dicho)
+    if (a.is_some() || estrena || menos)
+        && let Err(e) = guardado::escribir(&f, &dicho)
     {
-        eprintln!("no se ha podido apuntar lo notificado: {e:#}");
+        apunta!("no se ha podido apuntar lo notificado: {e:#}");
         return None;
     }
     // La primera vez, lo que ya había no es nuevo; y si no se quieren, se da por dicho.
@@ -337,7 +357,7 @@ fn enviar(app: &AppHandle, a: Aviso) {
         return;
     }
     if let Err(e) = toast(app, &a) {
-        eprintln!("no se ha podido notificar «{}»: {e:#}", a.titulo);
+        apunta!("no se ha podido notificar «{}»: {e:#}", a.titulo);
     }
 }
 
@@ -359,7 +379,7 @@ fn toast(app: &AppHandle, a: &Aviso) -> Result<()> {
         Ok(())
     }))?;
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(ID))?.Show(&t).context("Windows no la ha aceptado")?;
-    let mut v = VIVAS.lock().unwrap();
+    let mut v = VIVAS.lock();
     if v.len() >= 20 {
         v.remove(0);
     }
@@ -427,6 +447,20 @@ mod tests {
         assert_eq!((a.titulo.as_str(), a.texto.as_str()), ("Modelos nuevos", "Dos"));
         assert_eq!(resumen(&foto(&["a/Uno", "a/Dos"], "1"), &mut d, 1e6 + 9e5), None);
         assert_eq!(resumen(&foto(&[], "2"), &mut d, 1e6 + 9e5).unwrap().titulo, "Hay actualizaciones");
+    }
+
+    #[test]
+    fn menos_nodos_no_es_nuevo() {
+        let foto = |n: Value| json!({ "modelos": { "sustitutos": [], "nuevas": [] }, "programas": [{ "id": "c", "nombre": "ComfyUI", "nuevo": { "avisar": false, "nodos": n } }] });
+        let mut d = Dicho::default();
+        assert_eq!(resumen(&foto(json!(3)), &mut d, 1e6).unwrap().texto, "3 nodos de ComfyUI");
+        assert!(!con_menos_nodos(&foto(Value::Null), &mut d) && !con_menos_nodos(&foto(json!(3)), &mut d));
+        assert!(con_menos_nodos(&foto(json!(2)), &mut d));
+        assert_eq!(resumen(&foto(json!(2)), &mut d, 2e6), None);
+        assert_eq!(resumen(&foto(json!(4)), &mut d, 2e6).unwrap().texto, "4 nodos de ComfyUI");
+        // Actualizados todos, el siguiente vuelve a ser nuevo.
+        assert!(con_menos_nodos(&foto(json!(0)), &mut d) && d.que.is_empty());
+        assert!(resumen(&foto(json!(1)), &mut d, 3e6).is_some());
     }
 
     #[test]

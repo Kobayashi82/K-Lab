@@ -371,25 +371,30 @@ impl Obra<'_> {
         let modelos = self.modelos();
         let aqui = aparte(&modelos, id);
         std::fs::create_dir_all(&aqui)?;
-        let falta = d.bytes.saturating_sub(hecho(&modelos, id));
+        let en = |i: usize, p: &Pieza| aqui.join(format!("{i}-{}", ultimo(&p.archivo.remoto)));
+        // Las que ya estaban en su sitio cuando algo la cortó mientras se ponían.
+        let puesta = |i: usize, p: &Pieza| !en(i, p).is_file() && std::fs::metadata(&p.archivo.local).is_ok_and(|m| m.is_file() && m.len() == p.archivo.bytes);
+        let puestas: u64 = d.piezas.iter().enumerate().filter(|(i, p)| puesta(*i, p)).map(|(_, p)| p.archivo.bytes).sum();
+        let falta = d.bytes.saturating_sub(hecho(&modelos, id) + puestas);
         let libre = klab_core::disco::libre(&modelos)?;
         ensure!(libre > falta + MARGEN, "no cabe: hay {} libres y hacen falta {}", tamano(libre), tamano(falta + MARGEN));
         let mut hechos = 0;
-        let en = |i: usize, p: &Pieza| aqui.join(format!("{i}-{}", ultimo(&p.archivo.remoto)));
         for (i, p) in d.piezas.iter().enumerate() {
-            if !en(i, p).is_file() {
+            if !en(i, p).is_file() && !puesta(i, p) {
                 self.bajar(&p.url, &p.cuenta, &p.archivo, &en(i, p), (hechos, d.bytes))?;
             }
             hechos += p.archivo.bytes;
         }
         self.paso("Poniéndolo en su sitio")?;
-        for p in &d.piezas {
-            ensure!(!p.archivo.local.exists(), "ya existe {}", p.archivo.local.display());
+        for (i, p) in d.piezas.iter().enumerate() {
+            ensure!(puesta(i, p) || !p.archivo.local.exists(), "ya existe {}", p.archivo.local.display());
         }
         let mut origenes = d.origenes.clone();
         for (i, p) in d.piezas.iter().enumerate() {
-            std::fs::create_dir_all(p.archivo.local.parent().unwrap_or(&d.destino))?;
-            std::fs::rename(en(i, p), &p.archivo.local)?;
+            if !puesta(i, p) {
+                std::fs::create_dir_all(p.archivo.local.parent().unwrap_or(&d.destino))?;
+                std::fs::rename(en(i, p), &p.archivo.local)?;
+            }
             // La suma que su página no enseña, se apunta ahora.
             if let Some(o) = origenes.get_mut(&p.archivo.local.display().to_string()).filter(|o| o.sha256.is_none()) {
                 o.sha256 = Some(suma(&p.archivo.local, &ring::digest::SHA256, b"")?);

@@ -8,6 +8,7 @@ import Avisos from "./componentes/Avisos";
 import BarraPestanas from "./componentes/BarraPestanas";
 import Cabecera from "./componentes/Cabecera";
 import { Avatar, Boton } from "./componentes/comunes";
+import Fallos from "./componentes/Fallos";
 import FichaPrograma from "./componentes/FichaPrograma";
 import { PreguntaHueco, VentanaHueco } from "./componentes/Hueco";
 import MenuTexto from "./componentes/MenuTexto";
@@ -82,7 +83,7 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
 
 function Contenido() {
   const { ruta, programa } = useRuta();
-  const { foto, error, avisar } = useKLab();
+  const { foto, error, avisar, vieja } = useKLab();
   const [lateral, setLateral] = useState(false);
   // Dentro de la app de Android: si en el PC hay una más nueva, lo dice al abrirla.
   useEffect(() => {
@@ -106,6 +107,14 @@ function Contenido() {
         <BarraPestanas ruta={ruta} volver={volver.current} />
         <Encabezado ruta={ruta} abrirLateral={() => setLateral(true)} />
         {error && <div className="banda-error">{error} Se reintenta solo.</div>}
+        {vieja && !error && (
+          <div className="banda-nueva">
+            K-Lab se ha actualizado.
+            <Boton icono={RotateCw} pequeno onClick={() => location.reload()}>
+              Recargar
+            </Boton>
+          </div>
+        )}
         {foto?.errores.length ? (
           <details className="banda-error">
             <summary>{foto.errores.length === 1 ? "Un manifiesto no se puede leer" : `${foto.errores.length} manifiestos no se pueden leer`}: esos programas no salen</summary>
@@ -118,32 +127,39 @@ function Contenido() {
         {ruta.pagina !== "web" && ruta.pagina !== "entorno" && ruta.pagina !== "resumen" && <AvisoEntorno />}
         <Pestanas activa={ruta.pagina === "web" ? ruta.id : null} />
         <main className="contenido" hidden={ruta.pagina === "web"}>
-          {!foto ? (
-            <div className="cargando">
-              <span className="girador" />
-            </div>
-          ) : ruta.pagina === "categoria" || ruta.pagina === "buscar" ? (
-            <Categoria ruta={ruta} />
-          ) : ruta.pagina === "novedades" ? (
-            <Novedades />
-          ) : ruta.pagina === "rendimiento" ? (
-            <Rendimiento />
-          ) : ruta.pagina === "modelos" ? (
-            <Modelos ruta={ruta} />
-          ) : ruta.pagina === "sandbox" ? (
-            <Sandbox ruta={ruta} />
-          ) : ruta.pagina === "descargas" ? (
-            <Descargas />
-          ) : ruta.pagina === "entorno" ? (
-            <Entorno />
-          ) : ruta.pagina === "web" ? null : ruta.pagina === "ajustes" ? (
-            <Ajustes />
-          ) : (
-            <Resumen />
-          )}
+          {/* Con otra clave en cada página: si una falla, las demás no. */}
+          <Fallos key={ruta.pagina}>
+            {!foto ? (
+              <div className="cargando">
+                <span className="girador" />
+              </div>
+            ) : ruta.pagina === "categoria" || ruta.pagina === "buscar" ? (
+              <Categoria ruta={ruta} />
+            ) : ruta.pagina === "novedades" ? (
+              <Novedades />
+            ) : ruta.pagina === "rendimiento" ? (
+              <Rendimiento />
+            ) : ruta.pagina === "modelos" ? (
+              <Modelos ruta={ruta} />
+            ) : ruta.pagina === "sandbox" ? (
+              <Sandbox ruta={ruta} />
+            ) : ruta.pagina === "descargas" ? (
+              <Descargas />
+            ) : ruta.pagina === "entorno" ? (
+              <Entorno />
+            ) : ruta.pagina === "web" ? null : ruta.pagina === "ajustes" ? (
+              <Ajustes />
+            ) : (
+              <Resumen />
+            )}
+          </Fallos>
         </main>
       </div>
-      {programa && <FichaPrograma id={programa} ruta={ruta} />}
+      {programa && (
+        <Fallos key={programa}>
+          <FichaPrograma id={programa} ruta={ruta} />
+        </Fallos>
+      )}
       <PreguntaHueco />
       <Avisos />
       <MenuTexto />

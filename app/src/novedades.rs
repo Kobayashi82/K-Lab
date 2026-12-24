@@ -4,15 +4,15 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
 use klab_core::{
-    Programa, Raiz, dependencias,
+    Programa, Raiz, apunta, dependencias, guardado,
     manifiesto::{Novedades as Fuente, Version},
     version,
 };
+use parking_lot::Mutex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -629,8 +629,8 @@ fn paquetes(p: &Programa, r: &Raiz) -> Result<(Vec<PaqueteViejo>, Vec<String>)> 
 
 impl Novedades {
     fn con<T>(&self, datos: &Path, f: impl FnOnce(&mut BTreeMap<String, DeUnPrograma>) -> T) -> T {
-        let mut t = self.todas.lock().unwrap();
-        f(t.get_or_insert_with(|| std::fs::read(datos.join("novedades.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()))
+        let mut t = self.todas.lock();
+        f(t.get_or_insert_with(|| guardado::leer(&datos.join("novedades.json"))))
     }
 
     pub fn de(&self, datos: &Path, id: &str) -> Option<DeUnPrograma> {
@@ -638,13 +638,13 @@ impl Novedades {
     }
 
     pub fn mirando(&self) -> Vec<String> {
-        self.mirando.lock().unwrap().clone()
+        self.mirando.lock().clone()
     }
 
     /// Mira un programa (entero o una parte) y lo guarda. Si algo falla, se apunta en su sitio y lo demás sigue.
     pub fn mirar(&self, app: &AppHandle, p: &Programa, que: Que) {
         loop {
-            let mut m = self.mirando.lock().unwrap();
+            let mut m = self.mirando.lock();
             if !m.contains(&p.id) {
                 m.push(p.id.clone());
                 break;
@@ -656,6 +656,7 @@ impl Novedades {
             }
             std::thread::sleep(Duration::from_millis(300));
         }
+        let _ya = crate::al_salir(|| self.mirando.lock().retain(|x| *x != p.id));
         let st = app.state::<crate::App>();
         let (r, datos) = (&st.raiz, st.datos.dir());
         let mut d = self.de(datos, &p.id).unwrap_or_default();
@@ -681,17 +682,10 @@ impl Novedades {
         }
         self.con(datos, |t| {
             t.insert(p.id.clone(), d);
-            let tmp = datos.join("novedades.json.tmp");
-            let guardar = || -> Result<()> {
-                std::fs::create_dir_all(datos)?;
-                std::fs::write(&tmp, serde_json::to_vec(t)?)?;
-                Ok(std::fs::rename(&tmp, datos.join("novedades.json"))?)
-            };
-            if let Err(e) = guardar() {
-                eprintln!("no se pudieron guardar las novedades: {e:#}");
+            if let Err(e) = guardado::escribir(&datos.join("novedades.json"), t) {
+                apunta!("{e:#}");
             }
         });
-        self.mirando.lock().unwrap().retain(|x| *x != p.id);
     }
 }
 
@@ -715,9 +709,11 @@ pub fn vigilar(app: AppHandle) {
             for p in st.manifiestos() {
                 // Si falló la conexión, se repite antes.
                 let cada = |d: &DeUnPrograma| if d.fallos().iter().any(|f| pasajero(&f.motivo)) { REPETIR_S } else { CADA_S };
-                if st.novedades.de(st.datos.dir(), &p.id).is_none_or(|d| ahora() - d.cuando > cada(&d)) {
-                    st.novedades.mirar(&app, &p, Que::Todo);
-                }
+                crate::aguantar(|| {
+                    if st.novedades.de(st.datos.dir(), &p.id).is_none_or(|d| ahora() - d.cuando > cada(&d)) {
+                        st.novedades.mirar(&app, &p, Que::Todo);
+                    }
+                });
             }
             std::thread::sleep(Duration::from_secs(600));
         }

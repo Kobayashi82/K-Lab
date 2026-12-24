@@ -4,15 +4,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klab_core::{
-    Programa, Raiz, dependencias,
+    Programa, Raiz, apunta, dependencias,
     disco::{self, Medida},
+    guardado,
     modelos::{self, Modelo},
     version::{self, Instalada},
 };
+use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -51,13 +52,13 @@ fn ahora() -> f64 {
 }
 
 fn medidas(datos: &Path) -> BTreeMap<String, Medida> {
-    std::fs::read(datos.join("disco.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    guardado::leer(&datos.join("disco.json"))
 }
 
 impl Detalles {
     fn fijo(&self, p: &Programa, r: &Raiz, de_nuevo: bool) -> Fijo {
         if !de_nuevo
-            && let Some((t, f)) = self.fijos.lock().unwrap().get(&p.id)
+            && let Some((t, f)) = self.fijos.lock().get(&p.id)
             && t.elapsed() < DURA
         {
             return f.clone();
@@ -68,7 +69,7 @@ impl Detalles {
             Err(e) => (None, Some(format!("{e:#}"))),
         };
         let f = Fijo { version, version_error, entornos };
-        self.fijos.lock().unwrap().insert(p.id.clone(), (Instant::now(), f.clone()));
+        self.fijos.lock().insert(p.id.clone(), (Instant::now(), f.clone()));
         f
     }
 
@@ -83,41 +84,36 @@ impl Detalles {
             self.medir(app, p.clone());
         }
         let fijo = self.fijo(p, r, de_nuevo);
-        Detalle { fijo, disco, midiendo: self.midiendo.lock().unwrap().contains(&p.id) }
+        Detalle { fijo, disco, midiendo: self.midiendo.lock().contains(&p.id) }
     }
 
     fn medir(&self, app: &AppHandle, p: Programa) {
-        if !self.midiendo.lock().unwrap().insert(p.id.clone()) {
+        if !self.midiendo.lock().insert(p.id.clone()) {
             return;
         }
         let app = app.clone();
         std::thread::spawn(move || {
             let st = app.state::<crate::App>();
             let d = &st.detalles;
+            let _ya = crate::al_salir(|| {
+                d.midiendo.lock().remove(&p.id);
+            });
             {
-                let _turno = d.turno.lock().unwrap();
+                let _turno = d.turno.lock();
                 let m = Medida { partes: disco::medir(&p, &st.raiz), cuando: ahora() };
-                let _archivo = d.archivo.lock().unwrap();
+                let _archivo = d.archivo.lock();
                 let dir = st.datos.dir();
                 let mut todas = medidas(dir);
                 todas.insert(p.id.clone(), m);
-                let guardar = || -> anyhow::Result<()> {
-                    std::fs::create_dir_all(dir)?;
-                    let tmp = dir.join("disco.json.tmp");
-                    std::fs::write(&tmp, serde_json::to_string(&todas)?)?;
-                    std::fs::rename(&tmp, dir.join("disco.json"))?;
-                    Ok(())
-                };
-                if let Err(e) = guardar() {
-                    eprintln!("no se pudo guardar lo medido de {}: {e:#}", p.id);
+                if let Err(e) = guardado::escribir(&dir.join("disco.json"), &todas) {
+                    apunta!("{e:#}");
                 }
             }
-            d.midiendo.lock().unwrap().remove(&p.id);
         });
     }
 
     pub fn modelos(&self, programas: &[Programa], r: &Raiz, de_nuevo: bool) -> Vec<Modelo> {
-        let mut m = self.modelos.lock().unwrap();
+        let mut m = self.modelos.lock();
         match &*m {
             Some((t, v)) if !de_nuevo && t.elapsed() < DURA => v.clone(),
             _ => {
@@ -130,8 +126,8 @@ impl Detalles {
 
     /// Los manifiestos han cambiado, o una configuración: lo recordado ya no vale.
     pub fn olvidar(&self) {
-        self.fijos.lock().unwrap().clear();
-        *self.modelos.lock().unwrap() = None;
+        self.fijos.lock().clear();
+        *self.modelos.lock() = None;
     }
 }
 

@@ -9,10 +9,11 @@ use std::os::windows::{io::AsRawHandle, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -68,29 +69,29 @@ pub struct ComoVa {
 
 impl Sandbox {
     pub fn ver(&self) -> Option<Marcha> {
-        self.marcha.lock().unwrap().clone()
+        self.marcha.lock().clone()
     }
 
     /// Cómo va o cómo ha acabado la última, para avisar.
     pub fn como_va(&self) -> Option<ComoVa> {
-        let m = self.marcha.lock().unwrap();
+        let m = self.marcha.lock();
         let m = m.as_ref()?;
         let cuantos = |e: &str| m.pasos.iter().filter(|p| p.estado == e).count();
         Some(ComoVa { prueba: m.prueba.clone(), nombre: m.nombre.clone(), inicio: m.inicio, fin: m.fin, bien: cuantos("bien"), mal: cuantos("mal"), parada: m.parar.load(Relaxed), va: 100.0 * m.pasos.iter().map(|p| if matches!(p.estado, "bien" | "mal" | "parado") { 1.0 } else { p.hechos as f64 / m.textos.max(1) as f64 }).sum::<f64>() / m.pasos.len().max(1) as f64 })
     }
 
     pub fn en_marcha(&self, prueba: &str) -> bool {
-        self.marcha.lock().unwrap().as_ref().is_some_and(|m| m.fin.is_none() && m.prueba == prueba)
+        self.marcha.lock().as_ref().is_some_and(|m| m.fin.is_none() && m.prueba == prueba)
     }
 
     pub fn parar(&self) {
-        if let Some(m) = &*self.marcha.lock().unwrap() {
+        if let Some(m) = &*self.marcha.lock() {
             m.parar.store(true, Relaxed);
         }
     }
 
     fn paso(&self, i: usize, f: impl FnOnce(&mut Paso)) {
-        if let Some(p) = self.marcha.lock().unwrap().as_mut().and_then(|m| m.pasos.get_mut(i)) {
+        if let Some(p) = self.marcha.lock().as_mut().and_then(|m| m.pasos.get_mut(i)) {
             f(p);
         }
     }
@@ -100,7 +101,7 @@ pub fn empezar(handle: &AppHandle, prueba: Prueba, modelos: Vec<(Modelo, Donde)>
     let app = handle.state::<App>();
     let parar = Arc::new(AtomicBool::new(false));
     {
-        let mut m = app.sandbox.marcha.lock().unwrap();
+        let mut m = app.sandbox.marcha.lock();
         ensure!(m.as_ref().is_none_or(|m| m.fin.is_some()), "ya hay una prueba en marcha");
         let pasos = modelos.iter().map(|(x, d)| Paso { modelo: x.clone(), donde: *d, estado: "espera", hechos: 0, mensaje: String::new() }).collect();
         *m = Some(Marcha { prueba: prueba.id.clone(), nombre: prueba.nombre.clone(), textos: prueba.textos.len(), inicio: ahora(), fin: None, pasos, parar: parar.clone() });
@@ -125,7 +126,7 @@ pub fn empezar(handle: &AppHandle, prueba: Prueba, modelos: Vec<(Modelo, Donde)>
             };
             app.sandbox.paso(i, |p| (p.estado, p.mensaje) = fin);
         }
-        if let Some(m) = app.sandbox.marcha.lock().unwrap().as_mut() {
+        if let Some(m) = app.sandbox.marcha.lock().as_mut() {
             m.fin = Some(ahora());
         }
     });
@@ -147,7 +148,7 @@ impl Motor {
         match self {
             Motor::Propio { hijo, trabajo, .. } => {
                 trabajo.terminar();
-                let mut h = hijo.lock().unwrap();
+                let mut h = hijo.lock();
                 let _ = h.kill();
                 let _ = h.wait();
             }
@@ -404,6 +405,8 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
             turno
         })
     };
+    // Si algo falla por medio, que no se quede vigilando con el turno cogido.
+    let _ya = crate::al_salir(|| vigia.acabado.store(true, Relaxed));
 
     let id = id_de_pasada(modelo);
     let carpeta = Carpetas::de(app).resultados.join(&prueba.id).join(&id);
@@ -496,7 +499,7 @@ fn uno(h: &AppHandle, prueba: &Prueba, modelo: &Modelo, donde: Donde, i: usize, 
     }
     let mut p = r?;
     (p.vram_mb, p.ram_mb, p.acompanado) = (vigia.vram.load(Relaxed), vigia.ram.load(Relaxed), vigia.acompanado.load(Relaxed));
-    let _uno = app.sandbox.archivos.lock().unwrap();
+    let _uno = app.sandbox.archivos.lock();
     Carpetas::de(app).guardar_pasada(&p).context("no se ha podido guardar el resultado")?;
     Ok(Some(()))
 }
@@ -607,7 +610,7 @@ fn esperar_carga(motor: &Motor, base: &str, swap: Option<&str>, salud: &str, vig
     let fin = Instant::now() + ESPERA_CARGA;
     while Instant::now() < fin {
         ensure!(!vigia.cortado.load(Relaxed), "parado");
-        if hijo.lock().unwrap().try_wait()?.is_some() {
+        if hijo.lock().try_wait()?.is_some() {
             bail!("el motor se ha cerrado: {}", por_que(&leer_registro(registro)));
         }
         if a.get(format!("{base}{salud}")).call().is_ok_and(|r| r.status().is_success()) {

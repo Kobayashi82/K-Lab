@@ -152,6 +152,10 @@ export interface Foto {
   sistema: Sistema;
   programas: Ficha[];
   errores: string[];
+  /** Cambia con cada versión de la interfaz. */
+  interfaz: string;
+  /** Lo que le pasa al propio K-Lab, uno por tema (`certificado`, `web`, `datos: <archivo>`…). */
+  avisos: { tema: string; texto: string }[];
   /** Los que no arrancaron la última vez. */
   caidos: { id: string; texto: string; cuando: number }[];
   /** Los que llevan un rato esperando la gráfica. */
@@ -202,27 +206,43 @@ export interface PaginaModelo {
 /** Una cuenta. La clave no sale nunca de K-Lab. */
 export interface Cuenta { id: "huggingface" | "github" | "civitai"; hay: boolean; usuario: string | null; permiso: string | null; error: string | null }
 
-export async function orden<T = unknown>(nombre: string, args: Record<string, unknown> = {}): Promise<T> {
+/** Lo que responde K-Lab cuando algo no se puede, o que no responde: se enseña tal cual. */
+export class FalloOrden extends Error {
+  name = "Error";
+}
+
+/** `limite`: lo que se espera como mucho, en ms. Sin él, lo que tarde. */
+export async function orden<T = unknown>(nombre: string, args: Record<string, unknown> = {}, limite?: number): Promise<T> {
   if (enTauri) return invoke<T>("api", { orden: nombre, args });
   let r: Response;
   try {
-    r = await fetch(`/api/${nombre}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
+    r = await fetch(`/api/${nombre}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args), signal: limite ? AbortSignal.timeout(limite) : undefined });
   } catch {
-    throw new Error("No hay conexión con el PC.");
+    throw new FalloOrden("No hay conexión con el PC.");
   }
   const tipo = r.headers.get("Content-Type") ?? "";
   // Lo que no es de K-Lab: la página «No responde» de KobaNet (K-Lab cerrado o reiniciándose, 502-504) o el inicio de
   // sesión de Authelia (la sesión ha caducado). Su HTML no se enseña.
-  if ([502, 503, 504].includes(r.status)) throw new Error("K-Lab no responde: está cerrado o se está reiniciando.");
-  if (r.ok && !tipo.includes("json")) throw new Error("La sesión de KobaNet ha caducado: vuelve a cargar la página.");
+  if ([502, 503, 504].includes(r.status)) throw new FalloOrden("K-Lab no responde: está cerrado o se está reiniciando.");
+  if (r.ok && !tipo.includes("json")) throw new FalloOrden("La sesión de KobaNet ha caducado: vuelve a cargar la página.");
   if (!r.ok) {
     const texto = tipo.includes("html") ? "" : (await r.text()).trim();
-    throw new Error(texto || `K-Lab ha respondido ${r.status}.`);
+    throw new FalloOrden(texto || `K-Lab ha respondido ${r.status}.`);
   }
-  return r.json();
+  try {
+    return await r.json();
+  } catch {
+    throw new FalloOrden("Se ha cortado la conexión con el PC.");
+  }
 }
 
-export const foto = () => orden<Foto>("foto");
+/** Con límite: al cambiar el móvil de red la petición se queda colgada, y sin él no se pediría otra. */
+export const foto = () => orden<Foto>("foto", {}, 20_000);
+/** Los registros del propio K-Lab y el día de la última copia de sus datos. */
+export const klab = () => orden<{ registros: Ficha["registros"]; respaldo: string | null }>("klab");
+export const avisoVisto = (tema: string) => orden("aviso_visto", { tema });
+/** Un error de la interfaz, para el registro de K-Lab. */
+export const fallo = (que: string, donde: string, pila: string) => orden("fallo", { que, donde, pila });
 /** Sin `indice`, arranca con la forma elegida. */
 export const accion = (id: string, que: "arrancar" | "cerrar", indice?: number) => orden("accion", indice === undefined ? { id, que } : { id, que, indice });
 export const abrir = (id: string, que: "web" | "carpeta" | "registro", indice?: number) => orden("abrir", indice === undefined ? { id, que } : { id, que, indice });
@@ -359,8 +379,8 @@ export async function noEsJuego(exe: string) {
 /** Si se está en el propio PC: sus archivos son los de K-Lab. */
 export const enEstePc = enVentana || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
-/** Si se ha entrado desde fuera de casa (por un nombre, no por una IP ni por este PC). */
-export const desdeFuera = !enVentana && !/^(localhost|127\.0\.0\.1|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(location.hostname);
+/** Si se ha entrado desde fuera de casa (por un nombre con puntos, no por una IP ni por el del PC). */
+export const desdeFuera = !enVentana && !/^([^.]+|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(location.hostname);
 
 /**
  * La web de un programa vista desde donde se está. En el PC, la suya. Desde la red, con la IP por la que se ha entrado

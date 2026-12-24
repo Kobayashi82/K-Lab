@@ -173,11 +173,7 @@ pub fn guardar(r: &Raiz, seccion: &str, indice: Option<usize>, entrada: Option<V
         }
         (None, None) => bail!("falta la entrada"),
     }
-    let ruta = archivo(r);
-    let tmp = ruta.with_extension("json.tmp");
-    std::fs::write(&tmp, formato(&todo)).with_context(|| format!("no se puede escribir {}", tmp.display()))?;
-    std::fs::rename(&tmp, &ruta).with_context(|| format!("no se puede escribir {}", ruta.display()))?;
-    Ok(())
+    crate::guardado::escribir_bytes(&archivo(r), formato(&todo).as_bytes())
 }
 
 /// Comprueba una entrada y la deja limpia (sin campos vacíos ni desconocidos).
@@ -319,6 +315,12 @@ fn destino_de(ruta: &Path) -> Option<PathBuf> {
     junction::get_target(ruta).ok()
 }
 
+/// Por carpetas enteras, no por letras: `Python310` no está dentro de `Python31`. Sin distinguir mayúsculas, como Windows.
+fn dentro_de(ruta: &Path, base: &Path) -> bool {
+    let bajo = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+    bajo(ruta).starts_with(bajo(base))
+}
+
 fn junction(r: &Raiz, j: &Junction, arreglar: bool) -> Comprobacion {
     let ruta = r.ruta(&j.ruta);
     let quiero = r.ruta(&j.destino);
@@ -327,7 +329,7 @@ fn junction(r: &Raiz, j: &Junction, arreglar: bool) -> Comprobacion {
     if j.solo_comprobar {
         let base = quiero.parent().unwrap_or(&quiero).to_path_buf();
         return match actual {
-            Some(a) if a.starts_with(&base) || a.to_string_lossy().to_lowercase().starts_with(&base.to_string_lossy().to_lowercase()) => {
+            Some(a) if dentro_de(&a, &base) => {
                 if a.is_dir() { hecho(que, Resultado::Bien, format!("→ {}", a.display()), &j.motivo) } else { hecho(que, Resultado::Mal, format!("apunta a {}, que no existe", a.display()), &j.motivo) }
             }
             Some(a) => hecho(que, Resultado::Mal, format!("apunta a {}, fuera de {}", a.display(), base.display()), &j.motivo),
@@ -630,6 +632,13 @@ mod tests {
         assert_eq!(hecho[1].resultado, Resultado::Mal);
         assert!(r.raiz.join("Real").is_dir());
         assert_eq!(revisar(&r, true, false).unwrap()[0].resultado, Resultado::Bien);
+    }
+
+    #[test]
+    fn dentro_por_carpetas_y_no_por_letras() {
+        let d = |a: &str, b: &str| dentro_de(Path::new(a), Path::new(b));
+        assert!(d(r"C:\App\Bin\0.1", r"c:\app\bin") && d(r"C:\app", r"C:\APP"));
+        assert!(!d(r"C:\app\binario\x", r"C:\app\bin") && !d(r"C:\app", r"C:\app\bin"));
     }
 
     #[test]

@@ -60,8 +60,12 @@ def error(codigo: int, texto: str) -> web.Response:
 async def errores(req: web.Request, handler):
     try:
         return await handler(req)
-    except (Mal, ValueError, TypeError, KeyError) as e:
+    except Mal as e:
         return error(400, str(e))
+    except (ValueError, TypeError, KeyError) as e:
+        # Un dato que no vale o un fallo del modelo por dentro: que quede de dónde ha salido.
+        log.warning("%s: petición rechazada", req.path, exc_info=True)
+        return error(400, f"{type(e).__name__}: {e}")
     except web.HTTPException:
         raise
     except Exception as e:

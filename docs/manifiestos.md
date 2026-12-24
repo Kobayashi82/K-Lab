@@ -253,7 +253,8 @@ Solo pasa lo que tiene web en `127.0.0.1` o `localhost` en su manifiesto.
 `home.<dominio>` y `*.home.<dominio>` están en el DNS público apuntando a la IP del PC en la red de casa: sin DNS
 local y sin pasar por el VPS. K-Lab los sirve en el 443 (`app/src/casa.rs`) con el mismo router y la misma pasarela
 que la web. El certificado (Let's Encrypt, reto DNS) lo pide y renueva el VPS con acme.sh y la API de Namecheap; K-Lab
-lo trae por SSH (`ssh VPS cat klab-tls/…`) al arrancar y cada 6 horas, y lo cambia en caliente. KobaNet, desde casa,
+lo trae por SSH (`ssh VPS cat klab-tls/…`) al arrancar y cada 6 horas (cada 10 minutos si no ha podido), y lo cambia en caliente.
+Si le quedan menos de 14 días, sale en los avisos. KobaNet, desde casa,
 enseña dentro la «dirección desde casa» de la tarjeta si es `https://` (`https://home.<dominio>/`). Chromium pide una
 vez permiso de «red local» a la página de KobaNet.
 

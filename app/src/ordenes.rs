@@ -2,6 +2,10 @@
 //! (`POST /api/<orden>`, en JSON). Decisión del usuario (2026-12-18): desde la red se puede hacer lo mismo que en el PC.
 //! Solo se ejecutan los lanzadores que dicen los manifiestos: nada de rutas ni órdenes que vengan de fuera.
 
+use std::time::{Duration, Instant};
+
+use klab_core::{apunta, avisos, guardado};
+use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -63,6 +67,9 @@ struct Configuracion {
     marca: Option<String>,
 }
 
+/// Los que se acaban de abrir.
+static RECIEN: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+
 fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("datos no válidos: {e}"))
 }
@@ -71,6 +78,7 @@ fn args<T: for<'de> Deserialize<'de>>(v: &Value) -> Result<T, String> {
 /// procesos: los que K-Lab le atribuye por su manifiesto, con todo lo que cuelga de ellos.
 pub fn cerrar(app: &App, p: &klab_core::Programa) -> Result<(), String> {
     crate::notificar::se_cierra(&p.id);
+    RECIEN.lock().retain(|(x, _)| *x != p.id);
     if let Some(acc) = &p.cerrar {
         return acciones::lanzar(&p.carpeta(&app.raiz), acc).map_err(|e| format!("{e:#}"));
     }
@@ -102,6 +110,15 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
                 return cerrar(&app, &p).map(|()| Value::Null);
             }
             let acc = p.arrancar.get(forma).filter(|_| que == "arrancar").cloned().ok_or("ese programa no tiene esa acción")?;
+            {
+                // Dos clics seguidos, o el PC y el móvil a la vez, no lo abren dos veces.
+                let mut r = RECIEN.lock();
+                r.retain(|(_, t)| t.elapsed() < Duration::from_secs(3));
+                if r.iter().any(|(x, _)| *x == id) {
+                    return Err(format!("{} se está abriendo", p.nombre));
+                }
+                r.push((id.clone(), Instant::now()));
+            }
             if let Some(o) = &acc.consola {
                 let nombre = acc.nombre.clone().unwrap_or_else(|| p.nombre.clone());
                 acciones::lanzar_con_consola(&p.carpeta(&app.raiz), o, app.datos.dir(), &id, &nombre).map_err(|e| format!("{e:#}"))?;
@@ -120,13 +137,16 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
         }
         "abrir" => {
             let Abrir { id, que, indice } = args(a)?;
+            // Un registro, con el programa que tenga Windows para los .log.
+            if let ("registro", Some(i)) = (que.as_str(), indice) {
+                let r = app.registros_de(&id).ok_or("no existe ese programa")?.into_iter().nth(i).ok_or("no tiene ese registro")?;
+                return acciones::abrir(&r.ruta).map(|()| Value::Null).map_err(|e| format!("{e:#}"));
+            }
             let p = app.programa(&id).ok_or("no existe ese programa")?;
             let destino = match (que.as_str(), indice) {
                 ("web", _) => p.web.clone().ok_or("no tiene web")?,
                 ("carpeta", None) => p.carpeta(&app.raiz).display().to_string(),
                 ("carpeta", Some(i)) => p.carpeta_extra(&app.raiz, p.carpetas.get(i).ok_or("no tiene esa carpeta")?).display().to_string(),
-                // Un registro, con el programa que tenga Windows para los .log.
-                ("registro", Some(i)) => app.registros(&p).into_iter().nth(i).ok_or("no tiene ese registro")?.ruta,
                 _ => return Err("¿abrir qué?".into()),
             };
             acciones::abrir(&destino).map_err(|e| format!("{e:#}"))?;
@@ -137,12 +157,28 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             let id = a.get("id").and_then(Value::as_str).ok_or("falta el programa")?;
             let indice = a.get("indice").and_then(Value::as_u64).ok_or("falta el registro")? as usize;
             let desde = a.get("desde").and_then(Value::as_u64);
-            let p = app.programa(id).ok_or("no existe ese programa")?;
-            let r = app.registros(&p).into_iter().nth(indice).ok_or("no tiene ese registro")?;
+            let r = app.registros_de(id).ok_or("no existe ese programa")?.into_iter().nth(indice).ok_or("no tiene ese registro")?;
             if !r.existe {
                 return Ok(Value::Null);
             }
             serde_json::to_value(klab_core::registro::leer(std::path::Path::new(&r.ruta), desde).map_err(|e| format!("{e:#}"))?).map_err(|e| e.to_string())
+        }
+        // Lo del propio K-Lab, para Ajustes.
+        "klab" => Ok(json!({ "registros": app.registros_de(crate::YO), "respaldo": guardado::ultimo_respaldo(app.datos.dir()) })),
+        // Lo que falla en la interfaz (en el PC, en el móvil), al registro de K-Lab.
+        "fallo" => {
+            static ANTES: Mutex<Option<Instant>> = Mutex::new(None);
+            let corto = |k: &str, n: usize| a.get(k).and_then(Value::as_str).unwrap_or_default().chars().take(n).collect::<String>();
+            // Uno que se repite sin parar no lo llena.
+            if ANTES.lock().replace(Instant::now()).is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+                apunta!("fallo en la interfaz: {} [{}]\n{}", corto("que", 500), corto("donde", 200), corto("pila", 3000));
+            }
+            Ok(Value::Null)
+        }
+        // Quitar un aviso del propio K-Lab.
+        "aviso_visto" => {
+            avisos::quitar(a.get("tema").and_then(Value::as_str).ok_or("falta el aviso")?);
+            Ok(Value::Null)
         }
         // Versión, dependencias y disco. Con `de_nuevo`, se vuelve a mirar y a medir.
         "detalle" => {
@@ -210,13 +246,13 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             Ok(Value::Null)
         }
         // De dónde salió cada modelo de este PC (datos\origenes.json), por su ruta.
-        "origenes" => Ok(std::fs::read(app.datos.dir().join("origenes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}))),
+        "origenes" => Ok(Value::Object(guardado::leer(&app.datos.dir().join("origenes.json")))),
         // Comprobar ahora si los modelos han cambiado en su página, en segundo plano.
         "modelos_mirar" => {
             let h = handle.clone();
             std::thread::spawn(move || {
                 if let Err(e) = crate::act_modelos::mirar(&h, None) {
-                    eprintln!("no se han podido comprobar los modelos: {e:#}");
+                    apunta!("no se han podido comprobar los modelos: {e:#}");
                 }
             });
             Ok(Value::Null)

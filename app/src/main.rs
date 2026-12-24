@@ -12,6 +12,7 @@ mod cuentas;
 mod datos;
 mod detalle;
 mod gpu;
+mod hilos;
 mod historia;
 mod hueco;
 mod llm;
@@ -20,20 +21,24 @@ mod notificar;
 mod novedades;
 mod ordenes;
 mod pasarela;
+mod puerta;
 mod reparto;
 mod reposo;
 mod sandbox;
 mod ventana;
 mod web;
 
-use std::sync::{Mutex, RwLock};
+use std::time::{Duration, Instant};
 
+use hilos::{aguantar, al_salir};
 use klab_core::{
-    Programa, Raiz,
+    Programa, Raiz, apunta, avisos, diario,
     entorno::{self, Comprobacion},
     estado::{Estado, Sistema, Sondeo},
+    guardado,
     manifiesto,
 };
+use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{
@@ -43,6 +48,8 @@ use tauri_plugin_autostart::ManagerExt;
 
 /// Las mismas en todas las ventanas, o WebView2 no las deja convivir (como en K-Fitness).
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+/// El nombre de su registro, como si fuera un programa más.
+pub const YO: &str = "k-lab";
 /// Arranque con Windows: sin abrir la ventana.
 const OCULTO: &str = "--oculto";
 
@@ -95,7 +102,8 @@ pub struct App {
     pub reposo: reposo::Reposo,
     /// Las pruebas para comparar modelos.
     pub sandbox: sandbox::Sandbox,
-    direcciones: Vec<Direccion>,
+    direcciones: Mutex<Option<(Instant, Vec<Direccion>)>>,
+    interfaz: String,
 }
 
 /// Una dirección por la que se puede entrar a la web de K-Lab.
@@ -120,6 +128,10 @@ pub struct Foto {
     sistema: Sistema,
     programas: Vec<Ficha>,
     errores: Vec<String>,
+    /// Cambia con cada versión de la interfaz: una página abierta desde antes sabe que es vieja.
+    interfaz: String,
+    /// Lo que le pasa al propio K-Lab.
+    avisos: Vec<avisos::Aviso>,
     /// Los programas que no arrancaron la última vez.
     caidos: Vec<notificar::Caido>,
     /// Los que llevan un rato esperando la gráfica, y por qué.
@@ -243,28 +255,28 @@ struct Cambiado {
 impl App {
     pub fn cargar(&self) {
         let (p, e) = manifiesto::cargar(&self.raiz);
-        *self.programas.write().unwrap() = p;
-        *self.errores.write().unwrap() = e;
+        *self.programas.write() = p;
+        *self.errores.write() = e;
         self.detalles.olvidar();
     }
 
     /// Los manifiestos, tal cual.
     pub fn manifiestos(&self) -> Vec<Programa> {
-        self.programas.read().unwrap().clone()
+        self.programas.read().clone()
     }
 
     /// Un programa, con lo cambiado desde K-Lab encima de su manifiesto.
     pub fn programa(&self, id: &str) -> Option<Programa> {
-        let p = self.programas.read().unwrap().iter().find(|p| p.id == id).cloned()?;
+        let p = self.programas.read().iter().find(|p| p.id == id).cloned()?;
         Some(self.datos.preferencias().programas.get(id).map_or(p.clone(), |c| c.aplicar(p)))
     }
 
     pub fn foto(&self) -> Foto {
         let pref = self.datos.preferencias();
-        let mut s = self.sondeo.lock().unwrap();
+        let mut s = self.sondeo.lock();
         s.refrescar();
         let lista: Vec<Programa> =
-            self.programas.read().unwrap().iter().map(|p| pref.programas.get(&p.id).map_or_else(|| p.clone(), |c| c.aplicar(p.clone()))).collect();
+            self.programas.read().iter().map(|p| pref.programas.get(&p.id).map_or_else(|| p.clone(), |c| c.aplicar(p.clone()))).collect();
         let estados = s.estados(&lista, &self.raiz);
         let mirando = self.novedades.mirando();
         let programas: Vec<Ficha> = lista
@@ -297,7 +309,7 @@ impl App {
             .collect();
         let sistema = s.sistema();
         drop(s);
-        let mut direcciones = self.direcciones.clone();
+        let mut direcciones = self.direcciones();
         if let Some(r) = pref.remota.filter(|r| !r.is_empty()) {
             direcciones.push(Direccion { nombre: "Desde fuera".into(), url: r });
         }
@@ -310,6 +322,8 @@ impl App {
             .map(|(_, cliente)| Espera { motivo: self.reparto.por_que_espera(&cliente), cliente })
             .collect();
         let f = Foto {
+            interfaz: self.interfaz.clone(),
+            avisos: avisos::ver(),
             caidos,
             esperas,
             disco: Disco { unidad: self.raiz.raiz.display().to_string().chars().take(2).collect(), libre, poco: libre < DISCO_POCO },
@@ -321,8 +335,8 @@ impl App {
             textos: pref.categorias.clone(),
             sistema,
             programas,
-            errores: self.errores.read().unwrap().clone(),
-            entorno: self.entorno.lock().unwrap().clone(),
+            errores: self.errores.read().clone(),
+            entorno: self.entorno.lock().clone(),
             gpu: self.reparto.estado(),
             huecos: self.huecos.preguntas(),
             modelos: self.act_modelos.ver(self),
@@ -333,9 +347,18 @@ impl App {
         f
     }
 
+    /// Las de este PC. Cambian con K-Lab abierto (la WiFi, WireGuard): se miran cada poco.
+    fn direcciones(&self) -> Vec<Direccion> {
+        let mut d = self.direcciones.lock();
+        match &*d {
+            Some((t, v)) if t.elapsed() < Duration::from_secs(15) => v.clone(),
+            _ => d.insert((Instant::now(), direcciones())).1.clone(),
+        }
+    }
+
     /// El estado de un programa ahora mismo.
     pub fn estado_de(&self, p: &Programa) -> Estado {
-        let mut s = self.sondeo.lock().unwrap();
+        let mut s = self.sondeo.lock();
         s.refrescar_ya();
         s.estados(std::slice::from_ref(p), &self.raiz).pop().unwrap_or_default()
     }
@@ -343,7 +366,7 @@ impl App {
     /// Los procesos de ahora, con los programas y lo que usa cada uno.
     pub fn con_sondeo<T>(&self, f: impl FnOnce(&Sondeo, &[Programa], &[Estado]) -> T) -> T {
         let lista = self.manifiestos();
-        let mut s = self.sondeo.lock().unwrap();
+        let mut s = self.sondeo.lock();
         s.refrescar();
         let e = s.estados(&lista, &self.raiz);
         f(&s, &lista, &e)
@@ -351,12 +374,12 @@ impl App {
 
     /// Los procesos de la última vez que se miraron, sin volver a mirar.
     pub fn con_medido<T>(&self, f: impl FnOnce(&Sondeo) -> T) -> T {
-        f(&self.sondeo.lock().unwrap())
+        f(&self.sondeo.lock())
     }
 
     /// Cuándo arrancó un proceso.
     pub fn inicio_de(&self, pid: u32) -> Option<u64> {
-        let mut s = self.sondeo.lock().unwrap();
+        let mut s = self.sondeo.lock();
         s.inicio(pid).or_else(|| {
             s.refrescar_ya();
             s.inicio(pid)
@@ -365,13 +388,13 @@ impl App {
 
     /// Dónde escucha el motor de los modelos de lenguaje.
     pub fn motor_llm(&self) -> Option<u16> {
-        self.programas.read().unwrap().iter().find_map(|p| p.pasarela.as_ref().map(|g| g.motor))
+        self.programas.read().iter().find_map(|p| p.pasarela.as_ref().map(|g| g.motor))
     }
 
     /// Qué recurso de la gráfica ocupa un modelo de lenguaje cargado. `None`: va en la CPU. El que va sin turno ocupa lo
     /// mismo que los suyos.
     pub fn recurso_llm(&self, modelo: &str) -> Option<String> {
-        let l = self.programas.read().unwrap();
+        let l = self.programas.read();
         let g = l.iter().find_map(|p| p.pasarela.as_ref());
         if g.is_some_and(|g| g.en_cpu(modelo)) {
             return None;
@@ -382,23 +405,35 @@ impl App {
 
     /// Los motores de voz que usan la gráfica: dónde escucha cada uno y su recurso.
     pub fn voces(&self) -> Vec<(u16, String)> {
-        self.programas.read().unwrap().iter().filter_map(|p| p.voz.as_ref()).filter_map(|v| Some((v.motor, v.recurso.clone()?))).collect()
+        self.programas.read().iter().filter_map(|p| p.voz.as_ref()).filter_map(|v| Some((v.motor, v.recurso.clone()?))).collect()
     }
 
     pub fn puerto_comfyui(&self) -> Option<u16> {
-        self.programas.read().unwrap().iter().find(|p| p.gpu.iter().any(|g| g == "comfyui"))?.estado.puertos.first().copied()
+        self.programas.read().iter().find(|p| p.gpu.iter().any(|g| g == "comfyui"))?.estado.puertos.first().copied()
     }
 
     /// De quién es un proceso: el programa (si es de uno) y cómo se llama.
     pub fn de_quien(&self, pid: u32) -> (Option<String>, String) {
         let lista = self.manifiestos();
-        let mut s = self.sondeo.lock().unwrap();
+        let mut s = self.sondeo.lock();
         s.refrescar_ya();
         let suyo = s.estados(&lista, &self.raiz).iter().position(|e| e.procesos.iter().any(|x| x.pid == pid)).map(|i| &lista[i]);
         match suyo {
             Some(p) => (Some(p.id.clone()), p.nombre.clone()),
             None => (None, s.nombre_de(pid).unwrap_or_else(|| "este PC".into())),
         }
+    }
+
+    /// Los registros por su nombre en la interfaz: los de un programa o los del propio K-Lab.
+    pub fn registros_de(&self, id: &str) -> Option<Vec<Registro>> {
+        if id != YO {
+            return self.programa(id).map(|p| self.registros(&p));
+        }
+        let uno = |(anterior, nombre): (bool, &str)| {
+            let ruta = acciones::archivo_consola(self.datos.dir(), YO, anterior);
+            Registro { nombre: nombre.into(), existe: ruta.is_file(), ruta: ruta.display().to_string(), consola: false }
+        };
+        Some([(false, "K-Lab"), (true, "El de antes")].map(uno).into_iter().filter(|r| r.existe).collect())
     }
 
     /// La consola (la de esta vez y la anterior, si las hay) y los registros del manifiesto, en ese orden.
@@ -426,7 +461,7 @@ impl App {
         let r = entorno::revisar(&self.raiz, arreglar, con_admin).unwrap_or_else(|e| {
             vec![Comprobacion { seccion: "", indice: 0, temporal: false, grupo: "Entorno", que: "entorno.json".into(), resultado: entorno::Resultado::Mal, detalle: format!("{e:#}"), motivo: String::new() }]
         });
-        *self.entorno.lock().unwrap() = r.clone();
+        *self.entorno.lock() = r.clone();
         r
     }
 }
@@ -459,7 +494,7 @@ static WEB_LISTA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 fn mostrar_en(app: &AppHandle, pagina: &str) {
     let habia = app.get_webview_window("main").is_some();
     if !habia {
-        *DESTINO.lock().unwrap() = pagina.into();
+        *DESTINO.lock() = pagina.into();
     }
     mostrar(app);
     if habia && let Some(w) = app.get_webview_window("main") {
@@ -483,7 +518,7 @@ fn mostrar(app: &AppHandle) {
     // escritorio; las órdenes van por la web, igual que desde el navegador. Si la web no pudo abrir su puerto, la
     // interfaz que lleva el exe.
     let url = match WEB_LISTA.load(std::sync::atomic::Ordering::Relaxed) {
-        true => format!("http://127.0.0.1:{}/?ventana{}", web::puerto(), std::mem::take(&mut *DESTINO.lock().unwrap())).parse().map(WebviewUrl::External).unwrap_or(WebviewUrl::App("index.html".into())),
+        true => format!("http://127.0.0.1:{}/?ventana{}", web::puerto(), std::mem::take(&mut *DESTINO.lock())).parse().map(WebviewUrl::External).unwrap_or(WebviewUrl::App("index.html".into())),
         false => WebviewUrl::App("index.html".into()),
     };
     let w = WebviewWindowBuilder::new(app, "main", url)
@@ -508,20 +543,87 @@ fn mostrar(app: &AppHandle) {
             // Se coloca antes de enseñarla, para que no salte de sitio.
             ventana::recortar_menu(&w);
             if let Err(e) = ventana::restaurar(app, &w) {
-                eprintln!("no se pudo dejar la ventana como estaba: {e:#}");
+                apunta!("no se pudo dejar la ventana como estaba: {e:#}");
             }
             let _ = w.show();
             let _ = w.set_focus();
         }
-        Err(e) => eprintln!("no se pudo abrir la ventana: {e}"),
+        Err(e) => apunta!("no se pudo abrir la ventana: {e}"),
     }
 }
 
+/// Lo que falla antes de que haya ventana donde decirlo.
+fn no_arranca(motivo: &str) -> ! {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    apunta!("K-Lab no puede arrancar: {motivo}");
+    if !copia_de_pruebas() {
+        // SAFETY: los dos textos viven hasta que se cierra el cuadro.
+        unsafe { MessageBoxW(None, &windows::core::HSTRING::from(motivo), windows::core::w!("K-Lab no puede arrancar"), MB_OK | MB_ICONERROR) };
+    }
+    std::process::exit(1)
+}
+
+/// Lo que falla por dentro, al registro y a los avisos: sin consola no lo vería nadie.
+fn apuntar_fallos() {
+    std::panic::set_hook(Box::new(|p| {
+        let que = p.payload_as_str().unwrap_or("sin motivo");
+        let donde = p.location().map_or(String::new(), |l| format!(" ({}:{})", l.file(), l.line()));
+        apunta!("error interno en el hilo «{}»: {que}{donde}\n{}", std::thread::current().name().unwrap_or("sin nombre"), std::backtrace::Backtrace::capture());
+        avisos::poner("error", Some(format!("K-Lab ha tenido un error interno: {que}{donde}. Está en su registro, en Ajustes.")));
+    }));
+}
+
+/// Una copia al día de lo que guarda K-Lab: los ajustes, de dónde salió cada modelo, las pruebas del Sandbox y sus notas.
+fn respaldar(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(30));
+        loop {
+            aguantar(|| {
+                let st = app.state::<App>();
+                let (datos, sandbox) = (st.datos.dir(), st.raiz.raiz.join("Sandbox"));
+                let mut otras = vec![("grafica".to_string(), datos.join("grafica")), (r"sandbox\Pruebas".into(), sandbox.join("Pruebas"))];
+                let resultados = std::fs::read_dir(sandbox.join("Resultados")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
+                otras.extend(resultados.map(|p| (format!(r"sandbox\Resultados\{}", p.file_name().unwrap_or_default().display()), p)));
+                let r = guardado::respaldar(datos, &otras, &diario::hora()[..10]);
+                avisos::poner("respaldo", r.err().map(|e| format!("No se ha podido hacer la copia de hoy de los datos de K-Lab: {e:#}")));
+            });
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    });
+}
+
+/// La web de K-Lab en su puerto y, con ella, la de casa por HTTPS. Si lo tiene otro programa, se espera a que lo suelte.
+fn poner_web(app: &AppHandle) {
+    let app = app.clone();
+    let servir = |app: &AppHandle, l| {
+        WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);
+        avisos::poner("web", None);
+        tauri::async_runtime::spawn(web::servir(app.clone(), l));
+        // Una copia de pruebas, solo si se le da su puerto.
+        if !copia_de_pruebas() || std::env::var_os("KLAB_HTTPS_PORT").is_some() {
+            casa::servir(app.state::<App>().datos.dir().to_path_buf(), web::router(app.clone()));
+        }
+    };
+    let probar = || web::escuchar().inspect_err(|e| avisos::poner("web", Some(format!("La web de K-Lab no está disponible: el puerto {} no se puede usar ({e}). Se sigue probando.", web::puerto())))).ok();
+    if let Some(l) = probar() {
+        return servir(&app, l);
+    }
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(10));
+            if let Some(l) = probar() {
+                return servir(&app, l);
+            }
+        }
+    });
+}
+
 fn main() {
+    apuntar_fallos();
     let exe = std::env::current_exe().expect("¿dónde está el exe?");
     let Some(raiz) = Raiz::buscar(exe.parent().unwrap_or(&exe)).or_else(|| Raiz::buscar(&std::env::current_dir().unwrap_or_default())) else {
-        eprintln!("K-Lab no encuentra su repo (entorno.json y programas) junto al exe ni en la carpeta actual; KLAB_REPO lo fija");
-        std::process::exit(1);
+        no_arranca("No encuentra su repo (entorno.json y programas) junto al exe ni en la carpeta actual. KLAB_REPO lo fija.");
     };
     let mut builder = tauri::Builder::default();
     if !copia_de_pruebas() {
@@ -543,6 +645,9 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![OCULTO])))
         .setup(move |app| {
             let datos = datos::Datos::new(&raiz);
+            // Aquí y no antes: abierto por segunda vez no pasa de `build`, y no toca el registro del que ya está.
+            diario::abrir(&acciones::archivo_consola(datos.dir(), YO, false));
+            apunta!("K-Lab {} arranca", env!("CARGO_PKG_VERSION"));
             cuentas::cargar(datos.dir(), &raiz.raiz);
             let reparto = reparto::Reparto::new(datos.dir());
             let huecos = hueco::Huecos::new(datos.dir());
@@ -565,7 +670,9 @@ fn main() {
                 huecos,
                 reposo,
                 sandbox: Default::default(),
-                direcciones: direcciones(),
+                direcciones: Default::default(),
+                // Su portada nombra los archivos por su huella: vale ella misma como marca.
+                interfaz: app.asset_resolver().get("index.html".into()).map_or(String::new(), |a| format!("{:x}", a.bytes.iter().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(*b))))),
             };
             st.cargar();
             app.manage(st);
@@ -580,7 +687,7 @@ fn main() {
             std::thread::spawn(move || {
                 let r = handle.state::<App>().revisar_entorno(!copia_de_pruebas(), false);
                 for c in r.iter().filter(|c| c.resultado != entorno::Resultado::Bien) {
-                    eprintln!("entorno: {:?} {} {}", c.resultado, c.que, c.detalle);
+                    apunta!("entorno: {:?} {} {}", c.resultado, c.que, c.detalle);
                 }
             });
             api_gpu::vigilar(app.handle().clone());
@@ -588,22 +695,16 @@ fn main() {
             reposo::vigilar(app.handle().clone());
             notificar::vigilar(app.handle().clone());
             act_modelos::reanudar(app.handle().clone());
-            if let Some(l) = web::escuchar() {
-                WEB_LISTA.store(true, std::sync::atomic::Ordering::Relaxed);
-                tauri::async_runtime::spawn(web::servir(app.handle().clone(), l));
-                // Y por HTTPS en casa (home.<dominio>), si hay certificado. Una copia de pruebas, no.
-                if !copia_de_pruebas() {
-                    casa::servir(app.state::<App>().datos.dir().to_path_buf(), web::router(app.handle().clone()));
-                }
-            }
+            poner_web(app.handle());
+            respaldar(app.handle());
             // El tamaño y el sitio de la ventana, cada pocos segundos.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 loop {
-                    std::thread::sleep(std::time::Duration::from_secs(3));
-                    if let Err(e) = ventana::recordar(&handle) {
-                        eprintln!("no se pudo guardar la ventana: {e:#}");
-                    }
+                    std::thread::sleep(Duration::from_secs(3));
+                    let r = aguantar(|| ventana::recordar(&handle));
+                    // Una vez, y no cada tres segundos.
+                    avisos::poner("ventana", r.and_then(Result::err).map(|e| format!("No se puede guardar cómo se dejó la ventana: {e:#}")));
                 }
             });
             // Abierto con `K-Lab <nombre>`: lo hace, sin enseñar la ventana.
@@ -625,7 +726,7 @@ fn main() {
             // Si arranca con Windows, que sea este exe, esté donde esté. Si se quitó, no se vuelve a poner.
             let auto = app.autolaunch();
             if auto.is_enabled().unwrap_or(false) {
-                auto.enable().inspect_err(|e| eprintln!("arranque con Windows: {e:#}")).ok();
+                auto.enable().inspect_err(|e| apunta!("arranque con Windows: {e:#}")).ok();
             }
             if !con_comando && !std::env::args().any(|a| a == OCULTO || a == LIBERAR || a.starts_with(PAUSA)) {
                 mostrar(app.handle());
@@ -645,7 +746,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![api])
         .build(tauri::generate_context!())
-        .expect("error al arrancar K-Lab")
+        .unwrap_or_else(|e| no_arranca(&format!("{e}")))
         .run(|_, e| {
             // Sin ventanas sigue en la bandeja: solo se sale con «Salir», que trae un código.
             if let RunEvent::ExitRequested { code: None, api, .. } = e

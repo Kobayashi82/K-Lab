@@ -9,7 +9,6 @@ use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -19,6 +18,7 @@ use klab_core::{
     manifiesto::Version,
     version,
 };
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{AppHandle, Manager};
@@ -410,7 +410,7 @@ impl Faena<'_> {
             self.decir(&format!("No encaja: {a}"));
         }
         // Aunque se haya parado a mitad, el entorno vuelve a como estaba.
-        self.st.trabajos.parar.lock().unwrap().retain(|x| *x != self.p.id);
+        self.st.trabajos.parar.lock().retain(|x| *x != self.p.id);
         self.volver_paquetes(entorno, &versiones(&antes))?;
         res?;
         bail!("{}; se ha dejado todo como estaba", choques.first().map_or("no se han podido instalar".to_string(), |c| format!("no encaja con lo demás ({c})")))
@@ -544,35 +544,35 @@ impl Trabajos {
     /// El que está en marcha o el último que acabó. Los que acabaron bien se olvidan solos en un rato; los que
     /// fallaron se quedan hasta que se quiten.
     pub fn de(&self, id: &str) -> Option<Trabajo> {
-        self.mapa.lock().unwrap().get(id).filter(|t| !caducado(t, ahora())).cloned()
+        self.mapa.lock().get(id).filter(|t| !caducado(t, ahora())).cloned()
     }
 
     /// Todos, con su id.
     pub fn todos(&self) -> Vec<(String, Trabajo)> {
-        self.mapa.lock().unwrap().iter().map(|(k, t)| (k.clone(), t.clone())).collect()
+        self.mapa.lock().iter().map(|(k, t)| (k.clone(), t.clone())).collect()
     }
 
     /// Apunta uno que empieza, si no hay ya otro de lo mismo.
     pub fn nuevo(&self, id: &str, que: &str) -> Result<()> {
-        let mut m = self.mapa.lock().unwrap();
+        let mut m = self.mapa.lock();
         ensure!(m.get(id).is_none_or(|t| t.fin.is_some()), "ya se está actualizando");
         m.insert(id.into(), Trabajo { que: que.into(), paso: "Esperando su turno".into(), progreso: None, inicio: ahora(), fin: None, bien: false, mensaje: String::new() });
-        self.parar.lock().unwrap().retain(|x| x != id);
+        self.parar.lock().retain(|x| x != id);
         Ok(())
     }
 
     pub fn en_marcha(&self, id: &str) -> bool {
-        self.mapa.lock().unwrap().get(id).is_some_and(|t| t.fin.is_none())
+        self.mapa.lock().get(id).is_some_and(|t| t.fin.is_none())
     }
 
     /// Van de uno en uno: mientras no se suelte, los demás esperan.
-    pub fn turno(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.turno.lock().unwrap()
+    pub fn turno(&self) -> parking_lot::MutexGuard<'_, ()> {
+        self.turno.lock()
     }
 
     /// Falla si se ha pedido pararlo.
     pub fn seguir(&self, id: &str) -> Result<()> {
-        ensure!(!self.parar.lock().unwrap().iter().any(|x| x == id), "la has parado");
+        ensure!(!self.parar.lock().iter().any(|x| x == id), "la has parado");
         Ok(())
     }
 
@@ -584,7 +584,7 @@ impl Trabajos {
     /// Por dónde va y cuánto lleva bajado.
     pub fn bajando(&self, id: &str, t: &str, progreso: Option<Progreso>) -> Result<()> {
         self.seguir(id)?;
-        if let Some(x) = self.mapa.lock().unwrap().get_mut(id) {
+        if let Some(x) = self.mapa.lock().get_mut(id) {
             (x.paso, x.progreso) = (t.into(), progreso);
         }
         Ok(())
@@ -594,15 +594,15 @@ impl Trabajos {
     pub fn correr(&self, id: &str, c: &mut Command) -> Result<bool> {
         self.seguir(id)?;
         let mut h = c.spawn().with_context(|| format!("no se pudo ejecutar {}", c.get_program().to_string_lossy()))?;
-        *self.proceso.lock().unwrap() = Some((id.into(), h.id()));
+        *self.proceso.lock() = Some((id.into(), h.id()));
         let s = h.wait();
-        *self.proceso.lock().unwrap() = None;
+        *self.proceso.lock() = None;
         self.seguir(id)?;
         Ok(s?.success())
     }
 
     pub fn acabar(&self, id: &str, res: Result<String>) {
-        if let Some(t) = self.mapa.lock().unwrap().get_mut(id) {
+        if let Some(t) = self.mapa.lock().get_mut(id) {
             t.fin = Some(ahora());
             t.bien = res.is_ok();
             t.mensaje = res.unwrap_or_else(|e| format!("{e:#}"));
@@ -611,13 +611,13 @@ impl Trabajos {
 
     /// Olvida el resultado de uno que ya acabó.
     pub fn visto(&self, id: &str) {
-        self.mapa.lock().unwrap().retain(|k, t| k != id || t.fin.is_none());
+        self.mapa.lock().retain(|k, t| k != id || t.fin.is_none());
     }
 
     pub fn parar(&self, id: &str) -> Result<()> {
-        ensure!(self.mapa.lock().unwrap().get(id).is_some_and(|t| t.fin.is_none()), "no se está actualizando");
-        self.parar.lock().unwrap().push(id.into());
-        let pid = self.proceso.lock().unwrap().as_ref().filter(|(x, _)| x == id).map(|(_, p)| *p);
+        ensure!(self.mapa.lock().get(id).is_some_and(|t| t.fin.is_none()), "no se está actualizando");
+        self.parar.lock().push(id.into());
+        let pid = self.proceso.lock().as_ref().filter(|(x, _)| x == id).map(|(_, p)| *p);
         pid.map_or(Ok(()), |p| acciones::terminar(&[p]))
     }
 }

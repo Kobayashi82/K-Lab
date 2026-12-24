@@ -1,13 +1,14 @@
-import { Bell, Check, CircleAlert, Hourglass, Copy, Download, PowerOff, Unplug, FileCode2, FlaskConical, Globe, Monitor, Network, Pencil, Power, RefreshCcw, Smartphone, Sparkles } from "lucide-react";
+import { Bell, Check, CircleAlert, Hourglass, Copy, Download, PowerOff, Unplug, FileCode2, FlaskConical, Globe, Monitor, Network, DatabaseBackup, Pencil, Power, RefreshCcw, ScrollText, Smartphone, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import AjustesGrafica from "../componentes/AjustesGrafica";
 import Rato from "../componentes/Rato";
 import Cuentas from "../componentes/Cuentas";
 import CajaTexto from "../componentes/CajaTexto";
+import Registros from "../componentes/Registro";
 import { Interruptor, Boton, Panel } from "../componentes/comunes";
 import { useKLab } from "../estado";
-import { bytes } from "../formato";
+import { bytes, dia } from "../formato";
 import { masNueva, versionApp } from "../movil";
 
 function Linea({ icono: Icono, titulo, texto, children }: { icono: React.ComponentType<{ size?: number }>; titulo: string; texto: React.ReactNode; children?: React.ReactNode }) {
@@ -102,15 +103,36 @@ function Notificaciones() {
   );
 }
 
+/** Lo del propio K-Lab: su registro y la copia de sus datos. */
+function DeKLab() {
+  const [k, setK] = useState<Awaited<ReturnType<typeof api.klab>> | null>(null);
+  const [ver, setVer] = useState(false);
+  useEffect(() => {
+    api.klab().then(setK, () => {});
+  }, [ver]);
+  return (
+    <Panel titulo="K-Lab">
+      <Linea icono={DatabaseBackup} titulo="Copia de sus datos" texto="Ajustes, orígenes de los modelos y pruebas del Sandbox. Una al día, y se guardan las 10 últimas. Si un archivo se daña, se recupera solo.">
+        <span className="tenue">{k?.respaldo ? `Hecha ${dia(new Date(`${k.respaldo}T12:00`))}` : "Sin hacer"}</span>
+      </Linea>
+      <Linea icono={ScrollText} titulo="Registro" texto="Lo que falla por dentro: descargas, copias, la web, la interfaz.">
+        <Boton onClick={() => setVer(!ver)} disabled={!k?.registros.length}>
+          {ver ? "Ocultar" : "Ver"}
+        </Boton>
+      </Linea>
+      {ver && k && <Registros p={{ id: "k-lab", registros: k.registros, trabajo: null }} />}
+    </Panel>
+  );
+}
+
 export default function Ajustes() {
-  const { foto, hacer, avisar, refrescar } = useKLab();
+  const { foto, hacer, copiar, refrescar } = useKLab();
   const [auto, setAuto] = useState<boolean | null>(null);
   useEffect(() => {
     api.autostart().then(setAuto, () => setAuto(null));
   }, []);
   if (!foto) return null;
   const general = (c: Partial<api.SinUso>) => hacer("No se pudo cambiar", () => api.sinUso(c)).then(refrescar);
-  const copiar = (t: string) => navigator.clipboard?.writeText(t).then(() => avisar("info", "Copiado", t));
 
   return (
     <div className="pagina estrecha">
@@ -177,6 +199,8 @@ export default function Ajustes() {
           </Boton>
         </Linea>
       </Panel>
+
+      <DeKLab />
 
       <p className="pie-version">
         K-Lab {foto.version} · {foto.programas.length} programas · {api.enVentana ? "aplicación de escritorio" : `desde ${location.host}`}

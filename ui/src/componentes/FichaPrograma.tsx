@@ -114,7 +114,7 @@ function Carpetas({ p }: { p: Ficha }) {
 }
 
 export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) {
-  const { foto, abrirWeb, abrirCarpeta, abrirPestana, avisar, hacer, refrescar, imagenes } = useKLab();
+  const { foto, abrirWeb, abrirCarpeta, abrirPestana, avisar, copiar, hacer, refrescar, imagenes } = useKLab();
   const archivo = useRef<HTMLInputElement>(null);
   const cerrarFicha = () => ir(ruta, null);
 
@@ -142,7 +142,6 @@ export default function FichaPrograma({ id, ruta }: { id: string; ruta: Ruta }) 
   const web = urlWeb(p);
   const cargados = foto.gpu?.cargados.filter((c) => p.gpu.includes(c.recurso)) ?? [];
   const turnos = [...(foto.gpu?.activos ?? []), ...(foto.gpu?.cola ?? [])].filter((t) => t.necesita.some((n) => p.gpu.includes(n)));
-  const copiar = (t: string) => navigator.clipboard?.writeText(t).then(() => avisar("info", "Copiado", t));
   const ponerImagen = async (f: File | undefined) => {
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) return avisar("mal", "La imagen pasa de 2 MB");

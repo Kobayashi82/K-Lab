@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use super::{Carpetas, Modelo, Prueba, Respuesta, Tipo};
-use crate::{App, act_modelos::escribir, gpu};
+use crate::{App, gpu};
 
 const FLUJOS: &str = r"ComfyUI\user\default\workflows";
 /// Donde se le dejan las imágenes de las que parte una prueba, dentro de su carpeta de entrada. Al acabar se borra.
@@ -352,7 +352,7 @@ pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, aumento: Option<u32>,
         None => {
             let g = convertir(h, c, &flujo, sigue)?;
             std::fs::create_dir_all(guardado.parent().unwrap_or(&guardado))?;
-            escribir(&guardado, &g)?;
+            klab_core::guardado::escribir(&guardado, &g)?;
             g
         }
     };

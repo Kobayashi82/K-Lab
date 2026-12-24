@@ -6,6 +6,9 @@ import { bytes, hace, plural } from "../formato";
 import { ir, type Ruta } from "../ruta";
 import { Panel, Vacio } from "./comunes";
 
+/** Los del propio K-Lab, por el principio de su tema. */
+const DE_KLAB: Record<string, string> = { datos: "Se ha dañado un archivo de K-Lab", certificado: "El HTTPS de casa necesita atención", https: "No hay HTTPS de casa", web: "La web de K-Lab", respaldo: "La copia de los datos de K-Lab", ventana: "La ventana de K-Lab", error: "K-Lab ha tenido un error interno" };
+
 interface Aviso { clave: string; icono: LucideIcon; grave?: boolean; titulo: string; texto: string; ruta?: Ruta; programa?: string; /** Para los que se pueden quitar sin arreglar nada. */ quitar?: () => Promise<unknown> }
 
 /** Lo que pide que el usuario haga algo; primero, lo que no funciona. */
@@ -14,6 +17,7 @@ function avisosDe(foto: Foto): Aviso[] {
   const mal = foto.entorno.filter((c) => c.resultado === "Mal");
   const aqui: Ruta = { pagina: "resumen" };
   return [
+    ...foto.avisos.map((a): Aviso => ({ clave: `klab:${a.tema}`, icono: AlertTriangle, titulo: DE_KLAB[a.tema.split(":")[0]] ?? "K-Lab", texto: a.texto, ruta: { pagina: "ajustes" }, quitar: () => api.avisoVisto(a.tema) })),
     ...foto.caidos.map((c): Aviso => ({ clave: `caido:${c.id}`, icono: CircleX, grave: true, titulo: `${nombre(c.id)} no ha arrancado`, texto: `Hace ${hace(c.cuando)}. ${c.texto}`, ruta: aqui, programa: c.id, quitar: () => api.caidoVisto(c.id) })),
     ...foto.errores.map((e): Aviso => ({ clave: e, icono: CircleX, grave: true, titulo: "Un manifiesto no se puede leer", texto: e.trim() })),
     ...(mal.length ? [{ clave: "entorno", icono: ShieldAlert, grave: true, titulo: plural(mal.length, "cosa del entorno no cuadra", "cosas del entorno no cuadran"), texto: mal.map((c) => c.que).join(", "), ruta: { pagina: "entorno" } } satisfies Aviso] : []),

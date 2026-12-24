@@ -19,14 +19,15 @@ pub use voz::candidatos_con;
 use partidas::Que;
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use anyhow::{Context, Result, bail, ensure};
+use klab_core::{apunta, guardado::{self, escribir}};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use crate::{App, act_modelos::escribir, novedades::ahora};
+use crate::{App, novedades::ahora};
 
 /// Donde va cada texto en el prompt.
 const HUECO: &str = "{texto}";
@@ -569,10 +570,10 @@ impl Carpetas {
 
     fn marcas(&self, id: &str) -> Vec<Marca> {
         let d = self.resultados.join(id);
-        match std::fs::read(d.join("marcas.json")) {
-            Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
-            Err(_) => std::fs::read(d.join("votos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(de_votos).unwrap_or_default(),
+        if d.join("marcas.json").is_file() {
+            return guardado::leer(&d.join("marcas.json"));
         }
+        std::fs::read(d.join("votos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(de_votos).unwrap_or_default()
     }
 
     /// Cuándo abrió el usuario sus resultados por última vez. Nada, si son de antes de que se apuntara.
@@ -702,7 +703,7 @@ pub fn orden(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value> {
     if orden == "sandbox_transcribir" {
         return Ok(json!(pasar::transcribir(&app, texto(a, "clave")?, texto(a, "audio")?, a["idioma"].as_str())?));
     }
-    let _uno = s.archivos.lock().unwrap();
+    let _uno = s.archivos.lock();
     match orden {
         // Las pruebas que hay y lo que está en marcha.
         "sandbox" => {
@@ -887,7 +888,7 @@ pub fn para_el_menu(app: &App) -> Value {
 /// Que sobre una imagen o un audio no impide guardar ni borrar.
 fn limpiar(c: &Carpetas) {
     if let Err(e) = c.limpiar_partidas() {
-        eprintln!("Sandbox: no se han limpiado los archivos que sobran: {e:#}");
+        apunta!("Sandbox: no se han limpiado los archivos que sobran: {e:#}");
     }
 }
 

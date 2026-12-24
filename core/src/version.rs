@@ -64,10 +64,10 @@ pub fn salida(exe: &Path, args: &[&str], carpeta: &Path) -> Result<(bool, String
 
 /// Cómo se llama un programa según su ejecutable («Google Chrome»); si no lo dice, el nombre del archivo.
 pub fn descripcion(exe: &str) -> String {
-    use std::collections::HashMap;
-    use std::sync::{LazyLock, Mutex};
+    use parking_lot::Mutex;
+    use std::{collections::HashMap, sync::LazyLock};
     static VISTOS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
-    let mut v = VISTOS.lock().unwrap();
+    let mut v = VISTOS.lock();
     if let Some(d) = v.get(exe) {
         return d.clone();
     }

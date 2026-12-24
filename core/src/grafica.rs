@@ -139,8 +139,8 @@ pub struct Sensores {
 /// `None` sin una gráfica de NVIDIA. La biblioteca se abre una vez; si falla, se prueba de nuevo a la siguiente.
 pub fn sensores() -> Option<Sensores> {
     use nvml_wrapper::{Nvml, enum_wrappers::device::{Clock, Sampling, TemperatureSensor}, enums::device::SampleValue};
-    static NVML: std::sync::Mutex<Option<Nvml>> = std::sync::Mutex::new(None);
-    let mut n = NVML.lock().unwrap();
+    static NVML: parking_lot::Mutex<Option<Nvml>> = parking_lot::Mutex::new(None);
+    let mut n = NVML.lock();
     if n.is_none() {
         *n = Nvml::init().ok();
     }

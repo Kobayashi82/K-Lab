@@ -3,9 +3,9 @@
 > Este documento es el plan. Cuando empiece el código, el diseño vivo pasará a `docs/` y aquí solo quedarán las fases
 > y su estado.
 >
-> **Estado (2026-12-18):** fases 0 y 1 hechas. Fase 2 en marcha: el programa funciona (núcleo con manifiestos, estado
-> con CPU, RAM y gráfica por programa, entorno editable; ventana, bandeja y web en el 7120 con el mismo control, en la
-> red de casa, por WireGuard y por KobaNet en `klab`). Falta usarlo y pulirlo.
+> **Estado (2026-12-24):** fases 0 a 9 hechas; K-Lab se usa a diario. El 24 se revisó el programa entero (registro propio, copia
+> diaria de sus datos, archivos que se reponen, avisos de K-Lab y quién puede entrar: `docs/por-dentro.md`). Quedan los horarios de
+> la gráfica (5.4), que no se han hecho, y las compilaciones optimizadas, que el usuario dejó para el final.
 
 ## La idea
 

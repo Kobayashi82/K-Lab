@@ -8,10 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use klab_core::{Programa, estado::puertos_en_escucha, red, turnos};
+use klab_core::{Programa, apunta, estado::puertos_en_escucha, guardado, red, turnos};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -68,39 +68,39 @@ pub struct Ficha {
 impl Reposo {
     pub fn new(datos: &Path) -> Self {
         let archivo = datos.join("abiertos.json");
-        let abiertos = std::fs::read(&archivo).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let abiertos = guardado::leer(&archivo);
         Reposo { abiertos: Mutex::new(abiertos), archivo, ..Default::default() }
     }
 
     pub fn tocar(&self, id: &str) {
-        self.usos.lock().unwrap().insert(id.into(), Instant::now());
+        self.usos.lock().insert(id.into(), Instant::now());
     }
 
     fn quieto(&self, id: &str) -> Duration {
         // Sin saberlo (K-Lab acaba de abrirse), se cuenta desde ahora.
-        self.usos.lock().unwrap().entry(id.into()).or_insert_with(Instant::now).elapsed()
+        self.usos.lock().entry(id.into()).or_insert_with(Instant::now).elapsed()
     }
 
     pub fn cerrando(&self, id: &str) -> bool {
-        self.cerrando.lock().unwrap().as_deref() == Some(id)
+        self.cerrando.lock().as_deref() == Some(id)
     }
 
     fn guardar(&self, cambio: impl FnOnce(&mut Apuntado)) {
-        let mut a = self.abiertos.lock().unwrap();
+        let mut a = self.abiertos.lock();
         cambio(&mut a);
-        if let Err(e) = crate::act_modelos::escribir(&self.archivo, &*a) {
-            eprintln!("no se ha podido apuntar lo que abre K-Lab: {e:#}");
+        if let Err(e) = guardado::escribir(&self.archivo, &*a) {
+            apunta!("{e:#}");
         }
     }
 
     pub fn fijo(&self, modelo: &str) -> bool {
-        self.abiertos.lock().unwrap().fijos.contains(modelo)
+        self.abiertos.lock().fijos.contains(modelo)
     }
 
     /// Por sus procesos, sin mirar cuándo arrancaron: solo para enseñarlo.
     pub fn ficha(&self, p: &Programa, pids: impl Iterator<Item = u32>, c: Option<&crate::datos::Cambios>) -> Option<Ficha> {
         puede(p).then(|| {
-            let a = self.abiertos.lock().unwrap();
+            let a = self.abiertos.lock();
             let suyos = a.programas.get(&p.id);
             let de_klab = pids.into_iter().any(|x| suyos.is_some_and(|l| l.procesos.iter().any(|y| y.0 == x)));
             Ficha { de_klab, esta_vez: suyos.filter(|_| de_klab).and_then(|l| l.min), cerrar_min: c.and_then(|c| c.cerrar_min), descargar_min: c.and_then(|c| c.liberar_min) }
@@ -138,7 +138,7 @@ fn apuntar_con(app: &App, p: &Programa, min: Option<u32>) {
 
 /// Deja de ser de los que se cierran solos.
 pub fn olvidar(app: &App, id: &str) {
-    if app.reposo.abiertos.lock().unwrap().programas.contains_key(id) {
+    if app.reposo.abiertos.lock().programas.contains_key(id) {
         app.reposo.guardar(|a| {
             a.programas.remove(id);
         });
@@ -155,20 +155,20 @@ pub fn fijar(app: &App, modelo: &str, si: bool) {
 }
 
 fn de_klab(app: &App, id: &str) -> bool {
-    let l = app.reposo.abiertos.lock().unwrap().programas.get(id).cloned().unwrap_or_default();
+    let l = app.reposo.abiertos.lock().programas.get(id).cloned().unwrap_or_default();
     l.procesos.iter().any(|(pid, inicio)| app.inicio_de(*pid) == Some(*inicio))
 }
 
 /// Antes de cerrarlo para actualizarlo.
 pub fn se_va_a_reabrir(app: &App, id: &str) {
     if de_klab(app, id) {
-        app.reposo.reabrir.lock().unwrap().insert(id.into());
+        app.reposo.reabrir.lock().insert(id.into());
     }
 }
 
 /// Se ha vuelto a abrir tras actualizarlo: si era de los de K-Lab, lo sigue siendo en cuanto tenga procesos.
 pub fn reabierto(h: &AppHandle, p: &Programa) {
-    if !h.state::<App>().reposo.reabrir.lock().unwrap().remove(&p.id) {
+    if !h.state::<App>().reposo.reabrir.lock().remove(&p.id) {
         return;
     }
     cuando_abra(h, p, None);
@@ -231,10 +231,10 @@ pub fn vigilar(h: AppHandle) {
         loop {
             std::thread::sleep(MIRAR.min(minuto() / 3));
             let app = h.state::<App>();
-            mantener_fijos(&app);
-            for p in app.manifiestos().iter().filter(|p| puede(p)) {
-                mirar(&app, p);
-            }
+            crate::aguantar(|| {
+                mantener_fijos(&app);
+                app.manifiestos().iter().filter(|p| puede(p)).for_each(|p| mirar(&app, p));
+            });
         }
     });
 }
@@ -242,7 +242,7 @@ pub fn vigilar(h: AppHandle) {
 /// Llama-Swap descarga un modelo cuando lleva su `ttl` sin peticiones: a los fijos se les pregunta cómo están antes de que
 /// pase. El que ya no está cargado (lo ha descargado el usuario, o ha hecho falta su sitio) deja de ser fijo.
 fn mantener_fijos(app: &App) {
-    let fijos = app.reposo.abiertos.lock().unwrap().fijos.clone();
+    let fijos = app.reposo.abiertos.lock().fijos.clone();
     let Some((_, g)) = (!fijos.is_empty()).then(|| crate::llm::motor(app)).flatten() else { return };
     let cargados = crate::llm::cargados(g.motor);
     for m in fijos {
@@ -273,10 +273,10 @@ fn mirar(app: &App, p: &Programa) {
         && !en_uso(app, p)
         && let Err(e) = gpu::enviar_a(&format!("http://127.0.0.1:{puerto}/descargar"), None)
     {
-        eprintln!("{} no ha soltado su modelo: {e:#}", p.nombre);
+        apunta!("{} no ha soltado su modelo: {e:#}", p.nombre);
     }
 
-    let esta_vez = app.reposo.abiertos.lock().unwrap().programas.get(&p.id).and_then(|a| a.min);
+    let esta_vez = app.reposo.abiertos.lock().programas.get(&p.id).and_then(|a| a.min);
     let Some(e) = espera(esta_vez.or(suyo.and_then(|c| c.cerrar_min)), pref.cerrar_min.unwrap_or(CERRAR_MIN)) else { return };
     if quieto < e || !de_klab(app, &p.id) {
         return;
@@ -286,11 +286,11 @@ fn mirar(app: &App, p: &Programa) {
     }
     // Primero se dice que se cierra y después se vuelve a mirar: una petición se apunta antes de mirar si se está cerrando.
     let _uno = app.llm.arranque.blocking_lock();
-    *app.reposo.cerrando.lock().unwrap() = Some(p.id.clone());
+    *app.reposo.cerrando.lock() = Some(p.id.clone());
+    let _ya = crate::al_salir(|| *app.reposo.cerrando.lock() = None);
     if app.reposo.quieto(&p.id) >= e && !en_uso(app, p) {
         cerrar(app, p, puerto, e);
     }
-    *app.reposo.cerrando.lock().unwrap() = None;
 }
 
 fn cerrar(app: &App, p: &Programa, puerto: u16, e: Duration) {
@@ -303,7 +303,7 @@ fn cerrar(app: &App, p: &Programa, puerto: u16, e: Duration) {
         ordenes::cerrar(app, p)
     };
     if let Err(e) = r {
-        return eprintln!("no se ha podido cerrar {}: {e}", p.nombre);
+        return apunta!("no se ha podido cerrar {}: {e}", p.nombre);
     }
     let min = (e.as_secs_f64() / minuto().as_secs_f64()).round();
     app.reparto.con(|a| a.historial.apuntar(json!({ "t": turnos::ahora_unix(), "evento": "cierra", "cliente": p.nombre, "motivo": format!("{min} min sin uso") })));

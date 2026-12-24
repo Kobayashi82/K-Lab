@@ -8,6 +8,7 @@ edition.workspace = true
 anyhow.workspace = true
 junction = "2.1.0"
 nvml-wrapper = "0.13.0"
+parking_lot.workspace = true
 regex = "1.13.2"
 serde.workspace = true
 serde_json.workspace = true

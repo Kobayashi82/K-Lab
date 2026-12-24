@@ -11,16 +11,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
+use klab_core::{apunta, guardado};
+use parking_lot::Mutex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use crate::{App, reparto};
+use crate::{App, aguantar, al_salir, reparto};
 use crate::novedades::{agente, ahora, dia, json_de, texto};
 
 const CADA_S: f64 = 24.0 * 3600.0;
@@ -138,19 +140,13 @@ pub struct Noticias {
 
 impl Noticias {
     fn con<T>(&self, datos: &Path, f: impl FnOnce(&mut Guardado) -> T) -> T {
-        let mut g = self.todo.lock().unwrap();
-        f(g.get_or_insert_with(|| std::fs::read(datos.join("noticias.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()))
+        let mut g = self.todo.lock();
+        f(g.get_or_insert_with(|| guardado::leer(&datos.join("noticias.json"))))
     }
 
     fn guardar(&self, datos: &Path) {
-        let guardar = || -> Result<()> {
-            let b = self.con(datos, |g| serde_json::to_vec(g))?;
-            let tmp = datos.join("noticias.json.tmp");
-            std::fs::write(&tmp, b)?;
-            Ok(std::fs::rename(&tmp, datos.join("noticias.json"))?)
-        };
-        if let Err(e) = guardar() {
-            eprintln!("no se pudieron guardar las noticias: {e:#}");
+        if let Err(e) = self.con(datos, |g| guardado::escribir(&datos.join("noticias.json"), g)) {
+            apunta!("{e:#}");
         }
     }
 
@@ -191,7 +187,7 @@ impl Noticias {
 
 /// Los repos de los que salieron los modelos que ya hay.
 fn origenes(datos: &Path) -> BTreeSet<String> {
-    let v: Value = std::fs::read(datos.join("origenes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let v: Value = guardado::leer(&datos.join("origenes.json"));
     v.as_object().into_iter().flatten().filter_map(|(_, x)| Some(x["repo"].as_str()?.to_string())).collect()
 }
 
@@ -468,6 +464,7 @@ pub fn buscar(app: &AppHandle) {
     if yo.buscando.swap(true, Ordering::SeqCst) {
         return;
     }
+    let _ya = al_salir(|| yo.buscando.store(false, Ordering::SeqCst));
     let mut errores = Vec::new();
     for c in CATEGORIAS {
         let antes = yo.con(datos, |g| g.lista.iter().filter(|n| n.categoria == c.nombre).cloned().collect::<Vec<_>>());
@@ -494,7 +491,6 @@ pub fn buscar(app: &AppHandle) {
         g.errores = errores;
     });
     yo.guardar(datos);
-    yo.buscando.store(false, Ordering::SeqCst);
 }
 
 // ---------- Resumir ----------
@@ -581,6 +577,7 @@ fn resumir_unos(app: &AppHandle) -> bool {
     let turno = tauri::async_runtime::block_on(reparto::turno_para(app, RECURSO, "k-lab", "fondo", Duration::from_secs(60)));
     let Some(turno) = turno else { return false };
     yo.resumiendo.store(true, Ordering::SeqCst);
+    let _ya = al_salir(|| yo.resumiendo.store(false, Ordering::SeqCst));
     for n in faltan.iter().take(POR_TURNO) {
         if en_pausa() || !turno.activo() {
             break;
@@ -599,11 +596,10 @@ fn resumir_unos(app: &AppHandle) -> bool {
             }
         });
         if let Err(e) = &res {
-            eprintln!("sin resumen de {}: {e:#}", n.repo);
+            apunta!("sin resumen de {}: {e:#}", n.repo);
         }
         yo.guardar(datos);
     }
-    yo.resumiendo.store(false, Ordering::SeqCst);
     faltan.len() > POR_TURNO
 }
 
@@ -615,7 +611,7 @@ pub fn vigilar(app: AppHandle) {
             let st = app.state::<App>();
             let (cuando, intento) = st.noticias.con(st.datos.dir(), |g| (g.cuando, g.intento));
             if ahora() - cuando > CADA_S && ahora() - intento > REPETIR_S {
-                buscar(&app);
+                aguantar(|| buscar(&app));
             }
             // Con una cuenta recién puesta, las fichas que pedían entrar se vuelven a intentar.
             let hay = crate::cuentas::hay(crate::cuentas::HF);
@@ -630,7 +626,7 @@ pub fn vigilar(app: AppHandle) {
             if cambia {
                 st.noticias.guardar(st.datos.dir());
             }
-            let quedan = resumir_unos(&app);
+            let quedan = aguantar(|| resumir_unos(&app)).unwrap_or(false);
             std::thread::sleep(Duration::from_secs(if quedan { 10 } else { 60 }));
         }
     });

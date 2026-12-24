@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as api from "./api";
 import type { Ficha, Foto } from "./api";
+import { alPortapapeles } from "./portapapeles";
 import { ir, leerRuta } from "./ruta";
 
 export type TipoAviso = "bien" | "mal" | "info";
@@ -22,6 +23,10 @@ interface Ctx {
   avisos: Aviso[];
   avisar: (tipo: TipoAviso, titulo: string, texto?: string) => void;
   quitarAviso: (id: number) => void;
+  /** Al portapapeles, y lo dice. `que`: lo que se enseña, si no es el texto. */
+  copiar: (t: string, que?: string) => Promise<void>;
+  /** K-Lab se ha actualizado y esta página es la de antes. */
+  vieja: boolean;
   refrescar: () => Promise<void>;
   arrancar: (p: Ficha, variante?: number) => Promise<void>;
   cerrar: (p: Ficha) => Promise<void>;
@@ -69,6 +74,7 @@ export function Proveedor({ children }: { children: ReactNode }) {
   ultimas.current = pestanas;
   const siguiente = useRef(1);
   const pidiendo = useRef(false);
+  const interfaz = useRef<string>(undefined);
 
   useEffect(() => localStorage.setItem(PESTANAS, JSON.stringify(pestanas)), [pestanas]);
 
@@ -104,11 +110,18 @@ export function Proveedor({ children }: { children: ReactNode }) {
     [quitarAviso],
   );
 
+  const copiar = useCallback(
+    async (t: string, que = t) => ((await alPortapapeles(t)) ? avisar("info", "Copiado", que) : avisar("mal", "No se ha podido copiar", "El navegador no deja.")),
+    [avisar],
+  );
+
   const refrescar = useCallback(async () => {
     if (pidiendo.current) return;
     pidiendo.current = true;
     try {
-      setFoto(await api.foto());
+      const f = await api.foto();
+      interfaz.current ??= f.interfaz;
+      setFoto(f);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -275,9 +288,10 @@ export function Proveedor({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const vieja = !!foto && foto.interfaz !== interfaz.current;
   const valor = useMemo(
-    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes }),
-    [foto, error, enCurso, avisos, avisar, quitarAviso, refrescar, arrancar, cerrar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes],
+    () => ({ foto, error, enCurso, avisos, avisar, quitarAviso, copiar, vieja, refrescar, arrancar, cerrar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes }),
+    [foto, error, enCurso, avisos, avisar, quitarAviso, copiar, vieja, refrescar, arrancar, cerrar, elegir, abrirWeb, abrirCarpeta, hacer, pestanas, abrirPestana, duplicarPestana, cerrarPestana, cerrarOtras, imagenes],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

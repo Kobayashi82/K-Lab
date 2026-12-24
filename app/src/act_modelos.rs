@@ -14,18 +14,19 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
-use klab_core::{Programa, disco::recorrer};
+use klab_core::{Programa, apunta, disco::recorrer, guardado};
+use parking_lot::Mutex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tauri::{AppHandle, Manager};
 
 use crate::novedades::{Cambio, ahora, json_de, pasajero};
-use crate::{App, actualizar, cuentas, noticias, reparto};
+use crate::{App, actualizar, aguantar, cuentas, noticias, reparto};
 pub use apuntar::decir;
 
 const CADA_S: f64 = 24.0 * 3600.0;
@@ -165,40 +166,30 @@ fn id_de(repo: &str) -> String {
     format!("modelo:{repo}")
 }
 
-pub fn escribir(ruta: &Path, v: &impl Serialize) -> Result<()> {
-    let tmp = ruta.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
-    Ok(std::fs::rename(&tmp, ruta)?)
-}
-
 fn leer_origenes(datos: &Path) -> Result<Origenes> {
-    let f = datos.join("origenes.json");
-    if !f.is_file() {
-        return Ok(Origenes::new());
-    }
-    serde_json::from_slice(&std::fs::read(&f)?).context("no se entiende origenes.json")
+    guardado::leer_o_falla(&datos.join("origenes.json"))
 }
 
 impl ActModelos {
     fn con<T>(&self, datos: &Path, f: impl FnOnce(&mut Guardado) -> T) -> T {
-        let mut g = self.todo.lock().unwrap();
-        f(g.get_or_insert_with(|| std::fs::read(datos.join("modelos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()))
+        let mut g = self.todo.lock();
+        f(g.get_or_insert_with(|| guardado::leer(&datos.join("modelos.json"))))
     }
 
     /// Cambia algo y lo guarda.
     fn cambiar<T>(&self, datos: &Path, f: impl FnOnce(&mut Guardado) -> T) -> Result<T> {
         self.con(datos, |g| {
             let r = f(g);
-            escribir(&datos.join("modelos.json"), g).context("no se pudo guardar lo de los modelos")?;
+            guardado::escribir(&datos.join("modelos.json"), g)?;
             Ok(r)
         })
     }
 
     fn cambiar_origenes(&self, datos: &Path, f: impl FnOnce(&mut Origenes)) -> Result<()> {
-        let _uno = self.origenes.lock().unwrap();
+        let _uno = self.origenes.lock();
         let mut o = leer_origenes(datos)?;
         f(&mut o);
-        escribir(&datos.join("origenes.json"), &o).context("no se pudo guardar origenes.json")
+        guardado::escribir(&datos.join("origenes.json"), &o)
     }
 
     /// Para la interfaz.
@@ -223,7 +214,7 @@ impl ActModelos {
                 "sustitutos": g.sustitutos.iter().filter(|s| !g.descartados.contains(&s.url)).collect::<Vec<_>>(),
                 "anteriores": g.anteriores.iter().map(|(r, a)| json!({ "repo": r, "nombre": a.nombre, "cuando": a.cuando, "bytes": a.bytes, "probado": a.probado, "usan": a.usan })).collect::<Vec<_>>(),
                 "fallos": g.fallos.iter().filter(|(_, f)| !pasajero(&f.motivo) || ahora() - f.desde > FALLO_LARGO_S).map(|(r, f)| json!({ "repo": r, "nombre": f.nombre, "motivo": f.motivo, "desde": f.desde })).collect::<Vec<_>>(),
-                "trabajos": self.nombres.lock().unwrap().iter().filter_map(|(r, (n, url))| {
+                "trabajos": self.nombres.lock().iter().filter_map(|(r, (n, url))| {
                     let mut t = json!(st.trabajos.de(&id_de(r))?);
                     t["nombre"] = json!(n);
                     t["url"] = json!(url);
@@ -663,72 +654,68 @@ pub fn mirar(app: &AppHandle, solo: Option<&str>) -> Result<()> {
     if yo.mirando.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
-    let res = (|| -> Result<()> {
-        // Los que han llegado desde la última vez.
-        if solo.is_none()
-            && let Err(e) = apuntar::apuntar(&st)
-        {
-            eprintln!("no se han podido apuntar los modelos nuevos: {e:#}");
-        }
-        let mut todos = leer_origenes(datos)?;
-        todos.retain(|k, _| Path::new(k).exists());
-        let repos: BTreeSet<&str> = todos.values().filter(|o| !o.preparado).filter_map(|o| o.repo.as_deref()).filter(|r| solo.is_none_or(|s| s == *r)).collect();
-        let mut sin_conexion = 0;
-        for r in &repos {
-            let (visto, previa) = yo.con(datos, |g| (g.vistos.get(*r).cloned(), g.nuevas.get(*r).cloned()));
-            let res = mirar_repo(r, &todos, visto.as_ref(), previa, &st);
-            yo.con(datos, |g| match res {
-                Ok((n, huella)) => {
-                    g.fallos.remove(*r);
-                    g.vistos.insert(r.to_string(), huella);
-                    match n {
-                        Some(n) => g.nuevas.insert(r.to_string(), n),
-                        None => g.nuevas.remove(*r),
-                    };
-                }
-                // Lo que se sabía sigue valiendo.
-                Err(e) => {
-                    let motivo = format!("{e:#}");
-                    sin_conexion += usize::from(pasajero(&motivo));
-                    let desde = g.fallos.get(*r).map_or_else(ahora, |f| f.desde);
-                    g.fallos.insert(r.to_string(), Fallo { nombre: nombrar(r, &todos), motivo, desde });
-                }
-            });
-        }
-        if solo.is_some() {
-            return yo.cambiar(datos, |_| ());
-        }
-        let (mut otros, bien) = sustitutos(&todos, &st.noticias.repos(datos));
-        let mut civitai_bien = true;
-        for (k, o) in todos.iter().filter(|(_, o)| o.civitai.is_some()) {
-            match json_de(&format!("https://civitai.com/api/v1/models/{}", o.civitai.unwrap_or(0))) {
-                Ok(v) => otros.extend(de_civitai(k, o, &v)),
-                // Su autor lo ha quitado: no va a haber otra versión.
-                Err(e) if format!("{e:#}").starts_with("no existe") => {}
-                Err(_) => civitai_bien = false,
+    let _ya = crate::al_salir(|| yo.mirando.store(false, Ordering::SeqCst));
+    // Los que han llegado desde la última vez.
+    if solo.is_none()
+        && let Err(e) = apuntar::apuntar(&st)
+    {
+        apunta!("no se han podido apuntar los modelos nuevos: {e:#}");
+    }
+    let mut todos = leer_origenes(datos)?;
+    todos.retain(|k, _| Path::new(k).exists());
+    let repos: BTreeSet<&str> = todos.values().filter(|o| !o.preparado).filter_map(|o| o.repo.as_deref()).filter(|r| solo.is_none_or(|s| s == *r)).collect();
+    let mut sin_conexion = 0;
+    for r in &repos {
+        let (visto, previa) = yo.con(datos, |g| (g.vistos.get(*r).cloned(), g.nuevas.get(*r).cloned()));
+        let res = mirar_repo(r, &todos, visto.as_ref(), previa, &st);
+        yo.con(datos, |g| match res {
+            Ok((n, huella)) => {
+                g.fallos.remove(*r);
+                g.vistos.insert(r.to_string(), huella);
+                match n {
+                    Some(n) => g.nuevas.insert(r.to_string(), n),
+                    None => g.nuevas.remove(*r),
+                };
             }
+            // Lo que se sabía sigue valiendo.
+            Err(e) => {
+                let motivo = format!("{e:#}");
+                sin_conexion += usize::from(pasajero(&motivo));
+                let desde = g.fallos.get(*r).map_or_else(ahora, |f| f.desde);
+                g.fallos.insert(r.to_string(), Fallo { nombre: nombrar(r, &todos), motivo, desde });
+            }
+        });
+    }
+    if solo.is_some() {
+        return yo.cambiar(datos, |_| ());
+    }
+    let (mut otros, bien) = sustitutos(&todos, &st.noticias.repos(datos));
+    let mut civitai_bien = true;
+    for (k, o) in todos.iter().filter(|(_, o)| o.civitai.is_some()) {
+        match json_de(&format!("https://civitai.com/api/v1/models/{}", o.civitai.unwrap_or(0))) {
+            Ok(v) => otros.extend(de_civitai(k, o, &v)),
+            // Su autor lo ha quitado: no va a haber otra versión.
+            Err(e) if format!("{e:#}").starts_with("no existe") => {}
+            Err(_) => civitai_bien = false,
         }
-        otros.sort_by(|a, b| b.fecha.cmp(&a.fecha));
-        yo.cambiar(datos, |g| {
-            // Lo que no se ha podido mirar no borra lo que se sabía.
-            if !bien || !civitai_bien {
-                otros.extend(g.sustitutos.iter().filter(|s| !otros.iter().any(|o| o.url == s.url)).cloned().collect::<Vec<_>>());
-            }
-            g.sustitutos = otros;
-            g.nuevas.retain(|r, _| repos.contains(r.as_str()));
-            g.vistos.retain(|r, _| repos.contains(r.as_str()));
-            g.fallos.retain(|r, _| repos.contains(r.as_str()));
-            g.intento = ahora();
-            if sin_conexion * 2 <= repos.len() {
-                g.cuando = g.intento;
-            }
-        })
-    })();
-    yo.mirando.store(false, Ordering::SeqCst);
-    res
+    }
+    otros.sort_by(|a, b| b.fecha.cmp(&a.fecha));
+    yo.cambiar(datos, |g| {
+        // Lo que no se ha podido mirar no borra lo que se sabía.
+        if !bien || !civitai_bien {
+            otros.extend(g.sustitutos.iter().filter(|s| !otros.iter().any(|o| o.url == s.url)).cloned().collect::<Vec<_>>());
+        }
+        g.sustitutos = otros;
+        g.nuevas.retain(|r, _| repos.contains(r.as_str()));
+        g.vistos.retain(|r, _| repos.contains(r.as_str()));
+        g.fallos.retain(|r, _| repos.contains(r.as_str()));
+        g.intento = ahora();
+        if sin_conexion * 2 <= repos.len() {
+            g.cuando = g.intento;
+        }
+    })
 }
 
-/// Una vez al día, contando desde la última vez aunque K-Lab se haya cerrado por medio.
 /// Sigue con las descargas que cortó un cierre. Las que paró el usuario le esperan.
 pub fn reanudar(app: AppHandle) {
     std::thread::spawn(move || {
@@ -737,24 +724,27 @@ pub fn reanudar(app: AppHandle) {
         let l: Vec<String> = st.act_modelos.con(st.datos.dir(), |g| g.descargas.iter().filter(|(_, d)| !d.parada).map(|(k, _)| k.clone()).collect());
         for id in l.iter().filter(|id| !st.trabajos.en_marcha(&id_de(id))) {
             if let Err(e) = descargar::seguir(&app, id) {
-                eprintln!("no se ha podido reanudar {id}: {e:#}");
+                apunta!("no se ha podido reanudar {id}: {e:#}");
             }
         }
     });
 }
 
+/// Una vez al día, contando desde la última vez aunque K-Lab se haya cerrado por medio.
 pub fn vigilar(app: AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(120));
         loop {
-            let st = app.state::<App>();
-            let (cuando, intento) = st.act_modelos.con(st.datos.dir(), |g| (g.cuando, g.intento));
-            if ahora() - cuando > CADA_S
-                && ahora() - intento > REPETIR_S
-                && let Err(e) = mirar(&app, None)
-            {
-                eprintln!("no se han podido comprobar los modelos: {e:#}");
-            }
+            aguantar(|| {
+                let st = app.state::<App>();
+                let (cuando, intento) = st.act_modelos.con(st.datos.dir(), |g| (g.cuando, g.intento));
+                if ahora() - cuando > CADA_S
+                    && ahora() - intento > REPETIR_S
+                    && let Err(e) = mirar(&app, None)
+                {
+                    apunta!("no se han podido comprobar los modelos: {e:#}");
+                }
+            });
             std::thread::sleep(Duration::from_secs(600));
         }
     });
@@ -1064,7 +1054,7 @@ fn trabajar(app: &AppHandle, repo: String, nombre: &str, url: &str, que: String,
     let st = app.state::<App>();
     let id = id_de(&repo);
     st.trabajos.nuevo(&id, &que)?;
-    st.act_modelos.nombres.lock().unwrap().insert(repo.clone(), (nombre.into(), url.into()));
+    st.act_modelos.nombres.lock().insert(repo.clone(), (nombre.into(), url.into()));
     let app = app.clone();
     std::thread::spawn(move || {
         let st = app.state::<App>();

@@ -16,7 +16,7 @@ transcription, your own assistants… Each one with its own folder, its own way 
 multi-GB models and its web page on a different port. K-Lab brings them together: one sheet per program, one GPU
 shared properly and a lab to decide with data which model stays.
 
-## What it will do
+## What it does
 
 - **Catalog.** A sheet for each program: version, whether it's running, how much space it takes (models,
   environment, output), which dependencies it uses (Python, torch, CUDA), its logs and its configuration.
@@ -34,6 +34,7 @@ shared properly and a lab to decide with data which model stays.
 - **New models.** Tried in isolation, compared with the installed ones, then adopted or deleted without leftovers.
 - **From outside.** The same interface as a web page, on the local network and through KobaNet, also on the phone: in the
   browser or with its [Android app](android/README.md).
+- **Looks after itself.** It keeps its own log, backs up its data every day and recovers if a file gets damaged.
 
 ## Technology
 
@@ -43,4 +44,6 @@ shared properly and a lab to decide with data which model stays.
 
 ## Status
 
-In development: first version of the program (catalog with status, start and stop, environment). The phases are in [plan.md](plan.md) (in Spanish).
+In daily use, with every phase of the [plan](plan.md) done. How a program is described, in
+[docs/manifiestos.md](docs/manifiestos.md); the commands, in [docs/comandos.md](docs/comandos.md); and what K-Lab does about
+itself (log, backups, notices and who can get in), in [docs/por-dentro.md](docs/por-dentro.md) (all in Spanish).

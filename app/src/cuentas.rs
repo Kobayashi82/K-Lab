@@ -7,10 +7,12 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{OnceLock, RwLock};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
+use klab_core::guardado;
+use parking_lot::RwLock;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -75,7 +77,7 @@ fn windows(datos: &[u8], cifrar: bool) -> Result<Vec<u8>> {
 }
 
 fn leer_cifradas(archivo: &Path) -> BTreeMap<&'static str, String> {
-    let v: BTreeMap<String, String> = std::fs::read(archivo).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let v: BTreeMap<String, String> = guardado::leer(archivo);
     v.into_iter().filter_map(|(k, x)| Some((web(&k).ok()?.id, String::from_utf8(windows(&STANDARD.decode(x).ok()?, false).ok()?).ok()?))).collect()
 }
 
@@ -92,7 +94,7 @@ pub fn cargar(datos: &Path, raiz: &Path) {
 
 /// La clave de una web, si la hay y no la ha rechazado.
 pub fn token(id: &str) -> Option<String> {
-    let t = TODO.get()?.read().unwrap();
+    let t = TODO.get()?.read();
     t.claves.get(id).filter(|_| !t.malas.contains(&id)).cloned()
 }
 
@@ -110,7 +112,7 @@ pub fn para(url: &str) -> Option<(&'static str, String)> {
 /// Su web no la acepta: se sigue sin ella hasta que se cambie.
 pub fn rechazada(id: &'static str) {
     if let Some(t) = TODO.get() {
-        let mut t = t.write().unwrap();
+        let mut t = t.write();
         if !t.malas.contains(&id) {
             t.malas.push(id);
         }
@@ -122,7 +124,9 @@ fn quien(w: &Web, clave: &str) -> Result<Option<(String, Option<String>)>> {
     let mut r = crate::novedades::agente(20).get(w.quien).header("Authorization", format!("Bearer {clave}")).call().with_context(|| format!("no se pudo preguntar a {}", w.servidor))?;
     match r.status().as_u16() {
         200 => {}
-        401 | 403 => return Ok(None),
+        401 => return Ok(None),
+        // La clave puede valer: es la web, que no deja preguntar tanto o desde aquí.
+        403 | 429 => bail!("{} no deja preguntar ahora ({}): prueba dentro de un rato", w.servidor, r.status().as_u16()),
         s => bail!("{} ha respondido {s}", w.servidor),
     }
     let v: Value = r.body_mut().read_json()?;
@@ -135,12 +139,12 @@ pub fn ver() -> Vec<Cuenta> {
     let Some(todo) = TODO.get() else { return Vec::new() };
     WEBS.iter()
         .map(|w| {
-            let Some(clave) = todo.read().unwrap().claves.get(w.id).cloned() else { return Cuenta { id: w.id.into(), ..Default::default() } };
+            let Some(clave) = todo.read().claves.get(w.id).cloned() else { return Cuenta { id: w.id.into(), ..Default::default() } };
             let mut c = Cuenta { id: w.id.into(), hay: true, ..Default::default() };
             match quien(w, &clave) {
                 Ok(Some((u, p))) => {
                     (c.usuario, c.permiso) = (Some(u), p);
-                    todo.write().unwrap().malas.retain(|m| *m != w.id);
+                    todo.write().malas.retain(|m| *m != w.id);
                 }
                 Ok(None) => {
                     c.error = Some("Ya no vale: caducó o se borró en su web".into());
@@ -155,9 +159,7 @@ pub fn ver() -> Vec<Cuenta> {
 
 fn guardar(t: &Todo) -> Result<()> {
     let v: BTreeMap<&str, String> = t.claves.iter().filter(|(k, _)| **k != HF).map(|(k, x)| Ok((*k, STANDARD.encode(windows(x.as_bytes(), true)?)))).collect::<Result<_>>()?;
-    let tmp = t.archivo.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&v)?)?;
-    std::fs::rename(&tmp, &t.archivo).context("no se pudo guardar la clave")
+    guardado::escribir(&t.archivo, &v)
 }
 
 /// Pone la clave de una web, si la web la acepta.
@@ -166,7 +168,7 @@ pub fn poner(id: &str, clave: &str) -> Result<()> {
     let clave = clave.trim();
     ensure!((8..=512).contains(&clave.len()) && clave.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\\'), "eso no parece una clave");
     ensure!(quien(w, clave)?.is_some(), "{} no acepta esa clave", w.servidor);
-    let mut t = TODO.get().context("aún no se han leído las cuentas")?.write().unwrap();
+    let mut t = TODO.get().context("aún no se han leído las cuentas")?.write();
     if w.id == HF {
         std::fs::create_dir_all(t.archivo_hf.parent().unwrap_or(Path::new(".")))?;
         std::fs::write(&t.archivo_hf, clave).with_context(|| format!("no se pudo escribir {}", t.archivo_hf.display()))?;
@@ -178,7 +180,7 @@ pub fn poner(id: &str, clave: &str) -> Result<()> {
 
 pub fn quitar(id: &str) -> Result<()> {
     let w = web(id)?;
-    let mut t = TODO.get().context("aún no se han leído las cuentas")?.write().unwrap();
+    let mut t = TODO.get().context("aún no se han leído las cuentas")?.write();
     if w.id == HF && t.archivo_hf.is_file() {
         std::fs::remove_file(&t.archivo_hf).with_context(|| format!("no se pudo quitar {}", t.archivo_hf.display()))?;
     }

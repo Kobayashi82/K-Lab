@@ -311,6 +311,12 @@ button.medidor:hover { border-color: var(--borde-fuerte); }
 .pagina > .panel { margin-bottom: 16px; }
 
 .banda-error { padding: 9px 28px; background: #2a141a; color: #fecdd3; font-size: 13px; border-bottom: 1px solid #4a1f29; }
+.banda-nueva { display: flex; align-items: center; gap: 12px; padding: 7px 28px; background: var(--superficie-2); border-bottom: 1px solid var(--borde); font-size: 13px; }
+.fallo { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 60px 20px; color: var(--tenue); text-align: center; font-size: 13px; }
+.fallo > svg { color: var(--ambar); }
+.fallo strong { color: var(--texto); font-size: 15px; }
+.fallo code { max-width: 640px; overflow-wrap: anywhere; font-size: 12px; }
+.fallo > div { display: flex; gap: 8px; margin-top: 8px; }
 .banda-entorno { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 10px 28px; background: var(--rojo-suave); border-bottom: 1px solid #4a1f29; font-size: 13px; }
 .banda-entorno > svg { flex: none; margin-right: 4px; color: var(--rojo); }
 .banda-entorno-texto { flex: 1 1 260px; min-width: 0; }
@@ -1212,7 +1218,7 @@ div.sb-imagen.con-lupa { cursor: crosshair; touch-action: none; }
   .panel.sin-relleno { padding: 0; }
   .panel.sin-relleno > .panel-cabeza { padding: 14px 14px 0; }
   .columnas { gap: 12px; }
-  .banda-error, .banda-entorno { padding-left: 14px; padding-right: 14px; }
+  .banda-error, .banda-entorno, .banda-nueva { padding-left: 14px; padding-right: 14px; }
   /* Los filtros, en una fila que se desliza hasta el borde de la pantalla */
   .filtros { flex-wrap: nowrap; overflow-x: auto; margin-left: -12px; margin-right: -12px; padding: 0 12px; scrollbar-width: none; }
   .filtros::-webkit-scrollbar { display: none; }

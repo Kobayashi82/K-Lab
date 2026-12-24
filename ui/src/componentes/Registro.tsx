@@ -159,8 +159,8 @@ function Resaltar({ texto, buscar }: { texto: string; buscar: string }) {
  * La consola (lo que guardó K-Lab al arrancarlo) y los registros que escribe el propio programa, en vivo. Sigue el
  * final mientras no se suba; con «Ampliar» ocupa toda la ventana.
  */
-export default function Registros({ p }: { p: Ficha }) {
-  const { avisar, hacer } = useKLab();
+export default function Registros({ p }: { p: Pick<Ficha, "id" | "registros" | "trabajo"> }) {
+  const { copiar, hacer } = useKLab();
   const fuentes = p.registros;
   const preferida = useCallback(() => {
     const consola = fuentes.findIndex((f) => f.consola && f.existe);
@@ -209,7 +209,7 @@ export default function Registros({ p }: { p: Ficha }) {
     const abajo = c.scrollHeight - c.scrollTop - c.clientHeight < 24;
     if (abajo !== seguir) setSeguir(abajo);
   };
-  const copiar = () => navigator.clipboard?.writeText(vistas.map(plano).join("\n")).then(() => avisar("info", "Copiado", `${vistas.length} líneas de ${f.nombre}`));
+  const alCopiar = () => copiar(vistas.map(plano).join("\n"), `${vistas.length} líneas de ${f.nombre}`);
 
   const vacio =
     l.hay === false
@@ -258,7 +258,7 @@ export default function Registros({ p }: { p: Ficha }) {
             <Search size={14} />
           </button>
         )}
-        <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={copiar} disabled={!vistas.length} title="Copiar lo que se ve">
+        <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={alCopiar} disabled={!vistas.length} title="Copiar lo que se ve">
           <Copy size={14} />
         </button>
         <button type="button" className="btn btn-fantasma btn-icono btn-peq" onClick={() => hacer("No se pudo abrir el registro", () => api.abrir(p.id, "registro", indice))} disabled={!l.hay} title={`Abrir en el PC: ${f.ruta}`}>

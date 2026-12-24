@@ -82,6 +82,7 @@ fn router(app: AppHandle) -> Router {
         .route("/cargado", post(cargado))
         .route("/liberar", post(liberar))
         .route("/suelto", post(suelto))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), crate::puerta::por_origen))
         .with_state(app)
 }
 
@@ -146,11 +147,12 @@ async fn pedir(State(app): State<AppHandle>, b: Bytes) -> Result<Response, Respo
         Err((_, m)) => return Err(mal(m)),
     };
     pid(&st, &d);
-    let estado = st.reparto.con(|a| a.turnos[&id].estado);
-    if estado == Estado::Avisando {
+    // Puede no estar ya: los acabados se olvidan.
+    let estado = st.reparto.con(|a| a.turnos.get(&id).map(|t| t.estado));
+    if estado == Some(Estado::Avisando) {
         reparto::avisar(&app, id, &cliente);
     }
-    if estado.pendiente() {
+    if estado.is_some_and(|e| e.pendiente()) {
         st.reparto.esperar(id, espera(&st, &d, None)).await;
     }
     Ok(responder(&st, id))
@@ -159,7 +161,7 @@ async fn pedir(State(app): State<AppHandle>, b: Bytes) -> Result<Response, Respo
 async fn esperar(State(app): State<AppHandle>, Path(id): Path<String>, b: Bytes) -> Result<Response, Response> {
     let (st, d) = (app.state::<App>(), leer(&b)?);
     let id = numero(&st, &id)?;
-    if st.reparto.con(|a| a.turnos[&id].estado.pendiente()) {
+    if st.reparto.con(|a| a.turnos.get(&id).is_some_and(|t| t.estado.pendiente())) {
         st.reparto.esperar(id, espera(&st, &d, None)).await;
     }
     Ok(responder(&st, id))
@@ -171,7 +173,7 @@ async fn renovar(State(app): State<AppHandle>, Path(id): Path<String>, b: Bytes)
     let id = numero(&st, &id)?;
     let (activo, ttl) = st.reparto.con(|a| {
         a.renovar(id);
-        (a.turnos[&id].estado == Estado::Activo, a.aj.tiempos.ttl_s)
+        (a.turnos.get(&id).is_some_and(|t| t.estado == Estado::Activo), a.aj.tiempos.ttl_s)
     });
     let s = espera(&st, &d, Some(0.0)).min(ttl / 2.0);
     if activo && s > 0.0 {

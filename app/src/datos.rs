@@ -9,7 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use klab_core::hueco::Nivel;
 use klab_core::manifiesto::Carpeta;
-use klab_core::{Programa, Raiz};
+use klab_core::{Programa, Raiz, guardado};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -73,11 +74,13 @@ const EXTENSIONES: &[(&str, &str)] = &[("png", "image/png"), ("jpg", "image/jpeg
 
 pub struct Datos {
     dir: PathBuf,
+    /// Los cambios, de uno en uno: cada uno parte de lo que dejó el anterior.
+    cambios: Mutex<()>,
 }
 
 impl Datos {
     pub fn new(r: &Raiz) -> Self {
-        Datos { dir: r.repo.join("datos") }
+        Datos { dir: r.repo.join("datos"), cambios: Mutex::new(()) }
     }
 
     fn archivo(&self) -> PathBuf {
@@ -85,17 +88,14 @@ impl Datos {
     }
 
     pub fn preferencias(&self) -> Preferencias {
-        std::fs::read_to_string(self.archivo()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        guardado::leer(&self.archivo())
     }
 
     pub fn cambiar(&self, f: impl FnOnce(&mut Preferencias)) -> Result<()> {
-        let mut p = self.preferencias();
+        let _uno = self.cambios.lock();
+        let mut p = guardado::leer_o_falla(&self.archivo())?;
         f(&mut p);
-        std::fs::create_dir_all(&self.dir)?;
-        let tmp = self.archivo().with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&p)? + "\n")?;
-        std::fs::rename(&tmp, self.archivo()).context("no se pudieron guardar las preferencias")?;
-        Ok(())
+        guardado::escribir(&self.archivo(), &p)
     }
 
     /// La carpeta de los datos locales (`datos/` del repo, fuera de git).

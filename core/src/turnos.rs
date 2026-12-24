@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::{apunta, guardado};
+
 /// Lo que ocupa cada cosa que se carga en la gráfica: un tamaño de partida (manda lo medido) y si es la misma para
 /// todos los programas.
 pub const RECURSOS: &[(&str, u32, bool)] = &[
@@ -270,7 +272,7 @@ impl Historial {
             std::fs::OpenOptions::new().create(true).append(true).open(f).and_then(|mut a| writeln!(a, "{}", self.eventos[self.eventos.len() - 1]))
         };
         if let Err(e) = r {
-            eprintln!("no se ha podido guardar el historial de la gráfica: {e}");
+            apunta!("no se ha podido guardar el historial de la gráfica: {e}");
         }
     }
 
@@ -696,10 +698,7 @@ pub struct Tamanos {
 
 impl Tamanos {
     pub fn abrir(archivo: &Path) -> Self {
-        let picos = std::fs::read(archivo)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<BTreeMap<String, Value>>(&b).ok())
-            .unwrap_or_default()
+        let picos = guardado::leer::<BTreeMap<String, Value>>(archivo)
             .into_iter()
             .map(|(r, v)| (r, v["picos"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|x| x as u32).collect()))
             .collect();
@@ -741,9 +740,8 @@ impl Tamanos {
     fn guardar(&self) {
         let Some(f) = &self.archivo else { return };
         let d: BTreeMap<&String, Value> = self.picos.iter().filter(|(_, v)| !v.is_empty()).map(|(r, v)| (r, json!({ "picos": v }))).collect();
-        let tmp = f.with_extension("tmp");
-        if let Err(e) = std::fs::write(&tmp, serde_json::to_vec_pretty(&d).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, f)) {
-            eprintln!("no se han podido guardar los tamaños medidos: {e}");
+        if let Err(e) = guardado::escribir(f, &d) {
+            apunta!("{e:#}");
         }
     }
 }
@@ -751,7 +749,8 @@ impl Tamanos {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
+    use parking_lot::Mutex;
 
     /// Un árbitro con el reloj en la mano.
     struct A(Arbitro, Arc<Mutex<f64>>);
@@ -760,7 +759,7 @@ mod tests {
         fn new() -> A {
             let r = Arc::new(Mutex::new(0.0));
             let x = r.clone();
-            let mut a = A(Arbitro::new(Ajustes::default(), move || *x.lock().unwrap()), r);
+            let mut a = A(Arbitro::new(Ajustes::default(), move || *x.lock()), r);
             a.0.aj.tiempos = Tiempos { ttl_s: 5.0, ttl_espera_s: 5.0, gracia_s: 0.3, ..Default::default() };
             a
         }
@@ -775,7 +774,7 @@ mod tests {
             self.0.turnos[&id].estado
         }
         fn pasa(&mut self, s: f64) {
-            *self.1.lock().unwrap() += s;
+            *self.1.lock() += s;
             self.0.tic();
         }
     }

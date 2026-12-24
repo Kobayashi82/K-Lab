@@ -15,7 +15,6 @@ use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
 use std::task::{Context as Ctx, Poll};
 use std::time::{Duration, Instant};
 
@@ -27,6 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use klab_core::{Programa, estado::puertos_en_escucha, manifiesto::{HaceVoz, Pasarela, Voz}, red};
+use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -88,11 +88,11 @@ impl Llm {
 
     /// Si hay una petición a medias de un motor de voz o, sin él, de los de lenguaje.
     pub fn atiende(&self, voz: Option<&str>) -> bool {
-        self.peticiones.lock().unwrap().iter().any(|p| p.voz.as_deref() == voz && matches!(p.estado, "turno" | "motor" | "responde"))
+        self.peticiones.lock().iter().any(|p| p.voz.as_deref() == voz && matches!(p.estado, "turno" | "motor" | "responde"))
     }
 
     fn cambiar(&self, id: u64, f: impl FnOnce(&mut Peticion)) {
-        if let Some(p) = self.peticiones.lock().unwrap().iter_mut().find(|p| p.id == id) {
+        if let Some(p) = self.peticiones.lock().iter_mut().find(|p| p.id == id) {
             f(p);
         }
     }
@@ -132,7 +132,7 @@ fn modelo_de(ruta: &str, cuerpo: &[u8]) -> String {
 pub fn vigilar(app: AppHandle) {
     let Some((_, g)) = motor(&app.state::<App>()) else { return };
     tauri::async_runtime::spawn(async move {
-        let router = Router::new().fallback(recibir).with_state(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
+        let router = Router::new().fallback(recibir).layer(axum::middleware::from_fn_with_state(app.clone(), crate::puerta::por_origen)).with_state(app.clone()).into_make_service_with_connect_info::<SocketAddr>();
         loop {
             let cuatro = tokio::net::TcpListener::bind(("0.0.0.0", g.puerto)).await;
             let seis = tokio::net::TcpListener::bind(("::1", g.puerto)).await;
@@ -233,7 +233,7 @@ async fn recibir(State(app): State<AppHandle>, ConnectInfo(de): ConnectInfo<Sock
     let llm = &app.state::<App>().llm;
     let id = llm.siguiente.fetch_add(1, Ordering::Relaxed);
     {
-        let mut l = llm.peticiones.lock().unwrap();
+        let mut l = llm.peticiones.lock();
         l.push_front(Peticion { id, cuando: ahora(), programa, quien: quien.clone(), modelo, voz: voz.clone(), estado: "turno", codigo: None, turno_s: None, primera_s: None, total_s: None, tokens: None });
         // Echo pide mucha voz: que no se lleve por delante las de los modelos.
         let mut quedan = RECORDADAS;
@@ -323,11 +323,11 @@ fn quien(app: &AppHandle, de: SocketAddr, puerto: u16) -> (Option<String>, Strin
     }
     let Some(pid) = red::pid_de_conexion(de.port(), puerto) else { return (None, "este PC".into()) };
     let st = app.state::<App>();
-    if let Some((id, nombre, _)) = st.llm.quienes.lock().unwrap().get(&pid).filter(|x| x.2.elapsed() < Duration::from_secs(600)) {
+    if let Some((id, nombre, _)) = st.llm.quienes.lock().get(&pid).filter(|x| x.2.elapsed() < Duration::from_secs(600)) {
         return (id.clone(), nombre.clone());
     }
     let (id, nombre) = st.de_quien(pid);
-    st.llm.quienes.lock().unwrap().insert(pid, (id.clone(), nombre.clone(), Instant::now()));
+    st.llm.quienes.lock().insert(pid, (id.clone(), nombre.clone(), Instant::now()));
     (id, nombre)
 }
 
@@ -453,7 +453,7 @@ pub fn estado_voz(app: &App, id: &str) -> Option<Value> {
     let p = app.manifiestos().into_iter().find(|p| p.id == id)?;
     let puerto = p.voz?.motor;
     let encendido = puertos_en_escucha().contains(&puerto);
-    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| p.voz.as_deref() == Some(id)).cloned().collect();
+    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().iter().filter(|p| p.voz.as_deref() == Some(id)).cloned().collect();
     let dicho = encendido.then(|| gpu::leer_de(&format!("http://127.0.0.1:{puerto}/estado"))).flatten().unwrap_or_default();
     // El modelo, por el nombre de su carpeta.
     let modelo = p.modelos.first().and_then(|m| m.rsplit('\\').next()).unwrap_or(&p.nombre).to_string();
@@ -466,7 +466,7 @@ pub fn estado_voz(app: &App, id: &str) -> Option<Value> {
 pub fn estado(app: &App) -> Option<Value> {
     let (_, g) = motor(app)?;
     let encendido = puertos_en_escucha().contains(&g.motor);
-    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().unwrap().iter().filter(|p| p.voz.is_none()).cloned().collect();
+    let peticiones: Vec<Peticion> = app.llm.peticiones.lock().iter().filter(|p| p.voz.is_none()).cloned().collect();
     let dicho = encendido.then(|| gpu::leer_de(&format!("http://127.0.0.1:{}/running", g.motor))).flatten();
     let cargados: Vec<Cargado> = dicho
         .as_ref()
@@ -525,7 +525,7 @@ fn archivo_modelos(app: &App) -> anyhow::Result<(Programa, std::path::PathBuf, s
 pub fn ttl(app: &App, modelo: &str) -> Option<u32> {
     let (_, ruta, _) = archivo_modelos(app).ok()?;
     let version = std::fs::metadata(&ruta).and_then(|m| m.modified()).ok();
-    let mut t = app.llm.ttls.lock().unwrap();
+    let mut t = app.llm.ttls.lock();
     if t.0 != version || version.is_none() {
         let l = std::fs::read_to_string(&ruta).ok().and_then(|s| klab_core::llamaswap::leer(&s.replace("\r\n", "\n")).ok()).unwrap_or_default();
         *t = (version, l.into_iter().filter_map(|m| Some((m.id, m.ttl?))).collect());

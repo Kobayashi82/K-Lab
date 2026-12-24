@@ -4,12 +4,15 @@
 pub mod ajustes;
 pub mod llamaswap;
 pub mod atributos;
+pub mod avisos;
 pub mod configuracion;
 pub mod dependencias;
+pub mod diario;
 pub mod disco;
 pub mod entorno;
 pub mod estado;
 pub mod grafica;
+pub mod guardado;
 pub mod hueco;
 pub mod juegos;
 pub mod manifiesto;

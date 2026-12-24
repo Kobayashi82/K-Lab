@@ -1,6 +1,7 @@
 //! La ventana se abre como se dejó: tamaño, sitio y maximizada (como K-Fitness). Se guarda en las preferencias.
 
 use anyhow::Result;
+use klab_core::apunta;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -79,7 +80,7 @@ pub fn pequena(app: &AppHandle, etiqueta: String, consulta: String, ancho: f64, 
             .focused(false)
             .visible(false)
             .build();
-        let Ok(v) = v.inspect_err(|e| eprintln!("no se ha podido enseñar el aviso: {e}")) else { return };
+        let Ok(v) = v.inspect_err(|e| apunta!("no se ha podido enseñar el aviso: {e}")) else { return };
         if let (Ok(Some(m)), Ok(t)) = (v.primary_monitor(), v.outer_size()) {
             let z = m.work_area();
             let _ = v.set_position(PhysicalPosition::new(z.position.x + z.size.width as i32 - t.width as i32 - 16, z.position.y + z.size.height as i32 - t.height as i32 - 16));
@@ -121,6 +122,6 @@ pub fn recortar_menu(w: &WebviewWindow) {
         }
     });
     if let Err(e) = res {
-        eprintln!("no se pudo recortar el menú del botón derecho: {e}");
+        apunta!("no se pudo recortar el menú del botón derecho: {e}");
     }
 }

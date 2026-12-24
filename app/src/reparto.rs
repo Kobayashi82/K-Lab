@@ -20,12 +20,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use klab_core::juegos::{self, Vigia};
 use klab_core::turnos::{self, Ajustes, Arbitro, Clave, Estado, Tamanos, clave};
-use klab_core::{estado::puertos_en_escucha, grafica, red};
+use klab_core::{apunta, estado::puertos_en_escucha, grafica, guardado, red};
+use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Notify, mpsc, watch};
@@ -105,7 +105,7 @@ impl Reparto {
         let dir = datos.join("grafica");
         let _ = std::fs::create_dir_all(&dir);
         let ajustes = dir.join("ajustes.json");
-        let aj: Ajustes = std::fs::read(&ajustes).ok().and_then(|b| serde_json::from_slice(&b).inspect_err(|e| eprintln!("los ajustes de la gráfica no se entienden: {e}")).ok()).unwrap_or_default();
+        let aj: Ajustes = guardado::leer(&ajustes);
         let inicio = Instant::now();
         let tam = Tamanos::abrir(&dir.join("medidas.json"));
         let mut arb = Arbitro::new(aj, move || inicio.elapsed().as_secs_f64());
@@ -133,18 +133,18 @@ impl Reparto {
 
     pub fn poner_activo(&self, si: bool, datos: &Path) {
         if si && !self.activo() {
-            self.dentro.lock().unwrap().arb.historial.abrir(&datos.join("grafica").join("historial.jsonl"));
+            self.dentro.lock().arb.historial.abrir(&datos.join("grafica").join("historial.jsonl"));
         }
         self.activo.store(si, Ordering::Relaxed);
         if !si {
-            self.dentro.lock().unwrap().medidor = None;
+            self.dentro.lock().medidor = None;
         }
     }
 
     /// Cambia algo del árbitro; luego reparte los avisos y despierta a quien espera.
     pub fn con<T>(&self, f: impl FnOnce(&mut Arbitro) -> T) -> T {
         let r = {
-            let mut d = self.dentro.lock().unwrap();
+            let mut d = self.dentro.lock();
             let r = f(&mut d.arb);
             for (cliente, aviso) in std::mem::take(&mut d.arb.avisos) {
                 d.decir(&cliente, &aviso);
@@ -158,11 +158,11 @@ impl Reparto {
 
     /// Mira algo del árbitro sin cambiar nada.
     pub fn con_leer<T>(&self, f: impl FnOnce(&Arbitro) -> T) -> T {
-        f(&self.dentro.lock().unwrap().arb)
+        f(&self.dentro.lock().arb)
     }
 
     fn estado_de(&self, id: u64) -> Option<Estado> {
-        self.dentro.lock().unwrap().arb.turnos.get(&id).map(|t| t.estado)
+        self.dentro.lock().arb.turnos.get(&id).map(|t| t.estado)
     }
 
     /// Espera a que el turno cambie de estado, como mucho `s` segundos.
@@ -170,12 +170,12 @@ impl Reparto {
         struct Escucha<'a>(&'a Reparto, u64);
         impl Drop for Escucha<'_> {
             fn drop(&mut self) {
-                self.0.dentro.lock().unwrap().arb.deja_de_escuchar(self.1);
+                self.0.dentro.lock().arb.deja_de_escuchar(self.1);
             }
         }
         let mut rx = self.cambio.subscribe();
         let antes = {
-            let mut d = self.dentro.lock().unwrap();
+            let mut d = self.dentro.lock();
             let Some(t) = d.arb.turnos.get_mut(&id) else { return };
             t.escuchando += 1;
             t.estado
@@ -189,11 +189,11 @@ impl Reparto {
 
     /// El programa dice su proceso: lo que cuelgue de él cuenta para él.
     pub fn registrar_pid(&self, app: &App, cliente: &str, pid: u32) {
-        if pid == 0 || cliente.is_empty() || self.dentro.lock().unwrap().pids.get(cliente).is_some_and(|p| p.0 == pid) {
+        if pid == 0 || cliente.is_empty() || self.dentro.lock().pids.get(cliente).is_some_and(|p| p.0 == pid) {
             return;
         }
         if let Some(t) = app.inicio_de(pid) {
-            self.dentro.lock().unwrap().pids.insert(cliente.into(), (pid, t));
+            self.dentro.lock().pids.insert(cliente.into(), (pid, t));
         }
     }
 
@@ -203,13 +203,13 @@ impl Reparto {
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let (tx, rx) = mpsc::unbounded_channel();
         let n = N.fetch_add(1, Ordering::Relaxed);
-        self.dentro.lock().unwrap().canales.entry(cliente.into()).or_default().push((n, tx));
+        self.dentro.lock().canales.entry(cliente.into()).or_default().push((n, tx));
         (n, rx)
     }
 
     /// Sin canal, el programa se ha cerrado: lo suyo ya no ocupa (o no se le puede pedir que lo suelte).
     pub fn cerrar_canal(&self, cliente: &str, n: u64) {
-        let mut d = self.dentro.lock().unwrap();
+        let mut d = self.dentro.lock();
         let vacio = d.canales.get_mut(cliente).is_some_and(|l| {
             l.retain(|c| c.0 != n);
             l.is_empty()
@@ -226,7 +226,7 @@ impl Reparto {
             return Err(format!("recurso desconocido: {recurso}"));
         }
         let ahora = self.ahora();
-        self.dentro.lock().unwrap().poner(clave(cliente, recurso), Fuente::Cliente, si, ahora);
+        self.dentro.lock().poner(clave(cliente, recurso), Fuente::Cliente, si, ahora);
         self.despertar.notify_one();
         Ok(())
     }
@@ -236,7 +236,7 @@ impl Reparto {
     /// Descarga lo que se pida (o todo) si ningún turno lo está usando.
     pub async fn liberar(&self, app: &App, recursos: Option<&[String]>) -> Vec<String> {
         let l = {
-            let d = self.dentro.lock().unwrap();
+            let d = self.dentro.lock();
             let usadas = d.necesarias();
             d.cargados.keys().filter(|k| !usadas.contains(*k) && recursos.is_none_or(|r| r.contains(&k.1))).cloned().collect::<Vec<_>>()
         };
@@ -247,7 +247,7 @@ impl Reparto {
     pub async fn suelto(&self, app: &App, cliente: &str, recursos: Option<&[String]>) -> Vec<String> {
         let ahora = self.ahora();
         let l = {
-            let mut d = self.dentro.lock().unwrap();
+            let mut d = self.dentro.lock();
             let (usadas, esperadas, rato) = (d.necesarias(), d.esperadas(), d.arb.aj.sin_uso_s);
             let mut l = Vec::new();
             for (k, c) in d.cargados.iter_mut().filter(|(k, _)| recursos.is_none_or(|r| r.contains(&k.1))) {
@@ -265,7 +265,7 @@ impl Reparto {
     async fn descargar(&self, app: &App, claves: Vec<Clave>, motivo: &str, forzar: bool) -> Vec<String> {
         let ahora = self.ahora();
         let l: Vec<Descarga> = {
-            let mut d = self.dentro.lock().unwrap();
+            let mut d = self.dentro.lock();
             claves
                 .into_iter()
                 .filter_map(|k| {
@@ -285,7 +285,7 @@ impl Reparto {
             let fuera = match x.fuente {
                 Fuente::Cliente => {
                     // Sin canal no se le puede pedir: se da por soltado. Con canal, lo dirá él.
-                    !self.dentro.lock().unwrap().decir(&dueno, &json!({ "tipo": "suelta", "recurso": recurso, "motivo": motivo }))
+                    !self.dentro.lock().decir(&dueno, &json!({ "tipo": "suelta", "recurso": recurso, "motivo": motivo }))
                 }
                 Fuente::Modelos(m) => {
                     let puerto = app.motor_llm();
@@ -298,7 +298,7 @@ impl Reparto {
                 }
             };
             if fuera {
-                let mut d = self.dentro.lock().unwrap();
+                let mut d = self.dentro.lock();
                 d.cargados.remove(&x.clave);
                 d.pedidas.remove(&x.clave);
             }
@@ -309,7 +309,7 @@ impl Reparto {
 
     /// Por qué sigue esperando el turno de un programa, en palabras.
     pub fn por_que_espera(&self, cliente: &str) -> String {
-        let v = self.dentro.lock().unwrap().arb.estado();
+        let v = self.dentro.lock().arb.estado();
         let nombres = |l: &Value, k: &str| l.as_array().into_iter().flatten().filter_map(|x| if k.is_empty() { x.as_str() } else { x[k].as_str() }).map(str::to_string).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ");
         if let Some(b) = v["bloqueo"].as_str() {
             return if b == "juego" { "Hay un juego abierto.".into() } else { "Los turnos están en pausa.".into() };
@@ -328,13 +328,13 @@ impl Reparto {
 
     /// Si hay algo cargado que no sea de estos recursos.
     pub fn hay_mas_que(&self, recursos: &[String]) -> bool {
-        self.dentro.lock().unwrap().cargados.keys().any(|k| !recursos.contains(&k.1))
+        self.dentro.lock().cargados.keys().any(|k| !recursos.contains(&k.1))
     }
 
     /// Lo que toca descargar ahora, y por qué.
     fn que_sobra(&self) -> Vec<(Vec<Clave>, &'static str)> {
         let ahora = self.ahora();
-        let mut d = self.dentro.lock().unwrap();
+        let mut d = self.dentro.lock();
         let d = &mut *d;
         let activos: Vec<(String, BTreeSet<Clave>)> = d.arb.activos().iter().map(|i| (d.arb.turnos[i].cliente.clone(), d.arb.claves(&[*i]))).collect();
         for (cliente, claves) in &activos {
@@ -402,7 +402,7 @@ impl Reparto {
         let modelos: Vec<_> = modelos.into_iter().filter_map(|(m, p)| Some((app.recurso_llm(&m)?, m, p))).collect();
         let ratos = ratos(app, &modelos);
         let ahora = self.ahora();
-        let mut d = self.dentro.lock().unwrap();
+        let mut d = self.dentro.lock();
         d.ratos = ratos;
         for recurso in ["qwen4", "bonsai", "traductor"] {
             let m: BTreeMap<String, u16> = modelos.iter().filter(|x| x.0 == recurso).map(|x| (x.1.clone(), x.2)).collect();
@@ -425,11 +425,11 @@ impl Reparto {
     /// Una medida: la gráfica, lo que ocupa cada recurso (para aprender su tamaño) y lo de los programas que no piden turno.
     fn medir(&self, app: &App) {
         let Some(g) = grafica::sensores() else {
-            self.dentro.lock().unwrap().medidor = None;
+            self.dentro.lock().medidor = None;
             return;
         };
         let (puertos, pids, exclusivos) = {
-            let d = self.dentro.lock().unwrap();
+            let d = self.dentro.lock();
             let mut puertos: Vec<(u16, String)> = Vec::new();
             for (k, c) in &d.cargados {
                 if let Fuente::Modelos(m) = &c.fuente {
@@ -488,7 +488,7 @@ impl Reparto {
         let mut m = json!({ "t": turnos::ahora_unix(), "gpu": g, "grupos": otros.iter().filter(|o| o.vram >= 16 || o.ram >= 64).collect::<Vec<_>>() });
         m["gpu"]["compartida"] = compartida.into();
         let (mib, quien) = {
-            let mut d = self.dentro.lock().unwrap();
+            let mut d = self.dentro.lock();
             d.medidor = Some(m);
             d.tam.observar(&medidas);
             d.arb.medido = d.tam.todos();
@@ -512,7 +512,7 @@ impl Reparto {
             return None;
         }
         let ahora = self.ahora();
-        let d = self.dentro.lock().unwrap();
+        let d = self.dentro.lock();
         let mut v = d.arb.estado();
         v["version"] = env!("CARGO_PKG_VERSION").into();
         v["historial"] = d.arb.historial.ultimos(50).into();
@@ -548,10 +548,9 @@ impl Reparto {
     pub fn ajustes(&self, cambios: Option<&Value>) -> Result<Value, String> {
         if let Some(c) = cambios {
             let aj = self.con(|a| a.aj.aplicar(c).map(|_| a.aj.clone()))?;
-            let tmp = self.ajustes.with_extension("tmp");
-            std::fs::write(&tmp, serde_json::to_vec_pretty(&aj).map_err(|e| e.to_string())?).and_then(|_| std::fs::rename(&tmp, &self.ajustes)).map_err(|e| format!("no se han podido guardar: {e}"))?;
+            guardado::escribir(&self.ajustes, &aj).map_err(|e| format!("{e:#}"))?;
         }
-        serde_json::to_value(&self.dentro.lock().unwrap().arb.aj).map_err(|e| e.to_string())
+        serde_json::to_value(&self.dentro.lock().arb.aj).map_err(|e| e.to_string())
     }
 
     /// Olvida lo que ha medido de un recurso: vuelve al tamaño de partida hasta medirlo otra vez.
@@ -559,7 +558,7 @@ impl Reparto {
         if !turnos::existe(recurso) {
             return Err(format!("recurso desconocido: {recurso}"));
         }
-        let mut d = self.dentro.lock().unwrap();
+        let mut d = self.dentro.lock();
         d.tam.olvidar(recurso);
         d.arb.medido = d.tam.todos();
         Ok(())
@@ -617,7 +616,7 @@ async fn pedir(f: impl FnOnce() -> bool + Send + 'static) -> bool {
 }
 
 fn enviar(url: &str, cuerpo: Option<Value>) -> bool {
-    crate::gpu::enviar_a(url, cuerpo).inspect_err(|e| eprintln!("no se ha podido descargar ({url}): {e:#}")).is_ok()
+    crate::gpu::enviar_a(url, cuerpo).inspect_err(|e| apunta!("no se ha podido descargar ({url}): {e:#}")).is_ok()
 }
 
 // ---------- En marcha ----------
@@ -683,7 +682,7 @@ impl Reparto {
     /// Caducidades. Solo despierta a los que esperan si algo ha cambiado de verdad.
     fn con_tic(&self, visto: &mut u64) {
         let estados = |a: &Arbitro| a.turnos.values().fold(a.bloqueo.motivo().map_or(0, |m| m.len() as u64), |h, t| h.wrapping_mul(31).wrapping_add(t.id * 16 + t.estado as u64));
-        let mut d = self.dentro.lock().unwrap();
+        let mut d = self.dentro.lock();
         d.arb.tic();
         let ahora = estados(&d.arb);
         drop(d);
@@ -695,16 +694,16 @@ impl Reparto {
 
     fn mirar_juegos(&self, app: &App) {
         let (ahora, delante) = (self.ahora(), juegos::delante());
-        let antes = self.dentro.lock().unwrap().arb.bloqueo.juego;
+        let antes = self.dentro.lock().arb.bloqueo.juego;
         {
             // Lo medido por `medir`, que se refresca cada 2 s. Antes que el cerrojo del reparto: `medir` los coge en ese orden.
             app.con_medido(|s| {
-                let mut d = self.dentro.lock().unwrap();
+                let mut d = self.dentro.lock();
                 let d = &mut *d;
                 d.vigia.mirar(&mut d.arb, &delante, ahora, juegos::sigue_abierto, |p| s.uso_gpu(p));
             });
         }
-        if self.dentro.lock().unwrap().arb.bloqueo.juego != antes {
+        if self.dentro.lock().arb.bloqueo.juego != antes {
             self.con(|_| ());
         }
     }
@@ -803,7 +802,7 @@ fn mantener(app: &AppHandle, id: u64) {
 /// La cuenta atrás de los programas que la piden: si nadie la para, el turno pasa a la cola como cualquier otro.
 pub fn avisar(app: &AppHandle, id: u64, cliente: &str) {
     let st = app.state::<App>();
-    let s = st.reparto.dentro.lock().unwrap().arb.aj.aviso_s;
+    let s = st.reparto.dentro.lock().arb.aj.aviso_s;
     let nombre = st.programa(cliente).map_or_else(|| cliente.to_string(), |p| p.nombre);
     crate::ventana::pequena(app, format!("aviso-{id}"), format!("aviso={id}&s={s}&quien={}", nombre.replace(' ', "%20")), 360.0, 168.0);
     // Si la ventana no contesta, adelante: el aviso es una cortesía.

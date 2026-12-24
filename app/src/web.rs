@@ -3,7 +3,7 @@
 //!
 //! Sin contraseña, como K-Fitness: la red de casa está detrás de CG-NAT y desde fuera se entra por el VPS con
 //! Authelia delante. Las órdenes van siempre por POST y en JSON: otra página no puede enviarlas sin permiso del
-//! navegador (no hay CORS).
+//! navegador (no hay CORS), y por un nombre que no sea de K-Lab no se entra (puerta.rs).
 
 use std::net::Ipv4Addr;
 
@@ -15,6 +15,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use klab_core::apunta;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
@@ -136,9 +137,8 @@ async fn archivo(State(app): State<AppHandle>, partes: axum::http::request::Part
 }
 
 /// Abre el puerto. Se hace antes de crear la ventana, que carga la interfaz desde aquí (ver `main::mostrar`).
-pub fn escuchar() -> Option<std::net::TcpListener> {
-    let l = std::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto())).and_then(|l| l.set_nonblocking(true).map(|_| l));
-    l.inspect_err(|e| eprintln!("la web no está disponible: {e}")).ok()
+pub fn escuchar() -> std::io::Result<std::net::TcpListener> {
+    std::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto())).and_then(|l| l.set_nonblocking(true).map(|_| l))
 }
 
 /// Las rutas de la web, las mismas por HTTP y por el HTTPS de casa (casa.rs).
@@ -157,13 +157,13 @@ pub fn router(app: AppHandle) -> Router {
 }
 
 pub async fn servir(app: AppHandle, l: std::net::TcpListener) {
-    let router = router(app);
+    let router = router(app.clone()).layer(axum::middleware::from_fn_with_state(app, crate::puerta::por_nombre));
     let res = match tokio::net::TcpListener::from_std(l) {
         Ok(l) => axum::serve(l, router).await,
         Err(e) => Err(e),
     };
     if let Err(e) = res {
-        eprintln!("la web se ha parado: {e}");
+        apunta!("la web se ha parado: {e}");
     }
 }
 

@@ -81,6 +81,9 @@ function Encabezado({ ruta, abrirLateral }: { ruta: Ruta; abrirLateral: () => vo
   return <Cabecera ruta={ruta} abrirLateral={abrirLateral} titulo="Resumen" icono={caja(LayoutDashboard)} subtitulo={foto ? `${plural(foto.programas.length, "programa", "programas")} · ${marcha} en marcha` : "Cargando…"} />;
 }
 
+/** Desde cuántos segundos se dice que lo que se ve no es de ahora. */
+const ATRASADA = 15;
+
 function Contenido() {
   const { ruta, programa } = useRuta();
   const { foto, error, avisar, vieja } = useKLab();
@@ -107,6 +110,7 @@ function Contenido() {
         <BarraPestanas ruta={ruta} volver={volver.current} />
         <Encabezado ruta={ruta} abrirLateral={() => setLateral(true)} />
         {error && <div className="banda-error">{error} Se reintenta solo.</div>}
+        {!error && (foto?.hace_s ?? 0) >= ATRASADA && <div className="banda-nueva">El PC está muy ocupado: lo que se ve es de hace {foto?.hace_s} s.</div>}
         {vieja && !error && (
           <div className="banda-nueva">
             K-Lab se ha actualizado.

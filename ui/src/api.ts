@@ -169,6 +169,8 @@ export interface Foto {
   sandbox: { prueba: string; nombre: string; va: number | null } | null;
   /** Lo general, en minutos. */
   sin_uso: SinUso;
+  /** De hace cuántos segundos es, si medir tarda (el PC, muy cargado). */
+  hace_s?: number;
 }
 
 /** Un modelo con archivos nuevos en su página. `a_mano`: por qué no se puede actualizar desde aquí. */
@@ -217,8 +219,9 @@ export async function orden<T = unknown>(nombre: string, args: Record<string, un
   let r: Response;
   try {
     r = await fetch(`/api/${nombre}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args), signal: limite ? AbortSignal.timeout(limite) : undefined });
-  } catch {
-    throw new FalloOrden("No hay conexión con el PC.");
+  } catch (e) {
+    const tarda = e instanceof Error && e.name === "TimeoutError";
+    throw new FalloOrden(tarda ? "K-Lab tarda en responder." : enVentana ? "K-Lab no responde." : "No hay conexión con el PC.", { cause: e });
   }
   const tipo = r.headers.get("Content-Type") ?? "";
   // Lo que no es de K-Lab: la página «No responde» de KobaNet (K-Lab cerrado o reiniciándose, 502-504) o el inicio de
@@ -236,8 +239,9 @@ export async function orden<T = unknown>(nombre: string, args: Record<string, un
   }
 }
 
-/** Con límite: al cambiar el móvil de red la petición se queda colgada, y sin él no se pediría otra. */
-export const foto = () => orden<Foto>("foto", {}, 20_000);
+/** Con límite: al cambiar el móvil de red la petición se queda colgada, y sin él no se pediría otra. K-Lab la da en menos de 3 s
+ *  aunque el PC vaya muy cargado. */
+export const foto = () => orden<Foto>("foto", {}, 10_000);
 /** Los registros del propio K-Lab y el día de la última copia de sus datos. */
 export const klab = () => orden<{ registros: Ficha["registros"]; respaldo: string | null }>("klab");
 export const avisoVisto = (tema: string) => orden("aviso_visto", { tema });

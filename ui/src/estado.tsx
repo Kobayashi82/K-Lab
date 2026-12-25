@@ -15,6 +15,8 @@ export interface EnCurso { que: "arrancando" | "cerrando"; desde: number }
 const ESPERA_MAX = 180; // s: si no cambia en este tiempo, se avisa
 const NORMAL = 3000;
 const RAPIDO = 1000;
+/** Un fallo suelto no es quedarse sin conexión (el PC a tope, un cambio de red): se dice si dura esto, en ms. */
+const SIN_CONEXION = 8000;
 
 interface Ctx {
   foto: Foto | null;
@@ -75,6 +77,9 @@ export function Proveedor({ children }: { children: ReactNode }) {
   const siguiente = useRef(1);
   const pidiendo = useRef(false);
   const interfaz = useRef<string>(undefined);
+  /** Desde que falla: cuándo empezó, cuántas veces y si ya se ha dicho. */
+  const fallando = useRef<{ desde: number; veces: number; dicho: boolean; motivo: string } | null>(null);
+  const [reintentando, setReintentando] = useState(false);
 
   useEffect(() => localStorage.setItem(PESTANAS, JSON.stringify(pestanas)), [pestanas]);
 
@@ -118,13 +123,26 @@ export function Proveedor({ children }: { children: ReactNode }) {
   const refrescar = useCallback(async () => {
     if (pidiendo.current) return;
     pidiendo.current = true;
+    const inicio = Date.now();
     try {
       const f = await api.foto();
       interfaz.current ??= f.interfaz;
       setFoto(f);
       setError(null);
+      setReintentando(false);
+      const x = fallando.current;
+      fallando.current = null;
+      // En el propio PC no debería pasar: queda en el registro.
+      if (x?.dicho && api.enVentana) api.fallo(`la ventana ha estado ${Math.round((Date.now() - x.desde) / 1000)} s sin respuesta de K-Lab (${x.veces} intentos)`, "conexión", x.motivo).catch(() => {});
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const x = (fallando.current ??= { desde: inicio, veces: 0, dicho: false, motivo: "" });
+      x.veces++;
+      x.motivo = e instanceof Error ? `${e.message} ${e.cause ?? ""}` : String(e);
+      setReintentando(true);
+      if (x.veces > 1 && Date.now() - x.desde >= SIN_CONEXION) {
+        x.dicho = true;
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       pidiendo.current = false;
     }
@@ -159,14 +177,19 @@ export function Proveedor({ children }: { children: ReactNode }) {
   }, [foto, avisar]);
   useEffect(() => {
     refrescar();
-    const t = setInterval(() => document.visibilityState === "visible" && refrescar(), prisa ? RAPIDO : NORMAL);
-    const alVolver = () => document.visibilityState === "visible" && refrescar();
+    const t = setInterval(() => document.visibilityState === "visible" && refrescar(), prisa || reintentando ? RAPIDO : NORMAL);
+    const alVolver = () => {
+      if (document.visibilityState !== "visible") return;
+      // Escondida no se pide nada: ese rato no cuenta.
+      if (fallando.current && !fallando.current.dicho) fallando.current = null;
+      refrescar();
+    };
     document.addEventListener("visibilitychange", alVolver);
     return () => {
       clearInterval(t);
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [refrescar, prisa]);
+  }, [refrescar, prisa, reintentando]);
 
   // Cuando se ve el efecto (o se pasa el tiempo), la operación termina.
   useEffect(() => {

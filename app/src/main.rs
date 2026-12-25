@@ -21,6 +21,7 @@ mod notificar;
 mod novedades;
 mod ordenes;
 mod pasarela;
+mod pronta;
 mod puerta;
 mod reparto;
 mod reposo;
@@ -277,7 +278,9 @@ impl App {
         s.refrescar();
         let lista: Vec<Programa> =
             self.programas.read().iter().map(|p| pref.programas.get(&p.id).map_or_else(|| p.clone(), |c| c.aplicar(p.clone()))).collect();
-        let estados = s.estados(&lista, &self.raiz);
+        let (estados, sistema) = (s.estados(&lista, &self.raiz), s.sistema());
+        // Lo que sigue mira el disco, que puede tardar: sin tener parados a los demás que miden.
+        drop(s);
         let mirando = self.novedades.mirando();
         let programas: Vec<Ficha> = lista
             .iter()
@@ -307,8 +310,6 @@ impl App {
                 ahora,
             })
             .collect();
-        let sistema = s.sistema();
-        drop(s);
         let mut direcciones = self.direcciones();
         if let Some(r) = pref.remota.filter(|r| !r.is_empty()) {
             direcciones.push(Direccion { nombre: "Desde fuera".into(), url: r });
@@ -619,8 +620,19 @@ fn poner_web(app: &AppHandle) {
     });
 }
 
+/// Un poco por delante de los demás: K-Lab usa muy poca CPU, pero mirar los procesos con el PC a tope (una actualización, un
+/// juego) le llevaba segundos, y parecía que no respondía. Lo que abre no lo hereda: va con la normal.
+fn con_prioridad() {
+    use windows::Win32::System::Threading::{ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, SetPriorityClass};
+    // SAFETY: el identificador de este mismo proceso, que no hay que cerrar.
+    if let Err(e) = unsafe { SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) } {
+        apunta!("no se ha podido subir la prioridad de K-Lab: {e}");
+    }
+}
+
 fn main() {
     apuntar_fallos();
+    con_prioridad();
     let exe = std::env::current_exe().expect("¿dónde está el exe?");
     let Some(raiz) = Raiz::buscar(exe.parent().unwrap_or(&exe)).or_else(|| Raiz::buscar(&std::env::current_dir().unwrap_or_default())) else {
         no_arranca("No encuentra su repo (entorno.json y programas) junto al exe ni en la carpeta actual. KLAB_REPO lo fija.");

@@ -33,6 +33,17 @@ K-Lab y de los fallos del programa.
 - **Si no puede arrancar**, lo dice en una ventana de Windows.
 - **Al cambiar de versión**, las páginas que seguían abiertas lo notan y ofrecen recargar.
 
+## Con el PC muy cargado
+
+La interfaz pide cada 3 s una foto de todo. Repasar los procesos de Windows es lo que más tarda, y con el PC a tope (una
+actualización, por ejemplo) pasaba de 20 ms a varios segundos. Para que no parezca que K-Lab no responde:
+
+- **Va con un punto más de prioridad** (`con_prioridad`, en `app/src/main.rs`). Lo que abre no la hereda.
+- **La foto no se hace esperar** (`app/src/pronta.rs`): si en 2,5 s no hay una nueva se da la última, y `hace_s` dice de cuándo es. A partir
+  de 15 s, la interfaz lo enseña. Queda en el registro, una vez por minuto como mucho.
+- **Un fallo suelto no es quedarse sin conexión** (`ui/src/estado.tsx`): se reintenta cada segundo y solo se dice si dura 8 s. En la
+  ventana del PC, al volver, queda en el registro cuánto ha durado y por qué.
+
 ## Quién puede entrar
 
 En la red de casa no se pide contraseña (decisión del usuario). Lo que sí se evita es que una página cualquiera, abierta en el

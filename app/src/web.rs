@@ -6,6 +6,8 @@
 //! navegador (no hay CORS), y por un nombre que no sea de K-Lab no se entra (puerta.rs).
 
 use std::net::Ipv4Addr;
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 use axum::{
     Json, Router,
@@ -16,8 +18,11 @@ use axum::{
     routing::{get, post},
 };
 use klab_core::apunta;
+use parking_lot::Mutex;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
+
+use crate::pronta::Pronta;
 
 /// 7120, junto al 7110 de K-Fitness (el 8090 lo usa el servicio de MSFS 2020 de KobaNet).
 pub const PUERTO: u16 = 7120;
@@ -52,11 +57,24 @@ async fn orden(State(app): State<AppHandle>, Path(orden): Path<String>, Json(arg
     }
 }
 
+/// Lo que se espera una foto nueva. Con el PC muy cargado puede tardar bastante más: entonces se da la última.
+const ESPERA_FOTO: Duration = Duration::from_millis(2500);
+
 async fn foto(State(app): State<AppHandle>) -> Response {
-    match tokio::task::spawn_blocking(move || app.state::<crate::App>().foto()).await {
-        Ok(f) => ([(header::CACHE_CONTROL, "no-store")], Json(f)).into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    static FOTOS: LazyLock<Arc<Pronta<Value>>> = LazyLock::new(|| Arc::new(Pronta::new()));
+    let (hace, f) = FOTOS.pedir(ESPERA_FOTO, move || crate::aguantar(|| serde_json::to_value(app.state::<crate::App>().foto()).ok()).flatten()).await;
+    if !hace.is_zero() {
+        // Una vez por minuto como mucho.
+        static DICHO: Mutex<Option<Instant>> = Mutex::new(None);
+        let mut d = DICHO.lock();
+        if d.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
+            *d = Some(Instant::now());
+            apunta!("el PC va muy cargado: medirlo tarda, y se enseña lo de hace {:.0} s", hace.as_secs_f32());
+        }
     }
+    let mut f = (*f).clone();
+    f["hace_s"] = hace.as_secs().into();
+    ([(header::CACHE_CONTROL, "no-store")], Json(f)).into_response()
 }
 
 /// Una imagen, un vídeo o un audio de un resultado del Sandbox. Su nombre lleva su huella: no cambia nunca.

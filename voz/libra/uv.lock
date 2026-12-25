@@ -358,7 +358,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.10" },
-    { name = "libra-tts", url = "https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip" },
+    { name = "libra-tts", url = "https://github.com/ekambrar100/Libra-TTS/archive/b5db690a9158d5e83e5f61b359682842f382c0d5.zip" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "safetensors", specifier = ">=0.8.0" },
     { name = "soundfile", specifier = ">=0.14.0" },
@@ -368,8 +368,8 @@ requires-dist = [
 
 [[package]]
 name = "libra-tts"
-version = "0.1.2"
-source = { url = "https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip" }
+version = "0.1.4"
+source = { url = "https://github.com/ekambrar100/Libra-TTS/archive/b5db690a9158d5e83e5f61b359682842f382c0d5.zip" }
 dependencies = [
     { name = "huggingface-hub" },
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -377,7 +377,7 @@ dependencies = [
     { name = "soundfile" },
     { name = "tokenizers" },
 ]
-sdist = { hash = "sha256:a5beead3992cd3b498b7902dd1a97ea474bbf95caee122bb675a71ecf6606be2" }
+sdist = { hash = "sha256:d8ee168ace033f23e2e7c5e9c4eeae13ee797e06d4d99b5cada83cc2ccedd5a2" }
 
 [package.metadata]
 requires-dist = [
@@ -389,7 +389,7 @@ requires-dist = [
     { name = "pyopenjtalk-plus", marker = "sys_platform == 'win32' and extra == 'ja'", specifier = ">=0.4.1" },
     { name = "safetensors", marker = "extra == 'cuda'", specifier = ">=0.4" },
     { name = "soundfile", specifier = ">=0.12" },
-    { name = "tokenizers", specifier = ">=0.20" },
+    { name = "tokenizers", specifier = ">=0.20,<1" },
     { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.5" },
 ]
 provides-extras = ["onnx", "cuda", "ja"]

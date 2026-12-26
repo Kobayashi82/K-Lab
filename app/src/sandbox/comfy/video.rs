@@ -1,8 +1,9 @@
 //! Lo propio de las pruebas de vídeo: dónde van el prompt, el tamaño, la duración y las imágenes del principio y del final.
 //!
 //! Hay dos clases de flujo. Los de nodos sueltos (LTX) llevan sus medidas en casillas con título (`Width`, `Height`,
-//! `Duration`). El de MiniMax H3 lo lleva todo dentro de un nodo, el Extender, que guarda a medio hacer lo que genera con el
-//! número de su nodo: se le cambia, para no pisar el proyecto que el usuario tenga a medias.
+//! `Duration`). El Extender de MiniMax H3 lo lleva todo dentro de un nodo, que guarda a medio hacer lo que genera con el número
+//! del suyo: se le cambia, para no pisar el proyecto que el usuario tenga a medias. MiniMax H3 con el nodo de ComfyUI es de los
+//! primeros, pero quiere el prompt con su cabecera, como en K-Studio (`estudio/video.py`).
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,7 @@ use super::{Flujo, Grafo, SALIDA, arriba, cargas, casilla_del_prompt, enlace};
 use crate::sandbox::huella_de;
 
 const EXTENDER: &str = "MiniMaxH3Extender";
+const MINIMAX: &str = "MiniMaxH3ImageToVideo";
 const EXPORTA: &str = "MiniMaxH3MotionContextDiskFinalDecode";
 const NODOS: &str = r"ComfyUI\custom_nodes";
 
@@ -74,7 +76,8 @@ fn de_nodos(g: &mut Grafo, caso: &Caso) -> Result<Value> {
     let video = g.values().find(|n| n["class_type"] == "SaveVideo").map(|n| n["inputs"]["video"].clone()).context("no se sabe cuál es el vídeo que da el flujo")?;
     let ultimo = enlace(&video).context("no se sabe cuál es el vídeo que da el flujo")?.to_string();
     let (nodo, casilla) = casilla_del_prompt(g, &ultimo).context("no se sabe dónde va el prompt en ese flujo")?;
-    g[&nodo]["inputs"][&casilla] = caso.prompt.into();
+    let minimax = g.values().any(|n| n["class_type"] == MINIMAX);
+    g[&nodo]["inputs"][&casilla] = if minimax { con_cabecera(caso.prompt, caso.imagenes.len(), caso.segundos) } else { caso.prompt.to_string() }.into();
     for (titulo, valor) in [("width", caso.ancho), ("height", caso.alto), ("duration", caso.segundos)] {
         let n = g.values_mut().find(|n| n["class_type"] == "PrimitiveInt" && n["_meta"]["title"].as_str().is_some_and(|t| t.trim().eq_ignore_ascii_case(titulo)));
         n.with_context(|| format!("no se sabe dónde va «{titulo}» en ese flujo"))?["inputs"]["value"] = valor.into();
@@ -93,8 +96,39 @@ fn de_nodos(g: &mut Grafo, caso: &Caso) -> Result<Value> {
     Ok(video)
 }
 
-/// Qué nodo carga la imagen del principio y cuál la del final: lo dice el fotograma en el que se ponen.
+/// El prompt como lo quiere MiniMax: en qué momento va cada imagen y el campo en el que se cuenta lo que pasa. El que ya venga
+/// escrito a su manera se deja. https://docs.comfy.org/tutorials/video/minimax/minimax-h3-prompt-guide
+fn con_cabecera(prompt: &str, imagenes: usize, segundos: u32) -> String {
+    static CAMPO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?im)^\s*integrated_multimodal_description:").unwrap());
+    static PLANO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)\[Shot (\d+)\]").unwrap());
+    let prompt = prompt.trim();
+    let cuerpo = if CAMPO.is_match(prompt) {
+        prompt.to_string()
+    } else {
+        let plano = if PLANO.find(prompt).is_some_and(|m| m.start() == 0) { "" } else { "[Shot 1] " };
+        format!("integrated_multimodal_description: {plano}{prompt}")
+    };
+    if imagenes == 0 || cuerpo.contains("target video") {
+        return cuerpo;
+    }
+    if imagenes == 1 {
+        return format!("For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\n{cuerpo}");
+    }
+    // Lo que dura de verdad: a 24 por segundo, los fotogramas van en grupos de 17, y 5 más.
+    let n = (segundos * 24).max(5);
+    let dura = f64::from(n + (22 - n % 17) % 17) / 24.0;
+    let ultimo = PLANO.captures_iter(&cuerpo).filter_map(|c| c[1].parse::<u32>().ok()).max().unwrap_or(1);
+    format!(
+        "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot {ultimo}) aligns with the {dura:.2}-second mark of the target video.\n\n{cuerpo}"
+    )
+}
+
+/// Qué nodo carga la imagen del principio y cuál la del final: lo dice la entrada por la que van o el fotograma en el que se ponen.
 fn principio_y_final(g: &Grafo) -> Result<Vec<String>> {
+    let por = |n: &Value, k: &str| cargas(g, enlace(&n["inputs"][k])?).into_iter().next();
+    if let Some((a, b)) = g.values().find_map(|n| Some((por(n, "first_frame")?, por(n, "last_frame")?))).filter(|(a, b)| a != b) {
+        return Ok(vec![a, b]);
+    }
     let en = |al_final: bool| {
         let suyos = g.values().filter(|n| n["inputs"]["frame_idx"].as_i64().is_some_and(|i| if al_final { i < 0 } else { i == 0 }));
         suyos.filter_map(|n| cargas(g, enlace(&n["inputs"]["image"])?).into_iter().next()).next()
@@ -217,6 +251,42 @@ mod tests {
         assert_eq!((&n["14"]["inputs"]["value"], &n["10"]["inputs"]["text"], &n["3"]["inputs"]["noise_seed"]), (&json!("un gato"), &json!("feo"), &json!(7)));
         assert!(!n.contains_key("1") && !n.contains_key("40") && n[SALIDA]["inputs"]["video"] == json!(["2", 0]));
         assert!(con(&ltx(), 1).is_err());
+    }
+
+    #[test]
+    fn pone_minimax_con_el_nodo_de_comfyui() {
+        let t = |x: &str| json!({ "title": x });
+        // La del final, antes que la del principio: el orden lo dicen las entradas.
+        let f = flujo(json!({
+            "1": { "class_type": "SaveVideo", "inputs": { "video": ["2", 0] } },
+            "2": { "class_type": "CreateVideo", "inputs": { "images": ["3", 0] } },
+            "3": { "class_type": "SamplerCustomAdvanced", "inputs": { "noise": ["8", 0], "guider": ["7", 0], "latent_image": ["4", 1] } },
+            "4": { "class_type": MINIMAX, "inputs": { "prompt": ["9", 0], "width": ["11", 0], "height": ["12", 0], "length": ["13", 0], "last_frame": ["20", 0], "first_frame": ["21", 0] } },
+            "7": { "class_type": "BasicGuider", "inputs": { "conditioning": ["4", 0] } },
+            "8": { "class_type": "RandomNoise", "inputs": { "noise_seed": 5 } },
+            "9": { "class_type": "PrimitiveStringMultiline", "inputs": { "value": "" }, "_meta": t("Prompt") },
+            "11": { "class_type": "PrimitiveInt", "inputs": { "value": 1344 }, "_meta": t("Width") },
+            "12": { "class_type": "PrimitiveInt", "inputs": { "value": 768 }, "_meta": t("Height") },
+            "13": { "class_type": "PrimitiveInt", "inputs": { "value": 5 }, "_meta": t("Duration") },
+            "20": { "class_type": "LoadImage", "inputs": { "image": "suya.png" } },
+            "21": { "class_type": "LoadImage", "inputs": { "image": "otra.png" } },
+        }));
+        let n = con(&f, 2).unwrap();
+        assert_eq!((&n["21"]["inputs"]["image"], &n["20"]["inputs"]["image"], &n["8"]["inputs"]["noise_seed"]), (&json!("a"), &json!("b"), &json!(7)));
+        let p = n["9"]["inputs"]["value"].as_str().unwrap();
+        assert!(p.contains("Picture 2 (from Shot 1) aligns with the 3.04-second mark") && p.ends_with("\n\nintegrated_multimodal_description: [Shot 1] un gato"));
+        // LTX no la lleva.
+        assert_eq!(con(&ltx(), 2).unwrap()["14"]["inputs"]["value"], "un gato");
+    }
+
+    #[test]
+    fn la_cabecera_de_minimax() {
+        assert_eq!(con_cabecera(" a ", 0, 5), "integrated_multimodal_description: [Shot 1] a");
+        assert!(con_cabecera("a", 1, 5).ends_with("is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] a"));
+        let dos = con_cabecera("[Shot 1] a [Shot 2] b", 2, 5);
+        assert!(dos.contains("Picture 2 (from Shot 2) aligns with the 5.17-second mark") && dos.matches("[Shot 1]").count() == 1);
+        let suyo = "For the target video, x\n\nintegrated_multimodal_description: [Shot 1] a\n\noverall_soundscape: N/A";
+        assert_eq!(con_cabecera(suyo, 1, 5), suyo);
     }
 
     #[test]

@@ -1,23 +1,20 @@
 nombre = "Anyone"
 categoria = "Texto"
 propio = true
-descripcion = "Juego narrativo por mensajes (aparcado)"
-notas = ["Juego narrativo por mensajes: el worker del PC genera para el VPS. Aparcado desde el 2026-12-12.", "Los modelos se los pide a K-Lab: Qwen4 para escribir y «traductor» para el español."]
+descripcion = "Historias por mensajes, y la app de Android para jugarlas"
+notas = ["Las historias, las herramientas para probarlas y la app. No tiene nada que arrancar: se juega en el móvil.", "El APK se compila con movil\\compilar.ps1 y se publica en anyone.kobayashi82.net con movil\\web\\publicar.ps1.", "Sale encendido mientras se prueba una historia con el simulador."]
 carpeta = '{raiz}\Texto\Anyone'
 version = { tipo = "git" }
 python = [".venv"]
-disco = [{ nombre = "Datos", ruta = "data" }]
+disco = [{ nombre = "Compilación de la app", ruta = 'movil\build' }]
 
-[[registros]]
-nombre = "Worker"
-ruta = 'data\worker.log'
+[[carpetas]]
+nombre = "Historias"
+ruta = "historias"
 
-[[arrancar]]
-nombre = "Worker"
-lanzador = "Anyone Worker.ps1"
-
-[cerrar]
-lanzador = "Anyone Worker - Close.ps1"
+[[carpetas]]
+nombre = "APK"
+ruta = 'movil\dist'
 
 [estado]
-procesos = [{ exe = "python.exe", contiene = "-m pc.worker" }]
+procesos = [{ exe = "python.exe", contiene = "pruebas.simular" }]

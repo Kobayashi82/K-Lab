@@ -1,8 +1,8 @@
 nombre = "K-Studio"
 categoria = "Imagen"
 propio = true
-descripcion = "Crear imágenes con ComfyUI, sin nodos"
-notas = ["Web propia para generar y editar con los workflows de ComfyUI (T2I, I2I, quitar el fondo y ampliar): modelos, LoRAs, perfiles y galería.", "Pide a K-Lab que abra ComfyUI y que le convierta los workflows (órdenes comfyui_abrir y comfyui_flujo). Sin `gpu`: el recurso «comfyui» es el de ComfyUI, y por él se le reconoce."]
+descripcion = "Crear imágenes, vídeos y canciones, sin nodos"
+notas = ["Web propia para generar y editar con los workflows de ComfyUI (T2I, I2I, T2V, I2V, quitar el fondo y ampliar): modelos, LoRAs, perfiles y galería.", "Las canciones las hace con un ACE Music suyo, aparte del que abre K-Lab: puerto 23791, turno «acemusic», y se cierra solo a los 3 minutos.", "Pide a K-Lab que abra ComfyUI y que le convierta los workflows (órdenes comfyui_abrir y comfyui_flujo). Sin `gpu`: el recurso «comfyui» es el de ComfyUI, y por él se le reconoce."]
 carpeta = '{raiz}\Imagen\K-Studio'
 web = "http://127.0.0.1:7130"
 icono = "icono.svg"

@@ -548,6 +548,14 @@ pub fn ejecutar(handle: &AppHandle, orden: &str, a: &Value) -> Result<Value, Str
             hueco::contestar(handle, id, a.get("si").and_then(Value::as_bool).unwrap_or(false))?;
             Ok(Value::Null)
         }
+        // Para los programas que generan con ComfyUI (K-Studio): abrirlo, si no lo está, y esperar a que responda. Si lo abre K-Lab, se
+        // cierra solo a los minutos de no usarse.
+        "comfyui_abrir" => crate::sandbox::Comfy::abrir(handle).map(|_| Value::Null).map_err(|e| format!("{e:#}")),
+        // Uno de sus flujos, en el formato que se lanza.
+        "comfyui_flujo" => {
+            let ruta = a.get("ruta").and_then(Value::as_str).ok_or("falta la ruta del flujo")?;
+            crate::sandbox::para_lanzar(handle, ruta).map(Value::Object).map_err(|e| format!("{e:#}"))
+        }
         o if o.starts_with("sandbox") => crate::sandbox::orden(handle, o, a).map_err(|e| format!("{e:#}")),
         _ => Err(format!("orden desconocida: {orden}")),
     }

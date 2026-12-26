@@ -1,0 +1,23 @@
+nombre = "K-Studio"
+categoria = "Imagen"
+propio = true
+descripcion = "Crear imágenes con ComfyUI, sin nodos"
+notas = ["Web propia para generar con los workflows T2I de ComfyUI: modelos, LoRAs, perfiles y galería.", "Pide a K-Lab que abra ComfyUI y que le convierta los workflows (órdenes comfyui_abrir y comfyui_flujo). Sin `gpu`: el recurso «comfyui» es el de ComfyUI, y por él se le reconoce."]
+carpeta = '{raiz}\Imagen\K-Studio'
+web = "http://127.0.0.1:7130"
+icono = "icono.svg"
+version = { tipo = "git" }
+python = [".venv"]
+disco = [{ nombre = "Galería", ruta = "Galería" }, { nombre = "Datos", ruta = "datos" }, { nombre = "Interfaz", ruta = 'ui\node_modules' }]
+
+[[carpetas]]
+nombre = "Galería"
+ruta = "Galería"
+
+[[arrancar]]
+# Sin lanzador para cerrarlo: K-Lab termina sus procesos.
+consola = { ejecutar = '.venv\Scripts\python.exe', argumentos = ["-m", "estudio"] }
+
+[estado]
+puertos = [7130]
+procesos = [{ exe = "python.exe", contiene = "-m estudio" }]

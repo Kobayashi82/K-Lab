@@ -368,8 +368,26 @@ pub fn preparar(h: &AppHandle, c: &Comfy, modelo: &Modelo, aumento: Option<u32>,
     Ok(Flujo { g, libres })
 }
 
+/// Un flujo del usuario en el formato que se lanza, para los programas que generan con él (K-Studio). `ruta`: desde la carpeta de
+/// los flujos, con su extensión.
+pub fn para_lanzar(h: &AppHandle, ruta: &str) -> Result<Grafo> {
+    ensure!(de_dentro(ruta), "no es la ruta de un flujo");
+    let c = Comfy::abrir(h)?;
+    let modelo = Modelo { clave: format!("flujo:{ruta}"), nombre: String::new(), variante: None, bytes: None, motivo: None, donde: None, va_en: Vec::new(), voces: Vec::new(), pide_idioma: false };
+    Ok(preparar(h, &c, &modelo, None, &|| true)?.g)
+}
+
+/// Si una ruta que viene de fuera se queda dentro de la carpeta y es de un flujo. Lo de detrás de `#` sería una variante.
+fn de_dentro(ruta: &str) -> bool {
+    let p = Path::new(ruta);
+    !ruta.contains('#') && p.extension().is_some_and(|e| e == "json") && p.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 fn convertir(h: &AppHandle, c: &Comfy, flujo: &Value, sigue: &dyn Fn() -> bool) -> Result<Grafo> {
     const VENTANA: &str = "sandbox-comfyui";
+    // De uno en uno: la ventana es la misma para una prueba que para un programa.
+    static UNO: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    let _uno = UNO.lock();
     if let Some(v) = h.get_webview_window(VENTANA) {
         let _ = v.destroy();
     }
@@ -899,6 +917,14 @@ mod tests {
         // Saca el tamaño de la imagen: se deja.
         assert_eq!(n["5"]["inputs"]["width"], json!(["91", 0]));
         assert!(con(&f, &["a", "b"]).is_err());
+    }
+
+    #[test]
+    fn rutas_de_fuera() {
+        assert!(de_dentro(r"Flux 2\T2I (Steppe 4x).json") && de_dentro("Flux 2/T2I.json"));
+        for malo in [r"..\x.json", r"C:\x.json", r"\x.json", "Flux 2/../../x.json", "Flux 2/T2I.txt", "Flux 2/T2I.json#SeedVR2=si", ""] {
+            assert!(!de_dentro(malo), "{malo}");
+        }
     }
 
     #[test]

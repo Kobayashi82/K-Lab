@@ -13,6 +13,7 @@ mod partidas;
 mod pasar;
 mod voz;
 
+pub use comfy::{Comfy, para_lanzar};
 pub use pasar::atar;
 pub use voz::candidatos_con;
 

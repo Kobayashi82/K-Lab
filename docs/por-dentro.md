@@ -53,3 +53,13 @@ navegador, le dé órdenes a K-Lab por detrás (`app/src/puerta.rs`):
   sus subdominios (y `home.<dominio>`). Por otro nombre responde 403 y lo dice en los avisos.
 - **Los turnos (8095) y los modelos (8082)** rechazan lo que manda la página de otro sitio (`Origin`). Los programas no llevan
   `Origin`, y las aplicaciones de escritorio llevan uno propio (`vscode-webview://`): siguen igual.
+
+## Lo que hace para otros programas
+
+Los turnos (8095) y los modelos (8082) son para cualquiera. Además, para los que generan con ComfyUI (K-Studio), dos órdenes de la
+web, `POST http://127.0.0.1:7120/api/<orden>` en JSON:
+
+- `comfyui_abrir`: lo abre si no lo está y no responde hasta que se puede usar. Se cierra solo a los minutos de no usarse, así que
+  quien lo use no debe dejar una conexión abierta con él mientras no genera.
+- `comfyui_flujo` con `{"ruta": "Flux 2\\T2I.json"}`: ese flujo de su carpeta en el formato que se lanza. Lo convierte la propia
+  web de ComfyUI en una ventana oculta, que es lo único que acierta con los subgrafos y los nodos de otros; tarda unos segundos.
